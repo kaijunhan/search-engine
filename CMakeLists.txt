@@ -5,6 +5,4 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-add_subdirectory(crawler)
-add_subdirectory(html-parser)
-add_subdirectory(index)
+add_subdirectory(index_builder)
