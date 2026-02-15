@@ -8,7 +8,7 @@ target_link_libraries(index
     PRIVATE
         crawler
         html_parser
-        indexer_lib
+        indexer
 )
 
 set_target_properties(index PROPERTIES
