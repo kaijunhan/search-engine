@@ -5,4 +5,15 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+add_subdirectory(common)
 add_subdirectory(index_builder)
+
+find_package(cxxopts QUIET)
+if (NOT cxxopts_FOUND)
+        message(STATUS "Fetching cxxopts")
+        FetchContent_Declare(cxxopts
+                GIT_REPOSITORY https://github.com/jarro2783/cxxopts.git
+                GIT_TAG master
+        )
+        FetchContent_MakeAvailable(cxxopts)
+endif()

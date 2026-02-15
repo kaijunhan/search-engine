@@ -35,3 +35,6 @@ pwd # ./search-engine/build <- ensure you are in the build directory
 - **query_engine/**: Main entry point for running queries
     - **TBD**
 - **storage/**: Artifacts like URLs or inverted-index go here
+
+
+![Abhishek Dahad](misc.jpeg)

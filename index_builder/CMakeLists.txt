@@ -1,13 +1,14 @@
-file(GLOB_RECURSE CRAWLER_SOURCES crawler/*.cpp)
-file(GLOB_RECURSE HTML_PARSER_SOURCES html-parser/*.cpp)
-file(GLOB_RECURSE INDEXER_SOURCES indexer/*.cpp)
+add_subdirectory(crawler)
+add_subdirectory(html-parser)
+add_subdirectory(indexer)
 
-add_executable(index main.cpp ${CRAWLER_SOURCES} ${HTML_PARSER_SOURCES} ${INDEXER_SOURCES})
+add_executable(index main.cpp)
 
-target_include_directories(index PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/crawler
-    ${CMAKE_CURRENT_SOURCE_DIR}/html-parser
-    ${CMAKE_CURRENT_SOURCE_DIR}/indexer
+target_link_libraries(index
+    PRIVATE
+        crawler
+        html_parser
+        indexer_lib
 )
 
 set_target_properties(index PROPERTIES
