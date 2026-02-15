@@ -5,7 +5,8 @@ add_subdirectory(indexer)
 add_executable(index main.cpp)
 
 target_link_libraries(index
-    PRIVATE
+    PUBLIC
+        common
         crawler
         html_parser
         indexer

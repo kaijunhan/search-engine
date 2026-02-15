@@ -5,9 +5,6 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-add_subdirectory(common)
-add_subdirectory(index_builder)
-
 find_package(cxxopts QUIET)
 if (NOT cxxopts_FOUND)
         message(STATUS "Fetching cxxopts")
@@ -17,3 +14,6 @@ if (NOT cxxopts_FOUND)
         )
         FetchContent_MakeAvailable(cxxopts)
 endif()
+
+add_subdirectory(common)
+add_subdirectory(index_builder)
