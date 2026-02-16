@@ -2,16 +2,17 @@
 
 #include <string>
 #include <vector>
+#include <optional>
 
 class Crawler {
   public:
-    /*
-    Requires: input is a valid URL to be crawled
-    Modifies: does not modify anything
-    Effects: crawl specified link via HTTPS and TCP
-    Returns: a buffer containing all of the contents of the HTML page crawled
+    /**
+    * @REQUIRES: input is a valid URL to be crawled
+    * @MODIFIES: does not modify anything
+    * @EFFECTS: crawl specified link via HTTPS and TCP
+    * @RETURNS: a buffer containing all of the contents of the HTML page crawled
     */
-    std::vector<char> crawl(const std::string &link);
+    std::optional<std::vector<char>> crawl(const std::string &link);
 
   private:
     class LinkFilter {
