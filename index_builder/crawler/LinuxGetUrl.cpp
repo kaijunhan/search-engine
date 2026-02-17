@@ -75,7 +75,6 @@ SimpleTCPv4Socket::~SimpleTCPv4Socket() {
 
 bool SimpleTCPv4Socket::connectToAddrInfo(addrinfo *address) {
     for (addrinfo *curr_addr = address; curr_addr != nullptr; curr_addr = curr_addr->ai_next) {
-        std::cerr << "Will try to connect to socket" << std::endl;
         if (connect(fd, curr_addr->ai_addr, curr_addr->ai_addrlen) == 0) {
             return true;
         }
@@ -126,7 +125,7 @@ std::vector<char> SimpleTCPv4Socket::recvData() {
     //Find Content-Length: xxxxx part of header
     size_t length_index = response_header.find("Content-Length: ");
     assert(length_index != std::string::npos);
-    length_index += sizeof("Content-Length: ");
+    length_index += sizeof("Content-Length: ")-1;
 
     size_t space_index = response_header.find_first_of(" \r\n", length_index);
     int content_length = std::stoi(std::string(response_header.begin() + length_index, response_header.begin() + space_index));
