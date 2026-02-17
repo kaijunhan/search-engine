@@ -1,0 +1,11 @@
+Server usage is as follows:
+Run Make within linux-tinyserver directory to compile to latest version
+
+./server <port> <root_dir>
+
+so for example, if you wanted to have the root directory be Documents,
+then run:
+
+./server 8080 Documents
+
+DO NOT ADD TRAILING OR LEADING SLASHES TO THE DIRECTORY NAME

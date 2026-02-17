@@ -349,8 +349,6 @@ void *Talk(void *talkSocket)
 
     std::string path = rest.substr(0, rest.find_first_of(" \r\n"));
 
-    std::cerr << "Server has received action: " << action << " and path: " << path << std::endl;
-
     string unencodedStr = UnencodeUrlEncoding(path);
 
     if (Plugin && Plugin->MagicPath(path))
@@ -372,6 +370,7 @@ void *Talk(void *talkSocket)
             int fileDescriptor = open(fullpath.c_str(), O_RDONLY);
             if (fileDescriptor < 0)
             {
+                std::cerr << "Server responded with HTTP/1.1 404 Not Found\n";
                 FileNotFound(talkSocketId);
             }
             else
@@ -379,6 +378,7 @@ void *Talk(void *talkSocket)
                 off_t size = FileSize(fileDescriptor);
                 if (size == -1)
                 { // file is directory
+                    std::cerr << "Server responded with HTTP/1.1 403 Access Denied\n";
                     AccessDenied(talkSocketId);
                 }
                 else
@@ -403,11 +403,12 @@ void *Talk(void *talkSocket)
                     response += buf;
                     
                     delete [] buf;
-
+                    std::cerr << "Server responded with HTTP/1.1 200 OK\n";
                     sendall(talkSocketId, response);
                 }
             }
             close(fileDescriptor);
+            std::cerr << std::endl;
         }
     }
 
