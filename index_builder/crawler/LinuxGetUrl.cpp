@@ -75,6 +75,7 @@ SimpleTCPv4Socket::~SimpleTCPv4Socket() {
 
 bool SimpleTCPv4Socket::connectToAddrInfo(addrinfo *address) {
     for (addrinfo *curr_addr = address; curr_addr != nullptr; curr_addr = curr_addr->ai_next) {
+        std::cerr << "Will try to connect to socket" << std::endl;
         if (connect(fd, curr_addr->ai_addr, curr_addr->ai_addrlen) == 0) {
             return true;
         }

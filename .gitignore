@@ -1,3 +1,5 @@
 .vscode/
 build/
+testing/Documents/
+testing/linux-tinyserver/server
 .cache/

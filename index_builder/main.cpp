@@ -22,6 +22,17 @@ int main(int argc, char *argv[]) {
         std::cout << options.help() << std::endl;
         return 0;
     }
+
+    Crawler crawler;
+    auto crawl_result = crawler.crawl("http://localhost/Documents/index.html");
+
+    if(!crawl_result.has_value()) {
+        std::cerr << "An error occurred somewhere" << std::endl;
+    }
+
+
+
+
     return 0;
     
     /*
