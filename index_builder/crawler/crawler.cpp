@@ -13,18 +13,18 @@ std::optional<std::vector<char>> Crawler::crawl(const std::string &link) {
     */
 
     bool is_ssl = link[4] == 's';
-    ParsedUrl url(link.c_str());
 
     std::vector<char> buffer;
 
-    auto addr_info = AddrInfoWrapper(url.Host, url.Port);
-    if (addr_info.status != 0) {
-        fprintf(stderr, "getaddrinfo error: %s\n", gai_strerror(addr_info.status));
-        return std::nullopt;
-    }
-
     if (is_ssl) {
+        ParsedUrlSSL url(link.c_str());
+        auto addr_info = AddrInfoWrapper(url.Host, url.Port);
+        if (addr_info.status != 0) {
+            fprintf(stderr, "getaddrinfo error: %s\n", gai_strerror(addr_info.status));
+            return std::nullopt;
+        }
         auto ssl_socket = SSLTCPv4Socket();
+
         if (ssl_socket.fd == -1) {
             return std::nullopt;
         }
@@ -44,6 +44,12 @@ std::optional<std::vector<char>> Crawler::crawl(const std::string &link) {
         return ssl_socket.recvData();
     } else {
         // Create a TCP/IP socket.
+        ParsedUrl url(link.c_str());
+        auto addr_info = AddrInfoWrapper(url.Host, url.Port);
+        if (addr_info.status != 0) {
+            fprintf(stderr, "getaddrinfo error: %s\n", gai_strerror(addr_info.status));
+            return std::nullopt;
+        }
         auto simple_socket = SimpleTCPv4Socket();
         if (simple_socket.fd == -1) {
             return std::nullopt;

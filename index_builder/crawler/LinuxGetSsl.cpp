@@ -10,7 +10,7 @@
 #include "LinuxGetSsl.h"
 #include <iostream>
 
-ParsedUrlSSH::ParsedUrlSSH(const char *url)
+ParsedUrlSSL::ParsedUrlSSL(const char *url)
 {
     // Assumes url points to static text but
     // does not check.
@@ -70,7 +70,7 @@ ParsedUrlSSH::ParsedUrlSSH(const char *url)
         Host = Path = p;
 }
 
-ParsedUrlSSH::~ParsedUrlSSH()
+ParsedUrlSSL::~ParsedUrlSSL()
 {
     delete[] pathBuffer;
 }
@@ -78,7 +78,7 @@ ParsedUrlSSH::~ParsedUrlSSH()
 
 
 SSLTCPv4Socket::SSLTCPv4Socket() : fd(socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)),
-                       ssl_ctx(SSL_CTX_new(SSLv23_method())),
+                       ssl_ctx(SSL_CTX_new(TLS_method())),
                        ssl(SSL_new(ssl_ctx))
 {
     if (fd != -1)
@@ -104,12 +104,15 @@ bool SSLTCPv4Socket::connectToAddrInfo(addrinfo *address, const char* hostname)
     SSL_set_tlsext_host_name(ssl, hostname);
     for (addrinfo *curr_addr = address; curr_addr != nullptr; curr_addr = curr_addr->ai_next)
     {
-        if (connect(fd, curr_addr->ai_addr, curr_addr->ai_addrlen) == 0)
+        if (connect(fd, curr_addr->ai_addr, curr_addr->ai_addrlen) == 0 && SSL_connect(ssl) > 0)
         {
-            SSL_connect(ssl);
+            
             return true;
         }
     }
+
+    std::cerr << SSL_get_error(ssl, SSL_connect(ssl)) << std::endl;
+
     return false;
 }
 
@@ -124,6 +127,8 @@ bool SSLTCPv4Socket::sendData(const std::string &data) const
         {
             if (errno == EINTR)
                 continue;
+            
+            std::cerr << SSL_get_error(ssl, sent) << std::endl;
             return false;
         }
         total += sent;

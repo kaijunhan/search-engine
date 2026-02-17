@@ -12,15 +12,15 @@
 #include "LinuxGetUrl.h"
 
 
-class ParsedUrlSSH
+class ParsedUrlSSL
 {
 public:
     const char *CompleteUrl;
     const char *Service, *Host, *Port, *Path;
 
-    ParsedUrlSSH(const char *url);
+    ParsedUrlSSL(const char *url);
 
-    ~ParsedUrlSSH();
+    ~ParsedUrlSSL();
 
 private:
     char *pathBuffer;
