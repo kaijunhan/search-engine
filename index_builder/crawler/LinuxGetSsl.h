@@ -1,3 +1,5 @@
+#pragma once
+
 #include <string.h>
 #include <unistd.h>
 #include <sys/types.h>
@@ -7,16 +9,18 @@
 #include <sstream>
 
 #include <iostream>
+#include "LinuxGetUrl.h"
 
-class ParsedUrl
+
+class ParsedUrlSSH
 {
 public:
     const char *CompleteUrl;
     const char *Service, *Host, *Port, *Path;
 
-    ParsedUrl(const char *url);
+    ParsedUrlSSH(const char *url);
 
-    ~ParsedUrl();
+    ~ParsedUrlSSH();
 
 private:
     char *pathBuffer;
@@ -38,18 +42,5 @@ public:
     std::vector<char> recvData() const;
 };
 
-class AddrInfoWrapper
-{
-public:
-    int status;
-    addrinfo *head_addr;
-
-    AddrInfoWrapper(const char *host, const char *port);
-
-    ~AddrInfoWrapper();
-
-private:
-    addrinfo hints;
-};
 
 std::string buildGetHTTPReq(const char *host, const char *path);
