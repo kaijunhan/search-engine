@@ -7,6 +7,7 @@
  */
 void Indexer::build_index(HtmlParser &&parsed_object, uint32_t document_id) {
     //TODO:
+    
 }
 
 /**

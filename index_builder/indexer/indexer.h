@@ -1,5 +1,5 @@
 #include "HtmlParser.h"
-#include "HashTable.h"
+#include "VectorLib.h"
 #include <cstdint>
 #include <string>
 #include <unordered_map>

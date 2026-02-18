@@ -63,31 +63,31 @@ int main( int argc, char **argv )
       { 
       cout << "Building HashTable" << endl;
 
-      Timer time;
-      time.Start( );
+      // Timer time;
+      // time.Start( );
 
       Hash *hashtable = BuildHashTable( words);
 
-      time.Finish( );
-      time.PrintElapsed( );
+      // time.Finish( );
+      // time.PrintElapsed( );
 
       cout << "Optimizing HashTable" << endl;
 
-      time.Start( );
+      // time.Start( );
 
       hashtable->Optimize( );
 
-      time.Finish( );
-      time.PrintElapsed( );
+      // time.Finish( );
+      // time.PrintElapsed( );
 
-      time.Start( );
+      // time.Start( );
 
       cout << "Enter search words:" << endl;
 
       Search( hashtable );
 
-      time.Finish( );
-      time.PrintElapsed( );
+      // time.Finish( );
+      // time.PrintElapsed( );
 
       delete hashtable;
       }
