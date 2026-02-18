@@ -1,6 +1,3 @@
-// HtmlParser.h
-// Nicole Hamilton, nham@umich.edu
-
 #pragma once
 
 #include "HtmlTags.h"

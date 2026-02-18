@@ -1,5 +1,3 @@
-// HtmlTags.h
-
 #pragma once
 
 #include <cassert>
