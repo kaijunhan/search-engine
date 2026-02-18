@@ -1,11 +1,15 @@
 #pragma once
 #include <cstdint>
+#include <filesystem>
 #include <string>
+#include <string_view>
 
 struct LinkData {
     uint32_t dist_from_seed;
     std::string link;
 };
+
+namespace fs = std::filesystem;
 
 class FrontierQueue {
   public:
@@ -13,7 +17,7 @@ class FrontierQueue {
      * Factory function to provide single instance of class per folder
      * REQUIRES: folder is exclusive to an instance of this class
      */
-    static FrontierQueue &make(const std::string &folder);
+    static FrontierQueue &make(const fs::path &folder);
 
     /**
      * Insert into the best tier
@@ -31,7 +35,11 @@ class FrontierQueue {
 
   private:
     static constexpr auto NUM_TIERS = 5;
-    enum class TierList : int { S = 0, A, B, C, D };
+    enum class TierList : int { S = 0, A, B, C, D, Count };
+    static_assert(static_cast<int>(TierList::Count) == NUM_TIERS); // for compile time safety
+    const fs::path subfolders[NUM_TIERS] = {
+        "S_tier", "A_tier", "B_tier", "C_tier", "D_tier",
+    };
 
     class StaticLinkRanker {
         /**
@@ -40,7 +48,7 @@ class FrontierQueue {
         TierList rank(const LinkData &data);
     } static_ranker;
 
-    FrontierQueue(const std::string &folder); // private constructor
-    std::string folder;
+    FrontierQueue(const fs::path &folder); // private constructor
+    fs::path folder;
     char *queues[NUM_TIERS];
 };
