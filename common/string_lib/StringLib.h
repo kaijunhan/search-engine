@@ -8,6 +8,10 @@
 namespace Self {
 class string {
   public:
+
+    static const size_t npos = -1;
+
+
     // Default Constructor
     // REQUIRES: Nothing
     // MODIFIES: *this
@@ -186,6 +190,94 @@ class string {
     // MODIFIES: Nothing
     // EFFECTS: Returns whether *this is lexigraphically less or equal to other
     bool operator>=(const string &other) const { return (other < *this || other == *this); }
+
+
+    // Searches the string for the first occurrence of the sequence specified by its arguments.
+    // REQUIRES:
+    // MODIFIES:
+    // EFFECTS:
+
+    size_t find(const string &str, size_t pos = 0) const {
+
+        if(str._size > _size) {
+            return npos;
+        }
+
+        for(size_t i = pos; i < _size; ++i) {
+            size_t curr = 0;
+            while(curr < _size && arr[curr] == str.arr[curr]) {
+                //if we get to the end of the substring
+                if(curr - i == str._size + 1) {
+                    return i;
+                }
+                curr++;
+            }
+        }
+
+        return npos;
+    }
+
+    size_t find(const char* s, size_t pos = 0) const {
+
+        for(size_t i = pos; i < _size; ++i) {
+            size_t curr = 0;
+            while(curr < _size && arr[curr] == s[curr]) {
+                if(arr[curr] == 0) {
+                    return i;
+                }
+                curr++;
+            }
+        }
+
+
+        return npos;
+    }
+
+    // Searches the string for the first character that matches any of the characters specified in its arguments.
+    // REQUIRES:
+    // MODIFIES:
+    // EFFECTS:
+
+    size_t find_first_of(const string &str, size_t pos = 0) const {
+        for(size_t i = pos; i < _size; ++i) {
+            for(size_t j = 0; j < str._size; ++j) {
+                if(arr[i] == str.arr[j]) {
+                    return i;
+                }
+                
+            }
+        }
+
+        return npos;
+    }
+
+    size_t find_first_of(const char* s, size_t pos = 0) const {
+        for(size_t i = pos; i < _size; ++i) {
+            size_t curr = 0;
+            while(s[curr] != 0) {
+                if(arr[i] == s[curr]) {
+                    return i;
+                }
+                curr++;
+            }
+        }
+
+        return npos;
+    }
+
+    // Returns a newly constructed string object with its value initialized to a copy of a substring of this object.
+    // REQUIRES:
+    // MODIFIES: 
+    // EFFECTS: 
+    string substr (size_t pos, size_t len = npos) const {
+        string result;
+        for(size_t i = pos; i < pos + len; ++i) {
+            result.pushBack(arr[i]);
+        }
+
+
+        return result;
+    }
 
   private:
     size_t _size;
