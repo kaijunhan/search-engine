@@ -34,7 +34,7 @@ std::string buildGetHTTPReq(const char *host, const char *path) {
         << "Host: " << host << "\r\n"
         << "User-Agent: LinuxGetUrl/2.0 closedaiengine@umich.edu (Linux)\r\n"
         << "Accept: */*\r\n"
-        << "Accept-Encoding: gzip\r\n"
+        << "Accept-Encoding: identity\r\n"
         << "Connection: close\r\n\r\n";
     return oss.str(); // C++17 should do RVO
 }
@@ -183,16 +183,63 @@ void SocketWrapper::read_until_header_end(std::string &buffer) {
 
 std::string gzip_decompress(std::string &buff) {
     
-    gzFile *buffer = reinterpret_cast<gzFile*> (buff.data());
+    int ret;
+    unsigned have;
+    z_stream strm = {};
+    const size_t CHUNK = 16384;
 
-    std::string uncompressed_buffer;
-    char temp_buf;
+    strm.zalloc = Z_NULL;
+    strm.zfree = Z_NULL;
+    strm.opaque = Z_NULL;
+    strm.avail_in = 0;
+    strm.next_in = Z_NULL;
 
-    while(gzread(*buffer, &temp_buf, 1) != 0) {
-        uncompressed_buffer.push_back(temp_buf);
+    ret = inflateInit2(&strm, 16 + MAX_WBITS); // 16 + MAX_WBITS for gzip
+    if (ret != Z_OK) {
+        return "";
     }
-    
-    return uncompressed_buffer;
+
+    size_t bytes_remaining = buff.size();
+    const char *current_pos = buff.data();
+    std::vector<unsigned char> out(CHUNK);
+    std::string decompressed;
+
+    do { // decompress until deflate stream ends or eof
+        size_t chunk_size = std::min(bytes_remaining, (size_t)CHUNK);
+        if (chunk_size == 0) {
+            break;
+        }
+
+        strm.avail_in = chunk_size;
+        strm.next_in = reinterpret_cast<Bytef *>(const_cast<char *>(current_pos));
+        current_pos += chunk_size;
+        bytes_remaining -= chunk_size;
+
+        do { // run inflate until output buffer not full
+            strm.avail_out = CHUNK;
+            strm.next_out = out.data(); // bc out is a vector
+
+            ret = inflate(&strm, Z_NO_FLUSH);
+            assert(ret != Z_STREAM_ERROR); // state not clobbered no idea what that means
+
+            switch (ret) {
+            case Z_NEED_DICT:
+                ret = Z_DATA_ERROR;
+            case Z_DATA_ERROR:
+            case Z_MEM_ERROR:
+                inflateEnd(&strm);
+                return "";
+            }
+
+            have = CHUNK - strm.avail_out;
+            decompressed.append(reinterpret_cast<char *>(out.data()), have);
+
+        } while (strm.avail_out == 0);
+    } while (ret != Z_STREAM_END);
+
+    inflateEnd(&strm);
+
+    return decompressed;
 }
 
 std::string SocketWrapper::recvData(std::string &redirect_link) {
@@ -203,8 +250,6 @@ std::string SocketWrapper::recvData(std::string &redirect_link) {
     read_until_header_end(response_header);
 
     // If the response is not a 200 OK and not a redirect, then we cannot process
-
-    // to_lower(response_header);
 
     if (response_header.find("200 OK") == std::string::npos &&
         response_header.find("301 Moved Permanently") == std::string::npos) {
@@ -253,7 +298,7 @@ std::string SocketWrapper::recvData(std::string &redirect_link) {
 
         size_t content_encoding_index = std::min(response_header.find("Content-Encoding: "), response_header.find("content-encoding: "));
         if(content_encoding_index != std::string::npos) {
-            
+
             content_encoding_index += sizeof("Content-Encoding: ") - 1;
             end_index = response_header.find_first_of(" \r\n", content_encoding_index);
             std::string encoding = response_header.substr(content_encoding_index, end_index - content_encoding_index);
@@ -280,7 +325,6 @@ std::string SocketWrapper::recvData(std::string &redirect_link) {
         if (encoding_type == "chunked") {
             read_until_header_end(content_buffer);
         } else if (encoding_type == "gzip") {
-            // TODO: Handle gzip'd content using zlib stuff
             return gzip_decompress(content_buffer);
         }
     }
