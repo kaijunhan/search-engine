@@ -1,4 +1,4 @@
-#include "LinuxGetSsl.h"
+#include "LinuxGet.h"
 #include <cassert>
 #include <iostream>
 #include <netdb.h>
@@ -11,11 +11,40 @@
 #include <vector>
 #include <zlib.h>
 
-ParsedUrlSSL::ParsedUrlSSL(const char *url) {
+AddrInfoWrapper::AddrInfoWrapper(const char *host, const char *port) {
+    memset(&hints, 0, sizeof(addrinfo));
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_protocol = IPPROTO_TCP;
+    // after sucess address points to a linked list of addrinfo structures. each of which
+    // specifies a socket address and information for use in creating a socket with which to use
+    // that socket address.
+    status = getaddrinfo(host, port, &hints, &head_addr);
+}
+
+AddrInfoWrapper::~AddrInfoWrapper() {
+    if (status == 0) {
+        freeaddrinfo(head_addr);
+    }
+}
+
+std::string buildGetHTTPReq(const char *host, const char *path) {
+    std::ostringstream oss;
+    oss << "GET /" << path << " HTTP/1.1\r\n"
+        << "Host: " << host << "\r\n"
+        << "User-Agent: LinuxGetUrl/2.0 closedaiengine@umich.edu (Linux)\r\n"
+        << "Accept: */*\r\n"
+        << "Accept-Encoding: identity\r\n"
+        << "Connection: close\r\n\r\n";
+    return oss.str(); // C++17 should do RVO
+}
+
+ParsedUrl::ParsedUrl(const char *url) {
     // Assumes url points to static text but
     // does not check.
 
     CompleteUrl = url;
+
 
     pathBuffer = new char[strlen(url) + 1];
     const char *f;
@@ -52,7 +81,7 @@ ParsedUrlSSL::ParsedUrlSSL(const char *url) {
             for (; *p && *p != Slash; p++)
                 ;
         } else {
-            Port = "443"; // default to port 443 for HTTPS
+            Port = url[4] == 's'? "443" : "80"; // default to port 443 for HTTPS
         }
 
         if (*p)
@@ -65,56 +94,78 @@ ParsedUrlSSL::ParsedUrlSSL(const char *url) {
         Host = Path = p;
 }
 
-ParsedUrlSSL::~ParsedUrlSSL() { delete[] pathBuffer; }
+ParsedUrl::~ParsedUrl() { delete[] pathBuffer; }
 
-void SSLTCPv4Socket::socket_init() {
+void SocketWrapper::socket_init() {
     fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    ssl_ctx = SSL_CTX_new(TLS_method());
-    ssl = SSL_new(ssl_ctx);
-    if (fd != -1) {
-        SSL_set_fd(ssl, fd);
+    if (is_ssl) {
+        ssl_ctx = SSL_CTX_new(TLS_method());
+        ssl = SSL_new(ssl_ctx);
+        if (fd != -1) {
+            SSL_set_fd(ssl, fd);
+        }
     }
 }
 
-void SSLTCPv4Socket::socket_shutdown() {
+void SocketWrapper::socket_shutdown() {
     if (fd != -1) {
-        SSL_shutdown(ssl);
-        SSL_free(ssl);
+        if (is_ssl) {
+            SSL_shutdown(ssl);
+            SSL_free(ssl);
+            SSL_CTX_free(ssl_ctx);
+        }
         close(fd);
-        SSL_CTX_free(ssl_ctx);
+    }
+}
+
+int SocketWrapper::recv_wrapper(void* dest, size_t n) {
+    if(is_ssl) {
+        return SSL_read(ssl, dest, n);
+    } else {
+        return recv(fd, dest, n, 0);
+    }
+}
+
+int SocketWrapper::send_wrapper(const void* dest, size_t n) {
+    if(is_ssl) {
+        return SSL_write(ssl, dest, n);
+    } else {
+        return send(fd, dest, n, 0);
     }
 }
 
 // FIXME: Got rid of initializer list, could this lead to performance overhead?
 // This just looks way cleaner if we use the functions that we have already defined.
-SSLTCPv4Socket::SSLTCPv4Socket() { socket_init(); }
+SocketWrapper::SocketWrapper(bool is_ssl_socket) : is_ssl(is_ssl_socket) { socket_init(); }
 
-SSLTCPv4Socket::~SSLTCPv4Socket() { socket_shutdown(); }
+SocketWrapper::~SocketWrapper() { socket_shutdown(); }
 
-bool SSLTCPv4Socket::connectToAddrInfo(addrinfo *address, const char *hostname) {
-    SSL_set_tlsext_host_name(ssl, hostname);
+bool SocketWrapper::connectToAddrInfo(addrinfo *address, const char *hostname) {
+    if(is_ssl) {
+        SSL_set_tlsext_host_name(ssl, hostname);
+    }
+    
     for (addrinfo *curr_addr = address; curr_addr != nullptr; curr_addr = curr_addr->ai_next) {
-        if (connect(fd, curr_addr->ai_addr, curr_addr->ai_addrlen) == 0 && SSL_connect(ssl) > 0) {
-
-            return true;
+        if (connect(fd, curr_addr->ai_addr, curr_addr->ai_addrlen) == 0) {
+            if(!is_ssl || SSL_connect(ssl) > 0) {
+                return true;
+            }
+            
         }
     }
-
-    std::cerr << SSL_get_error(ssl, SSL_connect(ssl)) << std::endl;
 
     return false;
 }
 
-bool SSLTCPv4Socket::sendData(const std::string &data) const {
+bool SocketWrapper::sendData(const std::string &data) {
     size_t total = 0;
     const auto len = data.size();
     while (total < len) {
-        auto sent = SSL_write(ssl, data.data() + total, data.size() - total);
+        auto sent = send_wrapper(data.data() + total, data.size() - total);
         if (sent == -1) {
             if (errno == EINTR)
                 continue;
 
-            std::cerr << SSL_get_error(ssl, sent) << std::endl;
             return false;
         }
         total += sent;
@@ -122,17 +173,17 @@ bool SSLTCPv4Socket::sendData(const std::string &data) const {
     return true;
 }
 
-void SSLTCPv4Socket::read_until_header_end(std::string &buffer) {
+void SocketWrapper::read_until_header_end(std::string &buffer) {
     char buf;
     while (!(buffer.size() >= 4 &&
              (buffer[buffer.size() - 1] == '\n' && buffer[buffer.size() - 2] == '\r' &&
               buffer[buffer.size() - 3] == '\n' && buffer[buffer.size() - 4] == '\r'))) {
-        SSL_read(ssl, &buf, 1);
+        recv_wrapper(&buf, 1);
         buffer.push_back(buf);
     }
 }
 
-std::string SSLTCPv4Socket::recvData(std::string &redirect_link) {
+std::string SocketWrapper::recvData(std::string &redirect_link) {
     std::string response_header;
     std::string content_buffer;
 
@@ -140,7 +191,7 @@ std::string SSLTCPv4Socket::recvData(std::string &redirect_link) {
     read_until_header_end(response_header);
 
     // If the response is not a 200 OK and not a redirect, then we cannot process
-    
+
     // to_lower(response_header);
 
     if (response_header.find("200 OK") == std::string::npos &&
@@ -148,27 +199,30 @@ std::string SSLTCPv4Socket::recvData(std::string &redirect_link) {
         return content_buffer;
     }
 
-    if(response_header.find("301 Moved Permanently") != std::string::npos) {
+    if (response_header.find("301 Moved Permanently") != std::string::npos) {
 
-        //Account for case insensitivity?
-        size_t redirect_link_index = std::min(response_header.find("Location: "), response_header.find("location: "));
+        // Account for case insensitivity?
+        size_t redirect_link_index =
+            std::min(response_header.find("Location: "), response_header.find("location: "));
         redirect_link_index += sizeof("location: ") - 1;
         size_t end_index = response_header.find_first_of(" \r\n", redirect_link_index);
-        
-        redirect_link =  response_header.substr(redirect_link_index, end_index - redirect_link_index);
-        
+
+        redirect_link =
+            response_header.substr(redirect_link_index, end_index - redirect_link_index);
+
         return content_buffer;
     }
 
-    //WE MUST HAVE A 200 OK RESPONSE SO WE RESET REDIRECT_LINK
+    // WE MUST HAVE A 200 OK RESPONSE SO WE RESET REDIRECT_LINK
     redirect_link = "";
 
-    
     std::cerr << response_header << std::endl;
 
     // Find Content-Length: xxxxx part of header
-    size_t content_length_index = std::min(response_header.find("Content-Length: "), response_header.find("content-length: "));
-    size_t transfer_encoding_index = std::min(response_header.find("Transfer-Encoding: "), response_header.find("transfer-encoding: "));
+    size_t content_length_index = std::min(response_header.find("Content-Length: "),
+                                           response_header.find("content-length: "));
+    size_t transfer_encoding_index = std::min(response_header.find("Transfer-Encoding: "),
+                                              response_header.find("transfer-encoding: "));
 
     if (content_length_index != std::string::npos) {
         content_length_index += sizeof("Content-Length: ") - 1;
@@ -182,7 +236,7 @@ std::string SSLTCPv4Socket::recvData(std::string &redirect_link) {
         int bytes_recv = 0;
 
         do {
-            bytes_recv += SSL_read(ssl, content_buffer.data() + bytes_recv, content_length);
+            bytes_recv += recv_wrapper(content_buffer.data() + bytes_recv, content_length);
         } while (bytes_recv < content_length);
 
     } else if (transfer_encoding_index != std::string::npos) {

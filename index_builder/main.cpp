@@ -24,7 +24,7 @@ int main(int argc, char *argv[]) {
     }
 
     Crawler crawler;
-    auto crawl_result = crawler.crawl("https://tinyurl.com/2dw5uw3k");
+    auto crawl_result = crawler.crawl("http://localhost:8080/index.html");
 
     if(!crawl_result.has_value()) {
         std::cerr << "An error occurred somewhere" << std::endl;
