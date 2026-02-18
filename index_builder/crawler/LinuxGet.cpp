@@ -34,7 +34,7 @@ std::string buildGetHTTPReq(const char *host, const char *path) {
         << "Host: " << host << "\r\n"
         << "User-Agent: LinuxGetUrl/2.0 closedaiengine@umich.edu (Linux)\r\n"
         << "Accept: */*\r\n"
-        << "Accept-Encoding: identity\r\n"
+        << "Accept-Encoding: gzip\r\n"
         << "Connection: close\r\n\r\n";
     return oss.str(); // C++17 should do RVO
 }
@@ -44,7 +44,6 @@ ParsedUrl::ParsedUrl(const char *url) {
     // does not check.
 
     CompleteUrl = url;
-
 
     pathBuffer = new char[strlen(url) + 1];
     const char *f;
@@ -81,7 +80,7 @@ ParsedUrl::ParsedUrl(const char *url) {
             for (; *p && *p != Slash; p++)
                 ;
         } else {
-            Port = url[4] == 's'? "443" : "80"; // default to port 443 for HTTPS
+            Port = url[4] == 's' ? "443" : "80"; // default to port 443 for HTTPS
         }
 
         if (*p)
@@ -118,16 +117,16 @@ void SocketWrapper::socket_shutdown() {
     }
 }
 
-int SocketWrapper::recv_wrapper(void* dest, size_t n) {
-    if(is_ssl) {
+int SocketWrapper::recv_wrapper(void *dest, size_t n) {
+    if (is_ssl) {
         return SSL_read(ssl, dest, n);
     } else {
         return recv(fd, dest, n, 0);
     }
 }
 
-int SocketWrapper::send_wrapper(const void* dest, size_t n) {
-    if(is_ssl) {
+int SocketWrapper::send_wrapper(const void *dest, size_t n) {
+    if (is_ssl) {
         return SSL_write(ssl, dest, n);
     } else {
         return send(fd, dest, n, 0);
@@ -141,16 +140,15 @@ SocketWrapper::SocketWrapper(bool is_ssl_socket) : is_ssl(is_ssl_socket) { socke
 SocketWrapper::~SocketWrapper() { socket_shutdown(); }
 
 bool SocketWrapper::connectToAddrInfo(addrinfo *address, const char *hostname) {
-    if(is_ssl) {
+    if (is_ssl) {
         SSL_set_tlsext_host_name(ssl, hostname);
     }
-    
+
     for (addrinfo *curr_addr = address; curr_addr != nullptr; curr_addr = curr_addr->ai_next) {
         if (connect(fd, curr_addr->ai_addr, curr_addr->ai_addrlen) == 0) {
-            if(!is_ssl || SSL_connect(ssl) > 0) {
+            if (!is_ssl || SSL_connect(ssl) > 0) {
                 return true;
             }
-            
         }
     }
 
@@ -181,6 +179,20 @@ void SocketWrapper::read_until_header_end(std::string &buffer) {
         recv_wrapper(&buf, 1);
         buffer.push_back(buf);
     }
+}
+
+std::string gzip_decompress(std::string &buff) {
+    
+    gzFile *buffer = reinterpret_cast<gzFile*> (buff.data());
+
+    std::string uncompressed_buffer;
+    char temp_buf;
+
+    while(gzread(*buffer, &temp_buf, 1) != 0) {
+        uncompressed_buffer.push_back(temp_buf);
+    }
+    
+    return uncompressed_buffer;
 }
 
 std::string SocketWrapper::recvData(std::string &redirect_link) {
@@ -239,6 +251,19 @@ std::string SocketWrapper::recvData(std::string &redirect_link) {
             bytes_recv += recv_wrapper(content_buffer.data() + bytes_recv, content_length);
         } while (bytes_recv < content_length);
 
+        size_t content_encoding_index = std::min(response_header.find("Content-Encoding: "), response_header.find("content-encoding: "));
+        if(content_encoding_index != std::string::npos) {
+            
+            content_encoding_index += sizeof("Content-Encoding: ") - 1;
+            end_index = response_header.find_first_of(" \r\n", content_encoding_index);
+            std::string encoding = response_header.substr(content_encoding_index, end_index - content_encoding_index);
+
+            if(encoding == "gzip") {
+                return gzip_decompress(content_buffer);
+            }
+
+        }
+
     } else if (transfer_encoding_index != std::string::npos) {
         transfer_encoding_index += sizeof("Transfer-Encoding: ") - 1;
 
@@ -256,6 +281,7 @@ std::string SocketWrapper::recvData(std::string &redirect_link) {
             read_until_header_end(content_buffer);
         } else if (encoding_type == "gzip") {
             // TODO: Handle gzip'd content using zlib stuff
+            return gzip_decompress(content_buffer);
         }
     }
     return content_buffer;
