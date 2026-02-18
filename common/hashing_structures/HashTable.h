@@ -121,6 +121,10 @@ public:
       return &(curr->tuple);
   }
 
+  Value &operator[](const Key &k) { 
+    return Find(k)->value; 
+  }
+
   void Optimize(double loading = 1.5)
   {
     // Grow or shrink the table as appropriate once we know the loading. A

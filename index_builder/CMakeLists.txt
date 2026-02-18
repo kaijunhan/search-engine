@@ -1,6 +1,7 @@
 add_subdirectory(crawler)
 add_subdirectory(html-parser)
 add_subdirectory(indexer)
+add_subdirectory(frontier)
 
 add_executable(index main.cpp)
 
@@ -10,6 +11,7 @@ target_link_libraries(index
         crawler
         html_parser
         indexer
+        frontier_queue
 )
 
 set_target_properties(index PROPERTIES

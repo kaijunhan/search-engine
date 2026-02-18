@@ -1,0 +1,18 @@
+file(GLOB FRONTIER_QUEUE_SRC_FILES *.cpp)
+
+add_library(frontier_queue ${FRONTIER_QUEUE_SRC_FILES})
+
+target_include_directories(frontier_queue
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+target_link_libraries(frontier_queue
+    PUBLIC
+        common
+)
+
+add_executable(frontier_queue_init main.cpp)
+target_link_libraries(frontier_queue_init
+    PRIVATE frontier_queue
+)
