@@ -1,4 +1,5 @@
 #include "HtmlParser.h"
+#include "HashTable.h"
 #include <cstdint>
 #include <string>
 #include <unordered_map>
