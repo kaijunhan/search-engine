@@ -35,7 +35,7 @@ class SimpleTCPv4Socket {
 
     bool sendData(const std::string &data);
 
-    std::vector<char> recvData();
+    std::string recvData();
 };
 
 class AddrInfoWrapper {

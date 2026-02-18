@@ -97,11 +97,11 @@ bool SimpleTCPv4Socket::sendData(const std::string &data) {
     return true;
 }
 
-std::vector<char> SimpleTCPv4Socket::recvData() {
+std::string SimpleTCPv4Socket::recvData() {
 
     std::string response_header;
     
-    std::vector<char> content_buffer;
+    std::string content_buffer;
 
     char buf;
 
@@ -159,7 +159,7 @@ std::string buildGetHTTPReq(const char *host, const char *path) {
     std::ostringstream oss;
     oss << "GET /" << path << " HTTP/1.1\r\n"
         << "Host: " << host << "\r\n"
-        << "User-Agent: LinuxGetUrl/2.0 adahad@umich.edu (Linux)\r\n"
+        << "User-Agent: LinuxGetUrl/2.0 closedaiengine@umich.edu (Linux)\r\n"
         << "Accept: */*\r\n"
         << "Accept-Encoding: identity\r\n"
         << "Connection: close\r\n\r\n";

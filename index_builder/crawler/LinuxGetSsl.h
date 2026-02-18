@@ -28,8 +28,14 @@ private:
 
 class SSLTCPv4Socket
 {
+
+private:
+    void socket_init();
+    void socket_shutdown();
+    void read_until_header_end(std::string &buffer);
+
 public:
-    const int fd;
+    int fd;
     SSL_CTX *ssl_ctx;
     SSL *ssl;
     SSLTCPv4Socket();
@@ -39,7 +45,9 @@ public:
 
     bool sendData(const std::string &data) const;
 
-    std::vector<char> recvData() const;
+    std::string recvData(std::string &redirect_link);
+
+    
 };
 
 

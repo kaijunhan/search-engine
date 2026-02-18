@@ -67,15 +67,16 @@ ParsedUrlSSL::ParsedUrlSSL(const char *url) {
 
 ParsedUrlSSL::~ParsedUrlSSL() { delete[] pathBuffer; }
 
-SSLTCPv4Socket::SSLTCPv4Socket()
-    : fd(socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)), ssl_ctx(SSL_CTX_new(TLS_method())),
-      ssl(SSL_new(ssl_ctx)) {
+void SSLTCPv4Socket::socket_init() {
+    fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    ssl_ctx = SSL_CTX_new(TLS_method());
+    ssl = SSL_new(ssl_ctx);
     if (fd != -1) {
         SSL_set_fd(ssl, fd);
     }
 }
 
-SSLTCPv4Socket::~SSLTCPv4Socket() {
+void SSLTCPv4Socket::socket_shutdown() {
     if (fd != -1) {
         SSL_shutdown(ssl);
         SSL_free(ssl);
@@ -83,6 +84,12 @@ SSLTCPv4Socket::~SSLTCPv4Socket() {
         SSL_CTX_free(ssl_ctx);
     }
 }
+
+// FIXME: Got rid of initializer list, could this lead to performance overhead?
+// This just looks way cleaner if we use the functions that we have already defined.
+SSLTCPv4Socket::SSLTCPv4Socket() { socket_init(); }
+
+SSLTCPv4Socket::~SSLTCPv4Socket() { socket_shutdown(); }
 
 bool SSLTCPv4Socket::connectToAddrInfo(addrinfo *address, const char *hostname) {
     SSL_set_tlsext_host_name(ssl, hostname);
@@ -115,53 +122,53 @@ bool SSLTCPv4Socket::sendData(const std::string &data) const {
     return true;
 }
 
-std::vector<char> SSLTCPv4Socket::recvData() const {
-
-    /*
-    static char buffer[512];
-    int bytes;
-    while ((bytes = SSL_read(ssl, buffer, sizeof(buffer))) > 0)
-    {
-        data.append(buffer, buffer + bytes);
+void SSLTCPv4Socket::read_until_header_end(std::string &buffer) {
+    char buf;
+    while (!(buffer.size() >= 4 &&
+             (buffer[buffer.size() - 1] == '\n' && buffer[buffer.size() - 2] == '\r' &&
+              buffer[buffer.size() - 3] == '\n' && buffer[buffer.size() - 4] == '\r'))) {
+        SSL_read(ssl, &buf, 1);
+        buffer.push_back(buf);
     }
-    return true;
-    */
+}
 
+std::string SSLTCPv4Socket::recvData(std::string &redirect_link) {
     std::string response_header;
-
-    std::vector<char> content_buffer;
+    std::string content_buffer;
 
     char buf;
+    read_until_header_end(response_header);
 
-    while (
-        !(response_header.size() >= 4 && (response_header[response_header.size() - 1] == '\n' &&
-                                          response_header[response_header.size() - 2] == '\r' &&
-                                          response_header[response_header.size() - 3] == '\n' &&
-                                          response_header[response_header.size() - 4] == '\r'))) {
-        SSL_read(ssl, &buf, 1);
-        response_header.push_back(buf);
-    }
+    // If the response is not a 200 OK and not a redirect, then we cannot process
+    
+    // to_lower(response_header);
 
-    /*
-    TODO:
-
-    1.) Handle redirects of the form:
-    HTTP/1.1 301 Moved Permanently
-    Content-Length: 0
-    Location: https://github.com/
-
-    2.) Handle chunked responses - DONE
-    3.) Handle gzip'd content
-    */
-
-    // If the response is not a 200 OK, then we cannot process
-    if (response_header.find("200 OK") == std::string::npos) {
+    if (response_header.find("200 OK") == std::string::npos &&
+        response_header.find("301 Moved Permanently") == std::string::npos) {
         return content_buffer;
     }
 
+    if(response_header.find("301 Moved Permanently") != std::string::npos) {
+
+        //Account for case insensitivity?
+        size_t redirect_link_index = std::min(response_header.find("Location: "), response_header.find("location: "));
+        redirect_link_index += sizeof("location: ") - 1;
+        size_t end_index = response_header.find_first_of(" \r\n", redirect_link_index);
+        
+        redirect_link =  response_header.substr(redirect_link_index, end_index - redirect_link_index);
+        
+        return content_buffer;
+    }
+
+    //WE MUST HAVE A 200 OK RESPONSE SO WE RESET REDIRECT_LINK
+    redirect_link = "";
+
+    
+    std::cerr << response_header << std::endl;
+
     // Find Content-Length: xxxxx part of header
-    size_t content_length_index = response_header.find("Content-Length: ");
-    size_t transfer_encoding_index = response_header.find("Transfer-Encoding: ");
+    size_t content_length_index = std::min(response_header.find("Content-Length: "), response_header.find("content-length: "));
+    size_t transfer_encoding_index = std::min(response_header.find("Transfer-Encoding: "), response_header.find("transfer-encoding: "));
 
     if (content_length_index != std::string::npos) {
         content_length_index += sizeof("Content-Length: ") - 1;
@@ -176,32 +183,25 @@ std::vector<char> SSLTCPv4Socket::recvData() const {
 
         do {
             bytes_recv += SSL_read(ssl, content_buffer.data() + bytes_recv, content_length);
-        } while (bytes_recv <= content_length);
+        } while (bytes_recv < content_length);
 
     } else if (transfer_encoding_index != std::string::npos) {
         transfer_encoding_index += sizeof("Transfer-Encoding: ") - 1;
 
         size_t end_index = response_header.find_first_of(" \r\n", transfer_encoding_index);
-        
+
         std::string encoding_type =
             response_header.substr(transfer_encoding_index, end_index - transfer_encoding_index);
 
         /*
         Each chunk is some data followed by \r\n
-        The last chunk is just an empty chunk, which means, that when we encounter /r/n/r/n we know to stop reading
-        Do we even need to strip \r\n ???
+        The last chunk is just an empty chunk, which means, that when we encounter /r/n/r/n we know
+        to stop reading Do we even need to strip \r\n ???
         */
         if (encoding_type == "chunked") {
-            while (!(content_buffer.size() >= 4 &&
-                     (content_buffer[content_buffer.size() - 1] == '\n' &&
-                      content_buffer[content_buffer.size() - 2] == '\r' &&
-                      content_buffer[content_buffer.size() - 3] == '\n' &&
-                      content_buffer[content_buffer.size() - 4] == '\r'))) {
-            
-                SSL_read(ssl, &buf, 1);
-                content_buffer.push_back(buf);
-                
-            }
+            read_until_header_end(content_buffer);
+        } else if (encoding_type == "gzip") {
+            // TODO: Handle gzip'd content using zlib stuff
         }
     }
     return content_buffer;
