@@ -9,6 +9,7 @@ std::optional<std::string> Crawler::crawl(const std::string &link) {
     2.) Depending on what sort of link we have, we send a GET request, and receive the response
     3.) Parse the response, so we need to extract the actual HTML
     4.) Return the HTML
+    5.) If redirect link is received, repeat this process again
     */
 
     bool is_ssl = link[4] == 's';

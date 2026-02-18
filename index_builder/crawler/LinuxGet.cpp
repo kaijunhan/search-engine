@@ -10,6 +10,7 @@
 #include <unistd.h>
 #include <vector>
 #include <zlib.h>
+#include <optional>
 
 AddrInfoWrapper::AddrInfoWrapper(const char *host, const char *port) {
     memset(&hints, 0, sizeof(addrinfo));
@@ -181,6 +182,34 @@ void SocketWrapper::read_until_header_end(std::string &buffer) {
     }
 }
 
+void to_lower(std::string &str) {
+    for (char &c : str) {
+        if (c >= 'A' && c <= 'Z') {
+            c += 32;
+        }
+    }
+}
+
+std::optional<std::string> get_header_value(const std::string &response_header, std::string &search_string) {
+    size_t regular_index = response_header.find(search_string);
+    to_lower(search_string);
+    size_t lowercase_index = response_header.find(search_string);
+
+    size_t header_index = std::min(regular_index, lowercase_index);
+
+    if(header_index == std::string::npos) {
+        return std::nullopt;
+    }
+
+    header_index += search_string.size();
+    size_t end_index = response_header.find_first_of(" \r\n", header_index);
+
+    return response_header.substr(header_index, end_index - header_index);
+
+
+}
+
+
 std::string gzip_decompress(std::string &buff) {
     
     int ret;
@@ -258,14 +287,12 @@ std::string SocketWrapper::recvData(std::string &redirect_link) {
 
     if (response_header.find("301 Moved Permanently") != std::string::npos) {
 
-        // Account for case insensitivity?
-        size_t redirect_link_index =
-            std::min(response_header.find("Location: "), response_header.find("location: "));
-        redirect_link_index += sizeof("location: ") - 1;
-        size_t end_index = response_header.find_first_of(" \r\n", redirect_link_index);
+        std::string header = "Location: ";
+        auto result = get_header_value(response_header, header);
+        if(result.has_value()) {
+            redirect_link = result.value();
+        }
 
-        redirect_link =
-            response_header.substr(redirect_link_index, end_index - redirect_link_index);
 
         return content_buffer;
     }
@@ -273,21 +300,18 @@ std::string SocketWrapper::recvData(std::string &redirect_link) {
     // WE MUST HAVE A 200 OK RESPONSE SO WE RESET REDIRECT_LINK
     redirect_link = "";
 
-    std::cerr << response_header << std::endl;
-
     // Find Content-Length: xxxxx part of header
-    size_t content_length_index = std::min(response_header.find("Content-Length: "),
-                                           response_header.find("content-length: "));
-    size_t transfer_encoding_index = std::min(response_header.find("Transfer-Encoding: "),
-                                              response_header.find("transfer-encoding: "));
+    std::string con_length = "Content-Length: ";
+    std::string trans_encoding = "Transfer-Encoding: ";
+    std::string con_encoding = "Content-Encoding: ";
 
-    if (content_length_index != std::string::npos) {
-        content_length_index += sizeof("Content-Length: ") - 1;
+    auto content_length_result = get_header_value(response_header, con_length);
+    auto transfer_encoding_result = get_header_value(response_header, trans_encoding);
+    auto content_encoding_result = get_header_value(response_header, con_encoding);
 
-        size_t end_index = response_header.find_first_of(" \r\n", content_length_index);
-        int content_length = std::stoi(std::string(response_header.begin() + content_length_index,
-                                                   response_header.begin() + end_index));
+    if (content_length_result.has_value()) {
 
+        int content_length = std::stoi(content_length_result.value());
         content_buffer.resize(content_length);
 
         int bytes_recv = 0;
@@ -296,26 +320,18 @@ std::string SocketWrapper::recvData(std::string &redirect_link) {
             bytes_recv += recv_wrapper(content_buffer.data() + bytes_recv, content_length);
         } while (bytes_recv < content_length);
 
-        size_t content_encoding_index = std::min(response_header.find("Content-Encoding: "), response_header.find("content-encoding: "));
-        if(content_encoding_index != std::string::npos) {
+        if(content_encoding_result.has_value()) {
 
-            content_encoding_index += sizeof("Content-Encoding: ") - 1;
-            end_index = response_header.find_first_of(" \r\n", content_encoding_index);
-            std::string encoding = response_header.substr(content_encoding_index, end_index - content_encoding_index);
-
+            std::string encoding = content_encoding_result.value();
             if(encoding == "gzip") {
                 return gzip_decompress(content_buffer);
             }
 
         }
 
-    } else if (transfer_encoding_index != std::string::npos) {
-        transfer_encoding_index += sizeof("Transfer-Encoding: ") - 1;
+    } else if (transfer_encoding_result.has_value()) {
 
-        size_t end_index = response_header.find_first_of(" \r\n", transfer_encoding_index);
-
-        std::string encoding_type =
-            response_header.substr(transfer_encoding_index, end_index - transfer_encoding_index);
+        std::string encoding_type = transfer_encoding_result.value();
 
         /*
         Each chunk is some data followed by \r\n
