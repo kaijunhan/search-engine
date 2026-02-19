@@ -2,7 +2,7 @@
 Simple example use case of disk_manager
 */
 #include "cxxopts.hpp"
-#include "disk_manager.h"
+#include "ra_disk_queue.h"
 #include <iostream>
 
 int main(int argc, char *argv[]) {

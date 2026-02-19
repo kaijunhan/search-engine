@@ -1,7 +1,7 @@
-#include "disk_manager.h"
+#include "ra_disk_queue.h"
 #include <cassert>
 
-DiskManager::DiskManager(const fs::path &path, bool enable_chunking)
+RandomAccessDiskQueue::RandomAccessDiskQueue(const fs::path &path, bool enable_chunking)
     : metadata(nullptr), data_folder(path), metadata_path(path / metadata_file), chunks() {
     if (!fs::exists(data_folder) || fs::is_regular_file(data_folder)) {
         throw std::runtime_error("Folder does not exist: " / path);
@@ -30,13 +30,13 @@ DiskManager::DiskManager(const fs::path &path, bool enable_chunking)
     chunks.resize(curr_chunk_count);
 };
 
-DiskManager::~DiskManager() {
+RandomAccessDiskQueue::~RandomAccessDiskQueue() {
     for (int i = 0; i < chunks.size(); ++i) {
         unmapRelativeChunk(i);
     }
 }
 
-const LinkData &DiskManager::read(const uint32_t index) {
+const LinkData &RandomAccessDiskQueue::read(const uint32_t index) {
     const auto new_index = index + metadata->first_chunk_index; // offset
     const auto &chunk = getOrInitRelativeChunk(new_index / NUM_ENTRIES_PER_FILE);
     assert((new_index / NUM_ENTRIES_PER_FILE) < chunks.size() - 1 ||
@@ -44,7 +44,7 @@ const LinkData &DiskManager::read(const uint32_t index) {
     return chunk[new_index % NUM_ENTRIES_PER_FILE];
 }
 
-void DiskManager::push_back(const LinkData &data) {
+void RandomAccessDiskQueue::push_back(const LinkData &data) {
     auto &end_chunk = getOrInitRelativeChunk(chunks.size() - 1);
     // end_chunk is valid now, so write
     end_chunk[metadata->last_chunk_index++] = data;
@@ -56,7 +56,7 @@ void DiskManager::push_back(const LinkData &data) {
     }
 }
 
-LinkData DiskManager::pop_front() {
+LinkData RandomAccessDiskQueue::pop_front() {
     assert(metadata->num_created > metadata->num_deleted);
     const auto num_elems = NUM_ENTRIES_PER_FILE * (metadata->num_created - metadata->num_deleted) +
                            metadata->last_chunk_index - metadata->first_chunk_index;

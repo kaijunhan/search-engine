@@ -21,7 +21,7 @@ namespace fs = std::filesystem;
 /*
 Handles reading & writing to disk in ascending chunks if enabled
 */
-class DiskManager {
+class RandomAccessDiskQueue {
   public:
     static constexpr auto FILEBLOCK_SIZE = 4096; // typical block size on linux
     static constexpr auto NUM_ENTRIES_PER_BLOCK = FILEBLOCK_SIZE / sizeof(LinkData);
@@ -32,12 +32,12 @@ class DiskManager {
     /**
      * REQUIRES: path contains a valid folder structure (either empty, or previously init)
      */
-    DiskManager(const fs::path &path, bool enable_chunking);
+    RandomAccessDiskQueue(const fs::path &path, bool enable_chunking);
 
-    ~DiskManager();
+    ~RandomAccessDiskQueue();
 
-    DiskManager(const DiskManager &other) = delete;
-    DiskManager operator=(const DiskManager &other) = delete;
+    RandomAccessDiskQueue(const RandomAccessDiskQueue &other) = delete;
+    RandomAccessDiskQueue operator=(const RandomAccessDiskQueue &other) = delete;
 
     const LinkData &read(const uint32_t index);
     void push_back(const LinkData &data);

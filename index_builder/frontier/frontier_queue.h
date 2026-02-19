@@ -1,9 +1,9 @@
 #pragma once
-#include "disk_manager.h"
+#include "ra_disk_queue.h"
 #include <filesystem>
 
 /**
-Class to manage the frontier queue in disk, uses Disk Manager, simple ranking and bloom filter
+Class to manage the frontier queue in disk, uses RandomAccessDiskQueue, simple ranking and bloom filter
 */
 class FrontierQueue {
   public:
