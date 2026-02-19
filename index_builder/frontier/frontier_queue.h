@@ -1,16 +1,10 @@
 #pragma once
-#include <cstdint>
+#include "disk_manager.h"
 #include <filesystem>
-#include <string>
-#include <string_view>
 
-struct LinkData {
-    uint32_t dist_from_seed;
-    std::string link;
-};
-
-namespace fs = std::filesystem;
-
+/**
+Class to manage the frontier queue in disk, uses Disk Manager, simple ranking and bloom filter
+*/
 class FrontierQueue {
   public:
     /**
@@ -48,7 +42,7 @@ class FrontierQueue {
         TierList rank(const LinkData &data);
     } static_ranker;
 
-    FrontierQueue(const fs::path &folder); // private constructor
+    FrontierQueue(const fs::path &path); // private constructor
     fs::path folder;
     char *queues[NUM_TIERS];
 };

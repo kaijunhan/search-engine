@@ -14,17 +14,21 @@ FrontierQueue &FrontierQueue::make(const fs::path &folder) {
     return *queue_list[folder];
 }
 
-FrontierQueue::FrontierQueue(const fs::path &folder) {
+FrontierQueue::FrontierQueue(const fs::path &path) : folder(path) {
     // create subfolders if not present
     for (const auto &subfolder : subfolders) {
-        fs::path subfolderPath = folder / subfolder;
-        if (fs::exists(subfolderPath)) {
-            if (fs::is_regular_file(subfolderPath)) {
-                fs::remove(subfolderPath);
-            } else if (fs::is_directory(subfolderPath)) {
+        fs::path subfolder_path = folder / subfolder;
+        if (fs::exists(subfolder_path)) {
+            if (fs::is_regular_file(subfolder_path)) {
+                fs::remove(subfolder_path);
+            } else if (fs::is_directory(subfolder_path)) {
                 continue;
             }
         }
-        fs::create_directory(subfolderPath);
+        fs::create_directory(subfolder_path);
     }
 }
+
+void FrontierQueue::insert(const LinkData &data) {}
+
+LinkData FrontierQueue::get() {}
