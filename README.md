@@ -15,16 +15,33 @@ make
 ```
 
 ## Running the Executable
+### Automatically
+In the root of the project is a `run.sh` file. Enable permissions then run it. You may pass optional arguments but it is not needed
+```bash
+pwd #./search-engine
+chmod +x run.sh
+./run.sh # optional: --folder <path to init frontier> --seed <path to seed list>
+```
 
-After building the project, you can run the `index` binary. The binary expects the following arguments:
-- `<frontier>`: The initial set of URLs to crawl.
-- `<urls>`: The file to store the crawled URLs.
+### Manually
+After building the project, first initialize a frontier. This is an on-disk data structure storing next links to crawl. The binary expects the following arguments:
+- `<folder>`: Where on disk to store frontier files
+- `<seed>`: .txt file of seed list
+
+```bash
+pwd # ./search-engine/build <- ensure you are in the build directory
+./frontier_queue_init --folder "$FOLDER" --seed "$SEED"
+```
+
+Then, you can run the `index` binary. The binary expects the following arguments:
+- `<TODO>`: TODO
 
 Example:
 ```bash
 pwd # ./search-engine/build <- ensure you are in the build directory
-./index <frontier> <urls>
+./index <TODO> 
 ```
+
 
 ## Project Structure
 
