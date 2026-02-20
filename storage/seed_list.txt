@@ -1,0 +1,4 @@
+https://www.google.com
+https://www.wikipedia.com
+https://www.chatgpt.com
+https://en.cppreference.com

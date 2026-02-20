@@ -1,58 +1,49 @@
 #pragma once
+#include "../types.h"
 #include <cassert>
 #include <cstdint>
 #include <deque>
 #include <fcntl.h>
 #include <filesystem>
-#include <span>
 #include <sys/mman.h>
 #include <sys/types.h>
 #include <unistd.h>
 
-struct LinkData {
-    static constexpr auto MAX_URL_SIZE = 63;
-    uint8_t dist_from_seed;
-    char link[MAX_URL_SIZE];
-};
-static_assert(sizeof(LinkData) == 64);
-
 namespace fs = std::filesystem;
 
 /*
-Handles reading & writing to disk in ascending chunks if enabled
+Handles reading & writing to disk in ascending chunks
 */
-class RandomAccessDiskQueue {
+class DiskQueue {
   public:
-    static constexpr auto FILEBLOCK_SIZE = 4096; // typical block size on linux
-    static constexpr auto NUM_ENTRIES_PER_BLOCK = FILEBLOCK_SIZE / sizeof(LinkData);
-    static constexpr auto NUM_BLOCKS_PER_FILE = 64; // arbitrary, less -> more chunk files created
-    static constexpr auto NUM_ENTRIES_PER_FILE = NUM_ENTRIES_PER_BLOCK * NUM_BLOCKS_PER_FILE;
+    static constexpr auto FILEBLOCK_SIZE = 4096;    // typical block size on linux in bytes
+    static constexpr auto NUM_BLOCKS_PER_FILE = 1; // arbitrary, less -> more chunk files created
     static constexpr auto FILESIZE = FILEBLOCK_SIZE * NUM_BLOCKS_PER_FILE;
+    static constexpr auto END_DELIM = '\n';
+    static constexpr auto DELIM = ' ';
 
     /**
      * REQUIRES: path contains a valid folder structure (either empty, or previously init)
      */
-    RandomAccessDiskQueue(const fs::path &path, bool enable_chunking);
+    DiskQueue(const fs::path &path);
 
-    ~RandomAccessDiskQueue();
+    ~DiskQueue();
 
-    RandomAccessDiskQueue(const RandomAccessDiskQueue &other) = delete;
-    RandomAccessDiskQueue operator=(const RandomAccessDiskQueue &other) = delete;
+    DiskQueue(const DiskQueue &other) = delete;
+    DiskQueue operator=(const DiskQueue &other) = delete;
 
-    const LinkData &read(const uint32_t index);
     void push_back(const LinkData &data);
     LinkData pop_front();
+    constexpr size_t size() { return metadata->size; }
 
   private:
     class SimpleFD {
       public:
         int fd;
-        SimpleFD(const char *path, int flag, size_t size = 0) : fd(open(path, flag)) {
+        SimpleFD(const fs::path &path)
+            : fd(open(path.c_str(), O_RDWR | O_CREAT, S_IRUSR | S_IWUSR)) {
             if (fd == -1) {
                 throw std::runtime_error("Failed to open or create file: " + std::string(path));
-            }
-            if (size != 0 && ftruncate(fd, FILESIZE) == -1) {
-                throw std::runtime_error("Failed to set file size: " + std::string(path));
             }
         }
         ~SimpleFD() { close(fd); }
@@ -60,49 +51,51 @@ class RandomAccessDiskQueue {
 
     struct ChunkMetadata {
         uint32_t num_deleted, num_created;
-        uint32_t first_chunk_index, last_chunk_index;
-        bool is_chunking;
+        uint32_t first_chunk_offset, last_chunk_offset;
+        size_t size;
     };
 
     ChunkMetadata *metadata; // mmapped to metadata file
     const fs::path data_folder;
     const fs::path metadata_path;
-    std::deque<std::span<LinkData>> chunks;                      // mmapped data
+    std::deque<char *> chunks;                                   // mmapped data
     static inline const fs::path metadata_file = "metadata.dat"; // to store persistant data
 
-    inline std::span<LinkData> &getOrInitRelativeChunk(const uint32_t rel_chunk_num) {
+    inline char *getOrInitRelativeChunk(const uint32_t rel_chunk_num) {
         // NOTE: we disambiguate global and relative chunk number. Needed because we delete lower
         // chunks and remove from deque but we continue creating at the highest global seen chunk
         assert(rel_chunk_num >= 0 && rel_chunk_num < chunks.size());
         const auto global_chunk_num = rel_chunk_num + metadata->num_deleted;
-        if (chunks[rel_chunk_num].data() == nullptr) {
+        if (chunks[rel_chunk_num] == nullptr) {
             const auto path = getChunkFilename(global_chunk_num);
-            SimpleFD file(path.c_str(), O_RDWR);
+            SimpleFD file(path);
             void *mapped_region =
                 mmap(nullptr, FILESIZE, PROT_READ | PROT_WRITE, MAP_SHARED, file.fd, 0);
             if (mapped_region == MAP_FAILED) {
                 throw std::runtime_error("Failed to mmap file: " + path.string());
             }
-            chunks[rel_chunk_num] =
-                std::span<LinkData>(static_cast<LinkData *>(mapped_region), NUM_ENTRIES_PER_FILE);
+            chunks[rel_chunk_num] = static_cast<char *>(mapped_region);
         }
         return chunks[rel_chunk_num];
     }
 
     inline void unmapRelativeChunk(const uint32_t rel_chunk_num) {
         assert(rel_chunk_num >= 0 && rel_chunk_num < chunks.size());
-        if (chunks[rel_chunk_num].data() != nullptr) {
-            if (munmap(chunks[rel_chunk_num].data(), FILESIZE) == -1) {
+        if (chunks[rel_chunk_num] != nullptr) {
+            if (munmap(chunks[rel_chunk_num], FILESIZE) == -1) {
                 throw std::runtime_error("Failed to unmap memory for chunk: " +
                                          std::to_string(rel_chunk_num));
             }
-            chunks[rel_chunk_num] = std::span<LinkData>(); // reset for safety
+            chunks[rel_chunk_num] = nullptr; // reset for safety
         }
     }
 
-    inline void initMetadata() {
+    inline void initMetadata(bool first) {
         const auto meta_filesize = sizeof(ChunkMetadata);
-        SimpleFD file(metadata_path.c_str(), O_RDWR | O_CREAT, meta_filesize);
+        SimpleFD file(metadata_path);
+        if (first) {
+            fs::resize_file(metadata_path, meta_filesize);
+        }
         void *mapped_region =
             mmap(nullptr, meta_filesize, PROT_READ | PROT_WRITE, MAP_SHARED, file.fd, 0);
         if (mapped_region == MAP_FAILED) {
@@ -113,7 +106,8 @@ class RandomAccessDiskQueue {
 
     inline void createFile(const uint32_t global_chunk_num) {
         const auto path = getChunkFilename(global_chunk_num);
-        SimpleFD file(path.c_str(), O_CREAT, FILESIZE);
+        SimpleFD file(path);
+        fs::resize_file(path, FILESIZE);
     }
 
     inline void deleteFile(const uint32_t global_chunk_num) {

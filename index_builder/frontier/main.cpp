@@ -3,6 +3,7 @@
  */
 #include "cxxopts.hpp"
 #include "frontier_queue.h"
+#include "types.h"
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -31,13 +32,10 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    LinkData data{
-        .dist_from_seed = 0,
-        .link = "",
-    };
-    while (seedFile >> data.link) {
+    std::string link;
+    while (seedFile >> link) {
         // Process each string from the seed file
-        queue.insert(data);
+        queue.insert(LinkData{0, link});
     }
     seedFile.close();
 }
