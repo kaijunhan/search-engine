@@ -1,0 +1,100 @@
+#pragma once
+
+#include <cassert>
+#include <cstdint>
+#include <iostream>
+#include <ostream>
+#include <string>
+
+enum class LinkTierList : int { S_tier = 0, A_tier, B_tier, C_tier, D_tier, Count };
+
+inline std::string toString(const LinkTierList &tier) {
+    switch (tier) {
+    case LinkTierList::S_tier:
+        return "S_tier";
+    case LinkTierList::A_tier:
+        return "A_tier";
+    case LinkTierList::B_tier:
+        return "B_tier";
+    case LinkTierList::C_tier:
+        return "C_tier";
+    case LinkTierList::D_tier:
+        return "D_tier";
+    case LinkTierList::Count:
+        return "Count";
+    default:
+        return "Unknown";
+    }
+}
+
+inline std::ostream &operator<<(std::ostream &os, const LinkTierList &tier) {
+    os << toString(tier) << '\n';
+    return os;
+}
+
+/**
+Class to represent static score data and links
+Encodes and decodes link to reduce size when writing/reading to buffer
+writes as: [ data ][ link ]
+[ data ]: any static score related data like distance from seed list
+[ link ]: <s><stripped url>
+*/
+class LinkData {
+  public:
+    LinkData(uint8_t dist, const std::string &url) : dist_from_seed(dist), link(url) {};
+    LinkData(uint8_t dist, std::string &&url) : dist_from_seed(dist), link(url) {};
+
+    /**
+    Read encoded LinkData from buffer
+    */
+    LinkData(const char *buffer, uint32_t size) : dist_from_seed(0), link() {
+        assert(buffer && size > 0);
+
+        const char *start = buffer;
+        dist_from_seed = *buffer++;
+
+        if (*buffer == 's') {
+            buffer++;
+            link = "https://";
+        } else {
+            link = "http://";
+        }
+
+        link.append(buffer, start + size);
+    }
+
+    /**
+     * Write encoded LinkData into buffer if possible and return total size in bytes written
+     */
+    uint32_t write(char *buffer, const char *end) const {
+        assert(buffer && end);
+        // we always strip http:// (7 chars)
+        const uint32_t size_to_write = static_cast<uint32_t>(sizeof(uint8_t) + link.size() - 7);
+        const auto start = buffer;
+        if (buffer + size_to_write >= end) {
+            return 0;
+        }
+
+        *buffer++ = dist_from_seed;
+
+        const auto link_start = (link[4] == 's') ? link.begin() + 8 : link.begin() + 7;
+        std::copy(link_start, link.end(), buffer);
+        return size_to_write;
+    }
+
+    LinkTierList getLinkScore() const { return LinkTierList::S_tier; } // TODO
+
+    // we use accessors to keep class variables constant
+    constexpr const uint8_t getDist() const { return dist_from_seed; }
+    constexpr const std::string &getLink() const { return link; }
+
+    friend std::ostream &operator<<(std::ostream &os, const LinkData &data) {
+        os << "Distance: " << static_cast<int>(data.dist_from_seed) << ", Link: " << data.link
+           << '\n';
+        return os;
+    }
+
+  private:
+    uint8_t dist_from_seed;
+    std::string link;
+};

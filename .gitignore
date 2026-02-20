@@ -3,3 +3,4 @@ build/
 testing/Documents/
 testing/linux-tinyserver/server
 .cache/
+storage/tmp/

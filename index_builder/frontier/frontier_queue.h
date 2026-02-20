@@ -1,16 +1,13 @@
 #pragma once
-#include <cstdint>
+#include "disk_queue.h"
+#include "types.h"
 #include <filesystem>
-#include <string>
-#include <string_view>
+#include <vector>
 
-struct LinkData {
-    uint32_t dist_from_seed;
-    std::string link;
-};
-
-namespace fs = std::filesystem;
-
+/**
+Class to manage the frontier queue in disk, uses DiskQueue, simple ranking and bloom
+filter
+*/
 class FrontierQueue {
   public:
     /**
@@ -25,9 +22,11 @@ class FrontierQueue {
     void insert(const LinkData &data);
 
     /**
-     * Return the highest tier link
+     * Return the highest tier link in the queue
      */
     LinkData get();
+
+    inline size_t size() { return _size; }
 
     // disable copying -> only allow single instance to read and write to this part of disk
     FrontierQueue(const FrontierQueue &other) = delete;
@@ -35,20 +34,13 @@ class FrontierQueue {
 
   private:
     static constexpr auto NUM_TIERS = 5;
-    enum class TierList : int { S = 0, A, B, C, D, Count };
-    static_assert(static_cast<int>(TierList::Count) == NUM_TIERS); // for compile time safety
-    const fs::path subfolders[NUM_TIERS] = {
-        "S_tier", "A_tier", "B_tier", "C_tier", "D_tier",
-    };
+    static_assert(static_cast<int>(LinkTierList::Count) == NUM_TIERS); // for compile time safety
+    static inline const LinkTierList subfolder_tiers[NUM_TIERS] = {
+        LinkTierList::S_tier, LinkTierList::A_tier, LinkTierList::B_tier, LinkTierList::C_tier,
+        LinkTierList::D_tier};
 
-    class StaticLinkRanker {
-        /**
-         * Assign a TierList based on how good a link is
-         */
-        TierList rank(const LinkData &data);
-    } static_ranker;
-
-    FrontierQueue(const fs::path &folder); // private constructor
-    fs::path folder;
-    char *queues[NUM_TIERS];
+    FrontierQueue(const fs::path &path); // private constructor
+    size_t _size;
+    const fs::path folder;
+    std::unique_ptr<DiskQueue> queues[NUM_TIERS];
 };

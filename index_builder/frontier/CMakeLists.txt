@@ -16,3 +16,14 @@ add_executable(frontier_queue_init main.cpp)
 target_link_libraries(frontier_queue_init
     PRIVATE frontier_queue
 )
+set_target_properties(frontier_queue_init PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+)
+
+add_executable(frontier_queue_test test.cpp)
+target_link_libraries(frontier_queue_test
+    PRIVATE frontier_queue
+)
+set_target_properties(frontier_queue_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+)

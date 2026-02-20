@@ -1,4 +1,6 @@
 #include "frontier_queue.h"
+#include "disk_queue.h"
+#include <cassert>
 #include <memory>
 #include <stdexcept>
 #include <unordered_map>
@@ -14,17 +16,35 @@ FrontierQueue &FrontierQueue::make(const fs::path &folder) {
     return *queue_list[folder];
 }
 
-FrontierQueue::FrontierQueue(const fs::path &folder) {
+FrontierQueue::FrontierQueue(const fs::path &path) : folder(path) {
     // create subfolders if not present
-    for (const auto &subfolder : subfolders) {
-        fs::path subfolderPath = folder / subfolder;
-        if (fs::exists(subfolderPath)) {
-            if (fs::is_regular_file(subfolderPath)) {
-                fs::remove(subfolderPath);
-            } else if (fs::is_directory(subfolderPath)) {
-                continue;
-            }
+    for (const auto &subfolder_tier : subfolder_tiers) {
+        const fs::path subfolder_path = folder / toString(subfolder_tier);
+        if (!fs::exists(subfolder_path)) {
+            fs::create_directory(subfolder_path);
+        } else if (fs::is_regular_file(subfolder_path)) {
+            fs::remove(subfolder_path);
+            fs::create_directory(subfolder_path);
         }
-        fs::create_directory(subfolderPath);
+        queues[static_cast<int>(subfolder_tier)] = std::make_unique<DiskQueue>(subfolder_path);
+        _size += queues[static_cast<int>(subfolder_tier)]->size();
     }
+}
+
+void FrontierQueue::insert(const LinkData &data) {
+    auto tier = data.getLinkScore();
+    queues[static_cast<int>(tier)]->push_back(data);
+    _size++;
+}
+
+LinkData FrontierQueue::get() {
+    assert(_size > 0);
+    for (const auto &subfolder_tier : subfolder_tiers) {
+        const auto index = static_cast<int>(subfolder_tier);
+        if (queues[index]->size()) {
+            _size--;
+            return queues[index]->pop_front();
+        }
+    }
+    throw std::runtime_error("No elements present in queue");
 }
