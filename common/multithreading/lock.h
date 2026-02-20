@@ -52,3 +52,28 @@ public:
     }
 };
 
+
+/*
+IMPORTANT: THIS IS ONLY SAFE TO USE FOR SOMETHING THAT IS AN INTEGER 
+OR INTEGER-LIKE
+*/
+template <typename T> class AtomicPrimitive {
+private:
+    Mutex m;
+    T val;
+public:
+    AtomicPrimitive(T v) : m(), val(v){};
+
+    T get() {
+        m.lock();
+        T ret_val = v;
+        m.unlock();
+        return ret_val;
+    }
+
+    void operator+=(T v) {
+        m.lock();
+        val += v;
+        m.unlock();
+    }
+};
