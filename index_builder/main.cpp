@@ -2,18 +2,80 @@
 #include "crawler.h"
 #include "indexer.h"
 #include <cxxopts.hpp>
+#include "frontier_queue.h"
+#include "common/multithreading/lock.h"
+#include <fstream>
 #include <iostream>
 
+
 using namespace std;
+
+
+constexpr uint64_t MAX_FILES_CRAWLED = 1000000000;
+constexpr uint64_t MAX_THREADS = 16;
+
+AtomicPrimitive<uint64_t> links_crawled(0);
+Mutex queue_mutex;
+
+void worker_thread(FrontierQueue *queue) {
+    /*
+    Each worker runs while haven't crawled total amount AND there are still links
+    left to crawl    
+    */
+
+    while(links_crawled.get()) {
+
+        std::string link;
+        uint8_t link_distance;
+        
+        queue_mutex.lock();
+        //TODO: Consider using a CV here to wake up threads if need be
+        if(queue->size() > 0) {
+            auto front = queue->get();
+            link = front.getLink();
+            link_distance = front.getDist();
+            links_crawled += 1;
+
+            //TODO: Flush when hitting a writeout number
+            // if() {
+
+            // }
+            
+        }
+        queue_mutex.unlock();
+
+        if(!link.empty()) {
+            Crawler crawler;
+            auto crawl_result = crawler.crawl(link);
+            if(!crawl_result.has_value()) {
+                continue;
+            }
+            HtmlParser parser(crawl_result.value().c_str(), crawl_result.value().size());
+
+            queue_mutex.lock();
+            for(auto &link_to_explore : parser.links) {
+                const auto link_data = LinkData(link_distance+1, link_to_explore.URL);
+                queue->insert(link_data);
+            }
+            queue_mutex.unlock();
+
+        }
+        
+
+        
+    }
+}
+
 
 int main(int argc, char *argv[]) {
     cxxopts::Options options("IndexBuilder", "Builds the index for a search engine");
     // clang-format off
+    /*
+    1.) Accept folder for storing frontier and index
+    */
     options.add_options()
         ("h,help", "Print help")
-        ("f,frontier", "Current frontier of links", cxxopts::value<std::string>())
-        ("c,crawled", "Links already crawled", cxxopts::value<std::string>())
-        ("o,output", "Output folder", cxxopts::value<std::string>())
+        ("f,folder", "Working Folder", cxxopts::value<std::string>())
         ("n,number", "Number of links for this index chunk", cxxopts::value<int>())
     ;
     // clang-format on
@@ -22,18 +84,22 @@ int main(int argc, char *argv[]) {
         std::cout << options.help() << std::endl;
         return 0;
     }
+    const auto folder = result["folder"].as<std::string>();
+    auto &queue = FrontierQueue::make(folder);
 
-    Crawler crawler;
-    auto crawl_result = crawler.crawl("https://en.wikipedia.org/wiki/Main_Page");
-
-    if(!crawl_result.has_value()) {
-        std::cerr << "An error occurred somewhere" << std::endl;
-        return -1;
+    const auto seed = result["seed"].as<std::string>();
+    std::ifstream seedFile(seed);
+    if (!seedFile.is_open()) {
+        std::cerr << "Failed to open seed file: " << seed << std::endl;
+        return 1;
     }
 
-    for(auto &i : crawl_result.value()) {
-        std::cerr << i;
+    std::string link;
+    while (seedFile >> link) {
+        // Process each string from the seed file
+        queue.insert(LinkData{0, link});
     }
+    seedFile.close();
 
 
     return 0;
