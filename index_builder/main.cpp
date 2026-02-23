@@ -3,9 +3,10 @@
 #include "indexer.h"
 #include <cxxopts.hpp>
 #include "frontier_queue.h"
-#include "common/multithreading/lock.h"
+#include "lock.h"
 #include <fstream>
 #include <iostream>
+
 
 
 using namespace std;
@@ -15,34 +16,44 @@ constexpr uint64_t MAX_FILES_CRAWLED = 1000000000;
 constexpr uint64_t MAX_THREADS = 16;
 
 AtomicPrimitive<uint64_t> links_crawled(0);
-Mutex queue_mutex;
 
-void worker_thread(FrontierQueue *queue) {
+Indexer indexer;
+
+Mutex frontier_mutex;
+Mutex indexer_mutex;
+
+uint64_t writeout_num;
+std::string writeout_filepath;
+
+
+
+void worker_thread(FrontierQueue *frontier) {
     /*
     Each worker runs while haven't crawled total amount AND there are still links
     left to crawl    
     */
 
-    while(links_crawled.get()) {
+    while(links_crawled.get() < MAX_FILES_CRAWLED) {
 
         std::string link;
         uint8_t link_distance;
         
-        queue_mutex.lock();
+        frontier_mutex.lock();
         //TODO: Consider using a CV here to wake up threads if need be
-        if(queue->size() > 0) {
-            auto front = queue->get();
+        if(frontier->size() > 0) {
+            auto front = frontier->get();
             link = front.getLink();
             link_distance = front.getDist();
             links_crawled += 1;
 
-            //TODO: Flush when hitting a writeout number
-            // if() {
-
-            // }
+            if(links_crawled.get() % writeout_num == 0) {
+                indexer_mutex.lock();
+                indexer.write(writeout_filepath);
+                indexer_mutex.unlock();
+            }
             
         }
-        queue_mutex.unlock();
+        frontier_mutex.unlock();
 
         if(!link.empty()) {
             Crawler crawler;
@@ -52,12 +63,16 @@ void worker_thread(FrontierQueue *queue) {
             }
             HtmlParser parser(crawl_result.value().c_str(), crawl_result.value().size());
 
-            queue_mutex.lock();
+            frontier_mutex.lock();
             for(auto &link_to_explore : parser.links) {
                 const auto link_data = LinkData(link_distance+1, link_to_explore.URL);
-                queue->insert(link_data);
+                frontier->insert(link_data);
             }
-            queue_mutex.unlock();
+            frontier_mutex.unlock();
+
+            indexer_mutex.lock();
+            indexer.build_index(std::move(parser), 0);
+            indexer_mutex.unlock();
 
         }
         
