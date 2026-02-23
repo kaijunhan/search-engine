@@ -27,11 +27,13 @@ std::string writeout_filepath;
 
 
 
-void worker_thread(FrontierQueue *frontier) {
+void* worker_thread(void* arg) {
     /*
     Each worker runs while haven't crawled total amount AND there are still links
     left to crawl    
     */
+
+    FrontierQueue *frontier = reinterpret_cast<FrontierQueue*>(&arg);
 
     while(links_crawled.get() < MAX_FILES_CRAWLED) {
 
@@ -79,6 +81,7 @@ void worker_thread(FrontierQueue *frontier) {
 
         
     }
+    return nullptr;
 }
 
 
@@ -116,6 +119,15 @@ int main(int argc, char *argv[]) {
     }
     seedFile.close();
 
+    pthread_t worker_threads[MAX_THREADS];
+    for(uint8_t i = 0; i < MAX_THREADS; ++i) {
+        pthread_create(worker_threads + i, NULL, worker_thread, &queue);
+    }
+
+    //Only end main() function when all threads have finished running
+    for(uint8_t i = 0; i < MAX_THREADS; ++i) {
+        pthread_join(worker_threads[i], NULL);
+    }
 
     return 0;
     
