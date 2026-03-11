@@ -1,26 +1,44 @@
 #include "disk_queue.h"
 #include <cassert>
+#include <dirent.h>
 
-DiskQueue::DiskQueue(const fs::path &path)
-    : metadata(nullptr), data_folder(path), metadata_path(path / metadata_file), chunks() {
-    if (!fs::exists(data_folder) || fs::is_regular_file(data_folder)) {
-        throw std::runtime_error("Folder does not exist: " / path);
+DiskQueue::DiskQueue(const std::string &path)
+    : metadata(nullptr), data_folder(path), metadata_path(path + "/" + metadata_file), chunks() {
+    struct stat st;
+    if (stat(data_folder.c_str(), &st) != 0 || S_ISREG(st.st_mode)) {
+        throw std::runtime_error("Folder does not exist: " + path);
     }
-    if (!fs::exists(metadata_path)) {
+    if (stat(metadata_path.c_str(), &st) != 0) {
         // empty dir case
         createFile(0);
         chunks.emplace_back();
         initMetadata(true); // creates and mmaps metadata
-        *metadata = {0, 1, 0, 0, 0};
+        *metadata = {MAGIC_NUM, 0, 1, 0, 0, 0};
+        if (msync(metadata, sizeof(ChunkMetadata), MS_SYNC) != 0) { // flush once
+            throw std::runtime_error("msync failed");
+        }
         return;
     }
     // existing dir case
     initMetadata(false); // mmaps metadata
-    auto getDirectoryEntryCount = [&](const fs::path &directory) {
+    if (metadata->magic != MAGIC_NUM) {
+        throw std::runtime_error("Unexpected magic number for " + metadata_path +
+                                 ", expected: " + std::to_string(MAGIC_NUM));
+    }
+    auto getDirectoryEntryCount = [&](const std::string &directory) {
         size_t count = 0;
-        for (const auto &entry : fs::directory_iterator(directory)) {
+        DIR *dir = opendir(directory.c_str());
+        if (dir == nullptr) {
+            throw std::runtime_error("Failed to open directory: " + directory);
+        }
+        struct dirent *entry;
+        while ((entry = readdir(dir)) != nullptr) {
+            if (std::string(entry->d_name) == "." || std::string(entry->d_name) == "..") {
+                continue;
+            }
             ++count;
         }
+        closedir(dir);
         return count;
     };
     const auto curr_chunk_count = metadata->num_created - metadata->num_deleted;
@@ -30,6 +48,9 @@ DiskQueue::DiskQueue(const fs::path &path)
 };
 
 DiskQueue::~DiskQueue() {
+    if (metadata != nullptr) {
+        munmap(metadata, sizeof(ChunkMetadata));
+    }
     for (int i = 0; i < chunks.size(); ++i) {
         unmapRelativeChunk(i);
     }

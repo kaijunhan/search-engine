@@ -3,6 +3,7 @@ add_subdirectory(string_lib)
 add_subdirectory(vector_lib)
 add_subdirectory(bloom_filter)
 add_subdirectory(disk_queue)
+add_subdirectory(smart_ptr)
 
 add_library(common INTERFACE)
 
@@ -17,4 +18,5 @@ target_link_libraries(common INTERFACE
     vector_lib
     bloom_filter
     disk_queue
+    smart_ptr_lib
 )

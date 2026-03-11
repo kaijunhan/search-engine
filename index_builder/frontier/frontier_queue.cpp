@@ -1,12 +1,15 @@
 #include "frontier_queue.h"
 #include "disk_queue.h"
+#include "smart_ptr/smart_ptr.h"
+#include "types.h"
 #include <cassert>
 #include <memory>
 #include <stdexcept>
 #include <unordered_map>
 
-FrontierQueue &FrontierQueue::make(const fs::path &folder) {
-    if (!fs::exists(folder) && fs::is_regular_file(folder)) {
+FrontierQueue &FrontierQueue::make(const std::string &folder) {
+    static struct stat st;
+    if (stat(folder.c_str(), &st) == 0 && S_ISREG(st.st_mode)) {
         throw std::runtime_error("Frontier folder does not exist\n");
     }
     static std::unordered_map<std::string, std::unique_ptr<FrontierQueue>> queue_list;
@@ -16,35 +19,36 @@ FrontierQueue &FrontierQueue::make(const fs::path &folder) {
     return *queue_list[folder];
 }
 
-FrontierQueue::FrontierQueue(const fs::path &path) : folder(path) {
+FrontierQueue::FrontierQueue(const std::string &path) : folder(path) {
     // create subfolders if not present
+    static struct stat st;
     for (const auto &subfolder_tier : subfolder_tiers) {
-        const fs::path subfolder_path = folder / toString(subfolder_tier);
-        if (!fs::exists(subfolder_path)) {
-            fs::create_directory(subfolder_path);
-        } else if (fs::is_regular_file(subfolder_path)) {
-            fs::remove(subfolder_path);
-            fs::create_directory(subfolder_path);
+        const std::string subfolder_path = path + "/" + toString(subfolder_tier);
+        if (stat(subfolder_path.c_str(), &st) != 0) {
+            // Does not exist
+            if (mkdir(subfolder_path.c_str(), 0755) != 0) {
+                throw std::runtime_error("Failed to create directory: " + subfolder_path);
+            }
+        } else if (S_ISREG(st.st_mode)) { // is regular file
+            if (unlink(subfolder_path.c_str()) != 0) {
+                throw std::runtime_error("Failed to remove file: " + subfolder_path);
+            }
+            if (mkdir(subfolder_path.c_str(), 0755) != 0) {
+                throw std::runtime_error("Failed to create directory: " + subfolder_path);
+            }
         }
-        queues[static_cast<int>(subfolder_tier)] = std::make_unique<DiskQueue>(subfolder_path);
+        queues[static_cast<int>(subfolder_tier)] = Self::UniquePtr<DiskQueue>::make(subfolder_path);
         _size += queues[static_cast<int>(subfolder_tier)]->size();
     }
 }
 
-void FrontierQueue::insert(const LinkData &data) {
-    auto tier = data.getLinkScore();
+void FrontierQueue::insert(const LinkData &data, const LinkTierList tier) {
     queues[static_cast<int>(tier)]->push_back(data);
     _size++;
 }
 
-LinkData FrontierQueue::get() {
-    assert(_size > 0);
-    for (const auto &subfolder_tier : subfolder_tiers) {
-        const auto index = static_cast<int>(subfolder_tier);
-        if (queues[index]->size()) {
-            _size--;
-            return queues[index]->pop_front();
-        }
-    }
-    throw std::runtime_error("No elements present in queue");
+LinkData FrontierQueue::get(const LinkTierList tier) {
+    assert(size(tier) > 0);
+    _size--;
+    return queues[static_cast<int>(tier)]->pop_front();
 }
