@@ -1,30 +1,37 @@
 #pragma once
-#include <VectorLib.h>
-#include <StringLib.h>
 #include <page_object.h>
 #include <pthread.h>
 #include <unistd.h>
 #include <lock.h>
+#include <atomic>
+#include <vector>
+#include <queue>
+#include <algorithm>
 
-extern uint64_t timelimit = 0;
+//NOTE: SET THIS MANUALLY
+extern const uint64_t TIMELIMIT = 0;
 
-class Ranker {
+class CalculateScore {
+
+    uint32_t operator()(PageObject &page);
+
+};
+
+
+
+class QueryRanker {
   private:
-    uint64_t timelimit;
-    uint32_t calculate_score(PageObject &page);
+    std::atomic<bool> is_dead;
+    Mutex queue_mutex;
+    std::priority_queue<PageObject, std::vector<PageObject>, CalculateScore> pq;
 
   public:
-    /*
-    Set timelimit to how many seconds we want to run the ranker for.
-    A timelimit of 0 means that the timelimit does NOT matter
-    */
-    Ranker();
-    Ranker(uint64_t time_limit);
 
-    ~Ranker();
+    QueryRanker();
 
 
-    void sort(Self::vector<PageObject> &pages);
-
-
+    void start_query();
+    void push_page(PageObject &&page);
+    void stop_query();
+    std::vector<PageObject> get_results(uint32_t num_results);
 };
