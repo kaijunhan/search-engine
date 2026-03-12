@@ -1,79 +1,52 @@
 #include <pthread.h>
 
+namespace Self {
+    class CV;
 
+    class Mutex {
+      public:
+        Mutex() { pthread_mutex_init(&m, NULL); }
+        ~Mutex() { pthread_mutex_destroy(&m); }
+        void lock() { pthread_mutex_lock(&m); }
+        void unlock() { pthread_mutex_unlock(&m); }
+        bool tryLock() { return pthread_mutex_trylock(&m) == 0; }
 
-class Mutex {
-    pthread_mutex_t m;
-public:
-    Mutex() {
-        pthread_mutex_init(&m, NULL);
-    }
+        Mutex(const Mutex &) = delete;
+        Mutex &operator=(const Mutex &) = delete;
 
-    ~Mutex() {
-        pthread_mutex_destroy(&m);
-    }
+      private:
+        pthread_mutex_t m;
+        friend CV; // to allow access to underlying <m>
+    };
 
-    void lock() {
-        pthread_mutex_lock(&m);
-    }
+    class CV {
+      public:
+        CV() { pthread_cond_init(&cv, NULL); }
+        ~CV() { pthread_cond_destroy(&cv); }
+        void wait(Mutex &mut) {
+            pthread_mutex_t &nativeMutex = mut.m;
+            pthread_cond_wait(&cv, &nativeMutex);
+        }
+        void signal() { pthread_cond_signal(&cv); }
+        void broadcast() { pthread_cond_broadcast(&cv); }
 
-    void unlock() {
-        pthread_mutex_unlock(&m);
-    }
-};
+        CV(const CV &) = delete;
+        CV &operator=(const CV &) = delete;
 
-//TODO: Finish later
-// class ConditionVariable {
-//     pthread_cond_t cv;
-// public:
-//     ConditionVariable() {
-//         pthread_cond_init(&cv, NULL);
-//     }
+      private:
+        pthread_cond_t cv;
+    };
 
-//     ~ConditionVariable() {
-//         pthread_cond_destroy(&cv);
-//     }
+    class LockGuard {
+      public:
+        LockGuard(Mutex &mut) : m(mut) { m.lock(); }
+        ~LockGuard() { m.unlock(); }
 
+        LockGuard(const LockGuard &) = delete;
+        LockGuard &operator=(const LockGuard &) = delete;
 
-// };
+      private:
+        Mutex &m;
+    };
 
-class LockGuard
-{
-    Mutex m;
-
-public:
-    LockGuard(pthread_mutex_t &mut) : m()
-    {
-        m.lock();
-    }
-    ~LockGuard()
-    {
-        m.unlock();
-    }
-};
-
-
-/*
-IMPORTANT: THIS IS ONLY SAFE TO USE FOR SOMETHING THAT IS AN INTEGER 
-OR INTEGER-LIKE
-*/
-template <typename T> class AtomicPrimitive {
-private:
-    Mutex m;
-    T val;
-public:
-    AtomicPrimitive(T v) : m(), val(v){};
-
-    T get() {
-        m.lock();
-        T ret_val = v;
-        m.unlock();
-        return ret_val;
-    }
-
-    void operator+=(T v) {
-        m.lock();
-        val += v;
-        m.unlock();
-    }
-};
+} // namespace Self
