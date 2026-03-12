@@ -1,13 +1,7 @@
 #pragma once
 
+#include "VectorLib.h"
 #include <cstdint>
-
-enum class TokenType : char {
-    Url = '#',
-    Title = '@',
-    Anchor_Text = '$',
-    End_Of_Doc = '%',
-};
 
 struct Post {
     uint32_t delta;
@@ -23,9 +17,13 @@ struct PostingList {
         uint32_t num_doc_occurrences;
     } header;
     struct Index {
-        // TODO: need to define some data storage + algorithm
-    } *index;
-    Post *posts; // ptr to start of all posts
+        struct SkipNode {
+            uint32_t word_location;
+            uint32_t offset; // byte offset for post array
+        };
+        Self::vector<SkipNode> skip_nodes; // sorted array of skip nodes? Binary search
+    } index;
+    Self::vector<Post> posts; // ptr to start of all posts
 
     /**
      * EFFECT: writes representation of this posting list to buffer

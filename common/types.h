@@ -6,6 +6,13 @@
 #include <ostream>
 #include <string>
 
+enum class TokenType : char {
+    Url = '#',
+    Title = '@',
+    Anchor_Text = '$',
+    End_Of_Doc = '%',
+};
+
 enum class LinkTierList : int { S_tier = 0, A_tier, B_tier, C_tier, D_tier, Valid_Count, Discard };
 
 inline std::string toString(const LinkTierList &tier) {

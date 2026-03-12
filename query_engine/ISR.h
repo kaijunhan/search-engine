@@ -4,31 +4,92 @@
 #include <cstdint>
 #include <string>
 
-using WordNumber = std::size_t;
+using WordPosition = std::size_t;
 using Fileoffset = std::size_t;
+
+// struct WordAttributes {
+//     unsigned inURL : 1;
+//     unsigned inTitle : 1;
+//     unsigned inBody : 1;
+// };
+
+// struct DocumentAttributes {
+//     unsigned documentLength; // no clue
+// };
+
+// typedef union Attributes {
+//     WordAttributes Word;
+//     DocumentAttributes Document;
+// };
 
 class LinkData; // TODO: expose to cmake
 
-class WordView {};
+class PostView {
+  public:
+    virtual WordPosition getStartLocation() const;
+    virtual WordPosition getEndLocation() const;
+};
+
+class WordView : public PostView {
+  public:
+    WordPosition getStartLocation() const override { return pos; }
+    WordPosition getEndLocation() const override { return pos; }
+
+  private:
+    uint32_t pos;
+};
+
+class PhraseView : public PostView {
+  public:
+    WordPosition getStartLocation() const override { return pos_start; }
+    WordPosition getEndLocation() const override { return pos_end; }
+
+  private:
+    uint32_t pos_start;
+    uint32_t pos_end;
+};
 
 class PostingListView {
+  public:
+    virtual PostView *seek(WordPosition num);
+};
+
+class WordPostingListView : public PostingListView {
   public:
     /**
      * EFFECT: return ptr to first post with word number >= <num>
      */
-    virtual WordView *seek(WordNumber num);
+    PostView *seek(WordPosition num) override;
 
   private:
+    WordView word;
+};
+
+class DocEndPostingListView : public PostingListView {
+  public:
+    PostView *seek(WordPosition num) override;
 };
 
 class ISR {
   public:
-    virtual WordView *getCurrentWordView();
-    virtual WordView *NextWordView();
-    virtual WordView *Seek(WordNumber num);
-    virtual WordNumber getStartNumber();
-    virtual WordNumber getEndNumber();
+    virtual PostView *getCurrentWordView();
+    virtual PostView *NextWordView();
+    virtual PostView *Seek(WordPosition num);
+    virtual WordPosition getStartNumber();
+    virtual WordPosition getEndNumber();
     virtual uint32_t getNumOccurrences();
+};
+
+class WordISR : public ISR {
+  public:
+  private:
+    WordView curr_word;
+};
+
+class PhraseISR : public ISR {
+  public:
+  private:
+    PhraseView curr_phrase;
 };
 
 class DictionaryView {
