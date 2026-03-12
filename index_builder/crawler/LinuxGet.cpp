@@ -3,6 +3,7 @@
 #include <iostream>
 #include <netdb.h>
 #include <openssl/ssl.h>
+#include <optional>
 #include <sstream>
 #include <string.h>
 #include <sys/socket.h>
@@ -10,7 +11,6 @@
 #include <unistd.h>
 #include <vector>
 #include <zlib.h>
-#include <optional>
 
 AddrInfoWrapper::AddrInfoWrapper(const char *host, const char *port) {
     memset(&hints, 0, sizeof(addrinfo));
@@ -190,14 +190,15 @@ void to_lower(std::string &str) {
     }
 }
 
-std::optional<std::string> get_header_value(const std::string &response_header, std::string &search_string) {
+std::optional<std::string> get_header_value(const std::string &response_header,
+                                            std::string &search_string) {
     size_t regular_index = response_header.find(search_string);
     to_lower(search_string);
     size_t lowercase_index = response_header.find(search_string);
 
     size_t header_index = std::min(regular_index, lowercase_index);
 
-    if(header_index == std::string::npos) {
+    if (header_index == std::string::npos) {
         return std::nullopt;
     }
 
@@ -205,13 +206,10 @@ std::optional<std::string> get_header_value(const std::string &response_header, 
     size_t end_index = response_header.find_first_of(" \r\n", header_index);
 
     return response_header.substr(header_index, end_index - header_index);
-
-
 }
 
-
 std::string gzip_decompress(std::string &buff) {
-    
+
     int ret;
     unsigned have;
     z_stream strm = {};
@@ -289,10 +287,9 @@ std::string SocketWrapper::recvData(std::string &redirect_link) {
 
         std::string header = "Location: ";
         auto result = get_header_value(response_header, header);
-        if(result.has_value()) {
+        if (result.has_value()) {
             redirect_link = result.value();
         }
-
 
         return content_buffer;
     }
@@ -320,13 +317,12 @@ std::string SocketWrapper::recvData(std::string &redirect_link) {
             bytes_recv += recv_wrapper(content_buffer.data() + bytes_recv, content_length);
         } while (bytes_recv < content_length);
 
-        if(content_encoding_result.has_value()) {
+        if (content_encoding_result.has_value()) {
 
             std::string encoding = content_encoding_result.value();
-            if(encoding == "gzip") {
+            if (encoding == "gzip") {
                 return gzip_decompress(content_buffer);
             }
-
         }
 
     } else if (transfer_encoding_result.has_value()) {

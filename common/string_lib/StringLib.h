@@ -6,109 +6,294 @@
 #define INIT_CAPACITY 8;
 
 namespace Self {
-class string {
-  public:
+    class string {
+      public:
+        static const size_t npos = -1;
 
-    static const size_t npos = -1;
-
-
-    // Default Constructor
-    // REQUIRES: Nothing
-    // MODIFIES: *this
-    // EFFECTS: Creates an empty string
-    string() {
-        _size = 0;
-        _capacity = INIT_CAPACITY;
-        arr = new char[_capacity];
-        arr[0] = '\0';
-    }
-
-    ~string() { delete[] arr; }
-
-    // string Literal / C string Constructor
-    // REQUIRES: cstr is a null terminated C style string
-    // MODIFIES: *this
-    // EFFECTS: Creates a string with equivalent contents to cstr
-    string(const char *cstr) {
-
-        _size = 0;
-        while (cstr[_size] != '\0')
-            _size++;
-
-        arr = new char[_size];
-        _capacity = _size;
-
-        int i = 0;
-        while (cstr[i] != '\0') {
-            arr[i] = cstr[i];
-            i += 1;
+        // Default Constructor
+        // REQUIRES: Nothing
+        // MODIFIES: *this
+        // EFFECTS: Creates an empty string
+        string() {
+            _size = 0;
+            _capacity = INIT_CAPACITY;
+            arr = new char[_capacity];
+            arr[0] = '\0';
         }
 
-        arr[i] = '\0';
-    }
+        ~string() { delete[] arr; }
 
-    // Size
-    // REQUIRES: Nothing
-    // MODIFIES: Nothing
-    // EFFECTS: Returns the number of characters in the string
-    size_t size() const { return _size; }
+        // string Literal / C string Constructor
+        // REQUIRES: cstr is a null terminated C style string
+        // MODIFIES: *this
+        // EFFECTS: Creates a string with equivalent contents to cstr
+        string(const char *cstr) {
 
-    // C string Conversion
-    // REQUIRES: Nothing
-    // MODIFIES: Nothing
-    // EFFECTS: Returns a pointer to a null terminated C string of *this
-    const char *cstr() const { return arr; }
+            _size = 0;
+            while (cstr[_size] != '\0')
+                _size++;
 
-    // Iterator Begin
-    // REQUIRES: Nothing
-    // MODIFIES: Nothing
-    // EFFECTS: Returns a random access iterator to the start of the string
-    const char *begin() const { return arr; }
+            arr = new char[_size];
+            _capacity = _size;
 
-    // Iterator End
-    // REQUIRES: Nothing
-    // MODIFIES: Nothing
-    // EFFECTS: Returns a random access iterator to the end of the string
-    const char *end() const { return arr + _size; }
-
-    // Element Access
-    // REQUIRES: 0 <= i < _size()
-    // MODIFIES: Allows modification of the i'th element
-    // EFFECTS: Returns the i'th character of the string
-    char &operator[](size_t i) { return arr[i]; }
-
-    // string Append
-    // REQUIRES: Nothing
-    // MODIFIES: *this
-    // EFFECTS: Appends the contents of other to *this, resizing any
-    //      memory at most once
-    void operator+=(const string &other) {
-        auto new_size = _size + other._size;
-        if (_capacity < new_size + 1) {
-            char *new_arr = new char[new_size + 1];
-            _capacity = new_size + 1;
-            for (auto i = 0; i < _size; ++i) {
-                new_arr[i] = arr[i];
+            int i = 0;
+            while (cstr[i] != '\0') {
+                arr[i] = cstr[i];
+                i += 1;
             }
-            delete[] arr;
-            arr = new_arr;
+
+            arr[i] = '\0';
         }
 
-        for (auto i = 0; i < other._size; ++i) {
-            arr[_size + i] = other.arr[i];
+        string(const char *cstr, size_t n) {
+            _size = n + 1;
+            arr = new char[_size];
+            for (int i = 0; i < n; ++i) {
+                arr[i] = *cstr++;
+            }
+            _capacity = _size;
+            arr[_size] = '\0';
         }
-        arr[new_size] = '\0';
-        _size = new_size;
-    }
 
-    // Push Back
-    // REQUIRES: Nothing
-    // MODIFIES: *this
-    // EFFECTS: Appends c to the string
-    void pushBack(char c) {
-        if (_size == _capacity) {
-            // resize array
-            _capacity *= 2;
+        // Size
+        // REQUIRES: Nothing
+        // MODIFIES: Nothing
+        // EFFECTS: Returns the number of characters in the string
+        size_t size() const { return _size; }
+
+        // C string Conversion
+        // REQUIRES: Nothing
+        // MODIFIES: Nothing
+        // EFFECTS: Returns a pointer to a null terminated C string of *this
+        const char *cstr() const { return arr; }
+
+        // Iterator Begin
+        // REQUIRES: Nothing
+        // MODIFIES: Nothing
+        // EFFECTS: Returns a random access iterator to the start of the string
+        const char *begin() const { return arr; }
+
+        // Iterator End
+        // REQUIRES: Nothing
+        // MODIFIES: Nothing
+        // EFFECTS: Returns a random access iterator to the end of the string
+        const char *end() const { return arr + _size; }
+
+        // Element Access
+        // REQUIRES: 0 <= i < _size()
+        // MODIFIES: Allows modification of the i'th element
+        // EFFECTS: Returns the i'th character of the string
+        char &operator[](size_t i) { return arr[i]; }
+
+        const char &operator[](size_t i) const { return arr[i]; }
+
+        // string Append
+        // REQUIRES: Nothing
+        // MODIFIES: *this
+        // EFFECTS: Appends the contents of other to *this, resizing any
+        //      memory at most once
+        void operator+=(const string &other) {
+            auto new_size = _size + other._size;
+            if (_capacity < new_size + 1) {
+                grow(std::max(_size, other._size) * 2);
+            }
+
+            for (auto i = 0; i < other._size; ++i) {
+                arr[_size + i] = other.arr[i];
+            }
+            arr[new_size] = '\0';
+            _size = new_size;
+        }
+
+        // Push Back
+        // REQUIRES: Nothing
+        // MODIFIES: *this
+        // EFFECTS: Appends c to the string
+        void pushBack(char c) {
+            if (_size == _capacity) {
+                // resize array
+                grow(_capacity * 2);
+            }
+            arr[_size++] = c;
+            arr[_size] = '\0';
+        }
+
+        // Pop Back
+        // REQUIRES: string is not empty
+        // MODIFIES: *this
+        // EFFECTS: Removes the last charater of the string
+        void popBack() {
+            arr[_size - 1] = '\0';
+            _size--;
+        }
+
+        // Equality Operator
+        // REQUIRES: Nothing
+        // MODIFIES: Nothing
+        // EFFECTS: Returns whether all the contents of *this
+        //    and other are equal
+        bool operator==(const string &other) const {
+            if (_size != other._size)
+                return false;
+
+            for (size_t i = 0; i < _size; ++i) {
+                if (arr[i] != other.arr[i])
+                    return false;
+            }
+
+            return true;
+        }
+
+        // Not-Equality Operator
+        // REQUIRES: Nothing
+        // MODIFIES: Nothing
+        // EFFECTS: Returns whether at least one character differs between
+        //    *this and other
+        bool operator!=(const string &other) const { return !(*this == other); }
+
+        // Less Than Operator
+        // REQUIRES: Nothing
+        // MODIFIES: Nothing
+        // EFFECTS: Returns whether *this is lexigraphically less than other
+        bool operator<(const string &other) const {
+            if (*this == other)
+                return false;
+            int idx = _size;
+            if (other._size < _size) {
+                idx = other._size;
+            }
+            for (size_t i = 0; i < idx; ++i) {
+                if (arr[i] < other.arr[i])
+                    return true;
+                else if (arr[i] > other.arr[i])
+                    return false;
+            }
+            return _size < other._size;
+        }
+
+        // Greater Than Operator
+        // REQUIRES: Nothing
+        // MODIFIES: Nothing
+        // EFFECTS: Returns whether *this is lexigraphically greater than other
+        bool operator>(const string &other) const { return (other < *this); }
+
+        // Less Than Or Equal Operator
+        // REQUIRES: Nothing
+        // MODIFIES: Nothing
+        // EFFECTS: Returns whether *this is lexigraphically less or equal to other
+        bool operator<=(const string &other) const { return (*this < other || other == *this); }
+
+        // Greater Than Or Equal Operator
+        // REQUIRES: Nothing
+        // MODIFIES: Nothing
+        // EFFECTS: Returns whether *this is lexigraphically less or equal to other
+        bool operator>=(const string &other) const { return (other < *this || other == *this); }
+
+        // Searches the string for the first occurrence of the sequence specified by its arguments.
+        // REQUIRES:
+        // MODIFIES:
+        // EFFECTS:
+
+        size_t find(const string &str, size_t pos = 0) const {
+
+            if (str._size > _size) {
+                return npos;
+            }
+
+            for (size_t i = pos; i < _size; ++i) {
+                size_t curr = 0;
+                while (curr < _size && arr[curr] == str.arr[curr]) {
+                    // if we get to the end of the substring
+                    if (curr - i == str._size + 1) {
+                        return i;
+                    }
+                    curr++;
+                }
+            }
+
+            return npos;
+        }
+
+        size_t find(const char *s, size_t pos = 0) const {
+
+            for (size_t i = pos; i < _size; ++i) {
+                size_t curr = 0;
+                while (curr < _size && arr[curr] == s[curr]) {
+                    if (arr[curr] == 0) {
+                        return i;
+                    }
+                    curr++;
+                }
+            }
+
+            return npos;
+        }
+
+        // Searches the string for the first character that matches any of the characters specified
+        // in its arguments. REQUIRES: MODIFIES: EFFECTS:
+
+        size_t find_first_of(const string &str, size_t pos = 0) const {
+            for (size_t i = pos; i < _size; ++i) {
+                for (size_t j = 0; j < str._size; ++j) {
+                    if (arr[i] == str.arr[j]) {
+                        return i;
+                    }
+                }
+            }
+
+            return npos;
+        }
+
+        size_t find_first_of(const char *s, size_t pos = 0) const {
+            for (size_t i = pos; i < _size; ++i) {
+                size_t curr = 0;
+                while (s[curr] != 0) {
+                    if (arr[i] == s[curr]) {
+                        return i;
+                    }
+                    curr++;
+                }
+            }
+
+            return npos;
+        }
+
+        // Returns a newly constructed string object with its value initialized to a copy of a
+        // substring of this object. REQUIRES: MODIFIES: EFFECTS:
+        string substr(size_t pos, size_t len = npos) const {
+            string result;
+            for (size_t i = pos; i < pos + len; ++i) {
+                result.pushBack(arr[i]);
+            }
+
+            return result;
+        }
+
+        void append(const char *buf, const char *end) {
+            const int new_size = _size + end - buf;
+            if (new_size >= _capacity) {
+                while (new_size >= _capacity) {
+                    _capacity *= 2;
+                }
+                grow(_capacity);
+            }
+            while (buf < end) {
+                arr[_size++] = *buf++;
+            }
+            arr[_size] = '\0';
+        }
+
+        bool empty() { return _size == 0; }
+
+        const char *c_str() { return arr; }
+
+      private:
+        size_t _size;
+        size_t _capacity;
+        char *arr;
+
+        void grow(size_t new_capacity) {
+            _capacity = new_capacity;
             char *new_arr = new char[_capacity];
             for (auto i = 0; i < _size; ++i) {
                 new_arr[i] = arr[i];
@@ -116,179 +301,12 @@ class string {
             delete[] arr;
             arr = new_arr;
         }
-        arr[_size++] = c;
-        arr[_size] = '\0';
+    };
+
+    std::ostream &operator<<(std::ostream &os, const string &s) {
+        // for (size_t i = 0; i < s.size(); ++i) {
+        //    os << s[i];
+        // }
+        return os << s.cstr();
     }
-
-    // Pop Back
-    // REQUIRES: string is not empty
-    // MODIFIES: *this
-    // EFFECTS: Removes the last charater of the string
-    void popBack() {
-        arr[_size - 1] = '\0';
-        _size--;
-    }
-
-    // Equality Operator
-    // REQUIRES: Nothing
-    // MODIFIES: Nothing
-    // EFFECTS: Returns whether all the contents of *this
-    //    and other are equal
-    bool operator==(const string &other) const {
-        if (_size != other._size)
-            return false;
-
-        for (size_t i = 0; i < _size; ++i) {
-            if (arr[i] != other.arr[i])
-                return false;
-        }
-
-        return true;
-    }
-
-    // Not-Equality Operator
-    // REQUIRES: Nothing
-    // MODIFIES: Nothing
-    // EFFECTS: Returns whether at least one character differs between
-    //    *this and other
-    bool operator!=(const string &other) const { return !(*this == other); }
-
-    // Less Than Operator
-    // REQUIRES: Nothing
-    // MODIFIES: Nothing
-    // EFFECTS: Returns whether *this is lexigraphically less than other
-    bool operator<(const string &other) const {
-        if (*this == other)
-            return false;
-        int idx = _size;
-        if (other._size < _size) {
-            idx = other._size;
-        }
-        for (size_t i = 0; i < idx; ++i) {
-            if (arr[i] < other.arr[i])
-                return true;
-            else if (arr[i] > other.arr[i])
-                return false;
-        }
-        return _size < other._size;
-    }
-
-    // Greater Than Operator
-    // REQUIRES: Nothing
-    // MODIFIES: Nothing
-    // EFFECTS: Returns whether *this is lexigraphically greater than other
-    bool operator>(const string &other) const { return (other < *this); }
-
-    // Less Than Or Equal Operator
-    // REQUIRES: Nothing
-    // MODIFIES: Nothing
-    // EFFECTS: Returns whether *this is lexigraphically less or equal to other
-    bool operator<=(const string &other) const { return (*this < other || other == *this); }
-
-    // Greater Than Or Equal Operator
-    // REQUIRES: Nothing
-    // MODIFIES: Nothing
-    // EFFECTS: Returns whether *this is lexigraphically less or equal to other
-    bool operator>=(const string &other) const { return (other < *this || other == *this); }
-
-
-    // Searches the string for the first occurrence of the sequence specified by its arguments.
-    // REQUIRES:
-    // MODIFIES:
-    // EFFECTS:
-
-    size_t find(const string &str, size_t pos = 0) const {
-
-        if(str._size > _size) {
-            return npos;
-        }
-
-        for(size_t i = pos; i < _size; ++i) {
-            size_t curr = 0;
-            while(curr < _size && arr[curr] == str.arr[curr]) {
-                //if we get to the end of the substring
-                if(curr - i == str._size + 1) {
-                    return i;
-                }
-                curr++;
-            }
-        }
-
-        return npos;
-    }
-
-    size_t find(const char* s, size_t pos = 0) const {
-
-        for(size_t i = pos; i < _size; ++i) {
-            size_t curr = 0;
-            while(curr < _size && arr[curr] == s[curr]) {
-                if(arr[curr] == 0) {
-                    return i;
-                }
-                curr++;
-            }
-        }
-
-
-        return npos;
-    }
-
-    // Searches the string for the first character that matches any of the characters specified in its arguments.
-    // REQUIRES:
-    // MODIFIES:
-    // EFFECTS:
-
-    size_t find_first_of(const string &str, size_t pos = 0) const {
-        for(size_t i = pos; i < _size; ++i) {
-            for(size_t j = 0; j < str._size; ++j) {
-                if(arr[i] == str.arr[j]) {
-                    return i;
-                }
-                
-            }
-        }
-
-        return npos;
-    }
-
-    size_t find_first_of(const char* s, size_t pos = 0) const {
-        for(size_t i = pos; i < _size; ++i) {
-            size_t curr = 0;
-            while(s[curr] != 0) {
-                if(arr[i] == s[curr]) {
-                    return i;
-                }
-                curr++;
-            }
-        }
-
-        return npos;
-    }
-
-    // Returns a newly constructed string object with its value initialized to a copy of a substring of this object.
-    // REQUIRES:
-    // MODIFIES: 
-    // EFFECTS: 
-    string substr (size_t pos, size_t len = npos) const {
-        string result;
-        for(size_t i = pos; i < pos + len; ++i) {
-            result.pushBack(arr[i]);
-        }
-
-
-        return result;
-    }
-
-  private:
-    size_t _size;
-    size_t _capacity;
-    char *arr;
-};
-
-std::ostream &operator<<(std::ostream &os, const string &s) {
-    // for (size_t i = 0; i < s.size(); ++i) {
-    //    os << s[i];
-    // }
-    return os << s.cstr();
-}
 } // namespace Self

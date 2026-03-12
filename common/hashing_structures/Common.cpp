@@ -6,10 +6,12 @@
 #include "HashTable.h"
 #include <cstring>
 #include <fstream>
+#include <iostream>
 #include <string>
 #include <vector>
 
 using namespace std;
+using namespace Self;
 
 // -v (verbose) command line option instantiation and
 // initial value.
@@ -20,36 +22,30 @@ bool optVerbose = false;
 // Common.h.
 
 // YOUR CODE HERE
-uint64_t strHash(const char *key)
-{
-  uint64_t hash = 5381;
-  auto cptr = key;
-  while (*cptr != '\0')
-  {
-    char c = *cptr++;
-    hash = ((hash << 5) + hash) + c; // hash * 33 + c
-  }
-  return hash;
+uint64_t strHash(const char *key) {
+    uint64_t hash = 5381;
+    auto cptr = key;
+    while (*cptr != '\0') {
+        char c = *cptr++;
+        hash = ((hash << 5) + hash) + c; // hash * 33 + c
+    }
+    return hash;
 }
 
-bool CompareEqual(const char *word1, const char *word2)
-{
-  const char *p1 = word1;
-  const char *p2 = word2;
-  while (*p1 != '\0' && *p2 != '\0')
-  {
-    if (*p1 != *p2)
-    {
-      return false;
+bool CompareEqual(const char *word1, const char *word2) {
+    const char *p1 = word1;
+    const char *p2 = word2;
+    while (*p1 != '\0' && *p2 != '\0') {
+        if (*p1 != *p2) {
+            return false;
+        }
+        p1++;
+        p2++;
     }
-    p1++;
-    p2++;
-  }
-  if (*p1 == '\0' && *p2 == '\0')
-  {
-    return true;
-  }
-  return false;
+    if (*p1 == '\0' && *p2 == '\0') {
+        return true;
+    }
+    return false;
 }
 
 using Hash = HashTable<const char *, size_t>;
@@ -64,85 +60,76 @@ using Pair = Tuple<const char *, size_t>;
 
 // Caller is responsible for deleting the Hash.
 
-Hash *BuildHashTable(const vector<string> &words,
-                     uint64_t (*hash)(const char *key))
-{
-  // YOUR CODE HERE
-  Hash *h = new Hash(&CompareEqual, hash, 4096);
+Hash *BuildHashTable(const vector<string> &words, uint64_t (*hash)(const char *key)) {
+    // YOUR CODE HERE
+    Hash *h = new Hash(&CompareEqual, hash, 4096);
 
-  for (const string &word : words)
-  {
-    Pair *pair = h->Find(word.c_str(), 0);
-    ++(pair->value);
-  }
+    for (const string &word : words) {
+        Pair *pair = h->Find(word.c_str(), 0);
+        ++(pair->value);
+    }
 
-  return h;
+    return h;
 }
 
 // Collect words read from a file specified on the command line
 // as either individual word or whole lines in a vector of
 // strings.  Return the index of the last argv word consumed.
 
-int CollectWordsIn(int argc, char **argv, vector<string> &words)
-{
-  bool optLines = false;
+int CollectWordsIn(int argc, char **argv, vector<string> &words) {
+    bool optLines = false;
 
-  assert(argc > 1);
+    assert(argc > 1);
 
-  int i;
-  char *p;
+    int i;
+    char *p;
 
-  for (i = 1; i < argc && *(p = argv[i]) == '-'; i++)
-    while (*++p)
-      switch (*p)
-      {
-      case 'L':
-        optLines = true;
-        break;
-      case 'v':
-      case 'V':
-        optVerbose = true;
-      }
+    for (i = 1; i < argc && *(p = argv[i]) == '-'; i++)
+        while (*++p)
+            switch (*p) {
+            case 'L':
+                optLines = true;
+                break;
+            case 'v':
+            case 'V':
+                optVerbose = true;
+            }
 
-  // Open wordsin.txt
+    // Open wordsin.txt
 
-  assert(i < argc);
+    assert(i < argc);
 
-  ifstream wordsin(argv[i]);
+    ifstream wordsin(argv[i]);
 
-  assert(wordsin.is_open());
+    assert(wordsin.is_open());
 
-  string word;
-  size_t sumLengths = 0;
+    string word;
+    size_t sumLengths = 0;
 
-  if (optLines)
-    while (!wordsin.eof())
-    {
-      getline(wordsin, word);
-      if (word != "")
-      {
-        words.push_back(word);
-        sumLengths += word.size();
-      }
+    if (optLines)
+        while (!wordsin.eof()) {
+            getline(wordsin, word);
+            if (word != "") {
+                words.push_back(word);
+                sumLengths += word.size();
+            }
+        }
+    else
+        while (wordsin >> word) {
+            words.push_back(word);
+            sumLengths += word.size();
+        }
+
+    wordsin.close();
+
+    if (optVerbose) {
+        size_t numberOfTokens = words.size();
+        cout << "Number of tokens = " << numberOfTokens << endl;
+        cout << "Total characters = " << sumLengths << endl;
+        cout << "Average token length = " << (double)sumLengths / (double)numberOfTokens
+             << " characters" << endl
+             << endl;
     }
-  else
-    while (wordsin >> word)
-    {
-      words.push_back(word);
-      sumLengths += word.size();
-    }
 
-  wordsin.close();
-
-  if (optVerbose)
-  {
-    size_t numberOfTokens = words.size();
-    cout << "Number of tokens = " << numberOfTokens << endl;
-    cout << "Total characters = " << sumLengths << endl;
-    cout << "Average token length = "
-         << (double)sumLengths / (double)numberOfTokens << " characters" << endl
-         << endl;
-  }
-
-  return i;
+    return i;
 }

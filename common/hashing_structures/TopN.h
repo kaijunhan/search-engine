@@ -12,5 +12,5 @@
 
 #include "HashTable.h"
 
-Tuple< const char *, size_t > **TopN( HashTable< const char *,
-      size_t > *hashtable, int N = 10 );
+Self::Tuple<const char *, std::size_t> **TopN(Self::HashTable<const char *, std::size_t> *hashtable,
+                                              int N = 10);

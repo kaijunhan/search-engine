@@ -24,15 +24,14 @@ bool CompareEqual(const char *word1, const char *word2);
 
 // Caller is responsible for deleting the Hash.
 
-HashTable<const char *, size_t> *
-BuildHashTable(const vector<string> &words,
-               uint64_t (*hash)(const char *key) = strHash);
+Self::HashTable<const char *, size_t> *BuildHashTable(const std::vector<std::string> &words,
+                                                      uint64_t (*hash)(const char *key) = strHash);
 
 // Collect words read from a file specified on the command line
 // as either individual word or whole lines in a vector of
 // strings.  Return the index of the last argv word consumed.
 
-int CollectWordsIn(int argc, char **argv, vector<string> &words);
+int CollectWordsIn(int argc, char **argv, std::vector<std::string> &words);
 
 // -v (verbose) command line option.
 

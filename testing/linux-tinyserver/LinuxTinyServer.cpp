@@ -21,19 +21,19 @@
 // perf issue, forcing the client browser to reconnect for each
 // request and a candidate for improvement.
 
-#include <unistd.h>
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <sys/socket.h>
+#include <cassert>
+#include <fcntl.h>
+#include <fstream>
+#include <iostream>
 #include <netdb.h>
 #include <pthread.h>
 #include <semaphore.h>
-#include <fcntl.h>
-#include <iostream>
 #include <string.h>
 #include <string>
-#include <cassert>
-#include <fstream>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <unistd.h>
 
 using namespace std;
 
@@ -52,84 +52,81 @@ char *RootDirectory;
 
 //  Multipurpose Internet Mail Extensions (MIME) types
 
-struct MimetypeMap
-{
+struct MimetypeMap {
     const char *Extension, *Mimetype;
 };
 
-const MimetypeMap MimeTable[] =
-    {
-        // List of some of the most common MIME types in sorted order.
-        // https://developer.mozilla.org/en-US/docs/Web/HTTP/Basics_of_HTTP/MIME_types/Complete_list_of_MIME_types
-        ".3g2", "video/3gpp2",
-        ".3gp", "video/3gpp",
-        ".7z", "application/x-7z-compressed",
-        ".aac", "audio/aac",
-        ".abw", "application/x-abiword",
-        ".arc", "application/octet-stream",
-        ".avi", "video/x-msvideo",
-        ".azw", "application/vnd.amazon.ebook",
-        ".bin", "application/octet-stream",
-        ".bz", "application/x-bzip",
-        ".bz2", "application/x-bzip2",
-        ".csh", "application/x-csh",
-        ".css", "text/css",
-        ".csv", "text/csv",
-        ".doc", "application/msword",
-        ".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        ".eot", "application/vnd.ms-fontobject",
-        ".epub", "application/epub+zip",
-        ".gif", "image/gif",
-        ".htm", "text/html",
-        ".html", "text/html",
-        ".ico", "image/x-icon",
-        ".ics", "text/calendar",
-        ".jar", "application/java-archive",
-        ".jpeg", "image/jpeg",
-        ".jpg", "image/jpeg",
-        ".js", "application/javascript",
-        ".json", "application/json",
-        ".mid", "audio/midi",
-        ".midi", "audio/midi",
-        ".mpeg", "video/mpeg",
-        ".mpkg", "application/vnd.apple.installer+xml",
-        ".odp", "application/vnd.oasis.opendocument.presentation",
-        ".ods", "application/vnd.oasis.opendocument.spreadsheet",
-        ".odt", "application/vnd.oasis.opendocument.text",
-        ".oga", "audio/ogg",
-        ".ogv", "video/ogg",
-        ".ogx", "application/ogg",
-        ".otf", "font/otf",
-        ".pdf", "application/pdf",
-        ".png", "image/png",
-        ".ppt", "application/vnd.ms-powerpoint",
-        ".pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        ".rar", "application/x-rar-compressed",
-        ".rtf", "application/rtf",
-        ".sh", "application/x-sh",
-        ".svg", "image/svg+xml",
-        ".swf", "application/x-shockwave-flash",
-        ".tar", "application/x-tar",
-        ".tif", "image/tiff",
-        ".tiff", "image/tiff",
-        ".ts", "application/typescript",
-        ".ttf", "font/ttf",
-        ".vsd", "application/vnd.visio",
-        ".wav", "audio/x-wav",
-        ".weba", "audio/webm",
-        ".webm", "video/webm",
-        ".webp", "image/webp",
-        ".woff", "font/woff",
-        ".woff2", "font/woff2",
-        ".xhtml", "application/xhtml+xml",
-        ".xls", "application/vnd.ms-excel",
-        ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        ".xml", "application/xml",
-        ".xul", "application/vnd.mozilla.xul+xml",
-        ".zip", "application/zip"};
+const MimetypeMap MimeTable[] = {
+    // List of some of the most common MIME types in sorted order.
+    // https://developer.mozilla.org/en-US/docs/Web/HTTP/Basics_of_HTTP/MIME_types/Complete_list_of_MIME_types
+    ".3g2",   "video/3gpp2",
+    ".3gp",   "video/3gpp",
+    ".7z",    "application/x-7z-compressed",
+    ".aac",   "audio/aac",
+    ".abw",   "application/x-abiword",
+    ".arc",   "application/octet-stream",
+    ".avi",   "video/x-msvideo",
+    ".azw",   "application/vnd.amazon.ebook",
+    ".bin",   "application/octet-stream",
+    ".bz",    "application/x-bzip",
+    ".bz2",   "application/x-bzip2",
+    ".csh",   "application/x-csh",
+    ".css",   "text/css",
+    ".csv",   "text/csv",
+    ".doc",   "application/msword",
+    ".docx",  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".eot",   "application/vnd.ms-fontobject",
+    ".epub",  "application/epub+zip",
+    ".gif",   "image/gif",
+    ".htm",   "text/html",
+    ".html",  "text/html",
+    ".ico",   "image/x-icon",
+    ".ics",   "text/calendar",
+    ".jar",   "application/java-archive",
+    ".jpeg",  "image/jpeg",
+    ".jpg",   "image/jpeg",
+    ".js",    "application/javascript",
+    ".json",  "application/json",
+    ".mid",   "audio/midi",
+    ".midi",  "audio/midi",
+    ".mpeg",  "video/mpeg",
+    ".mpkg",  "application/vnd.apple.installer+xml",
+    ".odp",   "application/vnd.oasis.opendocument.presentation",
+    ".ods",   "application/vnd.oasis.opendocument.spreadsheet",
+    ".odt",   "application/vnd.oasis.opendocument.text",
+    ".oga",   "audio/ogg",
+    ".ogv",   "video/ogg",
+    ".ogx",   "application/ogg",
+    ".otf",   "font/otf",
+    ".pdf",   "application/pdf",
+    ".png",   "image/png",
+    ".ppt",   "application/vnd.ms-powerpoint",
+    ".pptx",  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".rar",   "application/x-rar-compressed",
+    ".rtf",   "application/rtf",
+    ".sh",    "application/x-sh",
+    ".svg",   "image/svg+xml",
+    ".swf",   "application/x-shockwave-flash",
+    ".tar",   "application/x-tar",
+    ".tif",   "image/tiff",
+    ".tiff",  "image/tiff",
+    ".ts",    "application/typescript",
+    ".ttf",   "font/ttf",
+    ".vsd",   "application/vnd.visio",
+    ".wav",   "audio/x-wav",
+    ".weba",  "audio/webm",
+    ".webm",  "video/webm",
+    ".webp",  "image/webp",
+    ".woff",  "font/woff",
+    ".woff2", "font/woff2",
+    ".xhtml", "application/xhtml+xml",
+    ".xls",   "application/vnd.ms-excel",
+    ".xlsx",  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".xml",   "application/xml",
+    ".xul",   "application/vnd.mozilla.xul+xml",
+    ".zip",   "application/zip"};
 
-const char *Mimetype(const string filename)
-{
+const char *Mimetype(const string filename) {
     // Return the Mimetype associated with any extension on the filename.
 
     auto pos = filename.rfind('.');
@@ -139,22 +136,16 @@ const char *Mimetype(const string filename)
     size_t left = 0;
     size_t right = MIME_SIZE;
 
-    while (left <= right)
-    {
+    while (left <= right) {
         size_t mid = (right + left) >> 1;
 
         int comp = strcmp(ext, MimeTable[mid].Extension);
 
-        if (comp > 0)
-        {
+        if (comp > 0) {
             left = mid + 1;
-        }
-        else if (comp < 0)
-        {
+        } else if (comp < 0) {
             right = mid - 1;
-        }
-        else
-        {
+        } else {
             return MimeTable[mid].Mimetype;
         }
     }
@@ -165,8 +156,7 @@ const char *Mimetype(const string filename)
     return "application/octet-stream";
 }
 
-int HexLiteralCharacter(char c)
-{
+int HexLiteralCharacter(char c) {
     // If c contains the Ascii code for a hex character, return the
     // binary value; otherwise, -1.
 
@@ -184,8 +174,7 @@ int HexLiteralCharacter(char c)
     return i;
 }
 
-string UnencodeUrlEncoding(string &path)
-{
+string UnencodeUrlEncoding(string &path) {
     // Unencode any %xx encodings of characters that can't be
     // passed in a URL.
 
@@ -197,24 +186,18 @@ string UnencodeUrlEncoding(string &path)
     char c, d;
 
     while ((c = *from++) != 0)
-        if (c == '%')
-        {
+        if (c == '%') {
             c = *from;
-            if (c)
-            {
+            if (c) {
                 d = *++from;
-                if (d)
-                {
+                if (d) {
                     int i, j;
                     i = HexLiteralCharacter(c);
                     j = HexLiteralCharacter(d);
-                    if (i >= 0 && j >= 0)
-                    {
+                    if (i >= 0 && j >= 0) {
                         from++;
                         result += (char)(i << 4 | j);
-                    }
-                    else
-                    {
+                    } else {
                         // If the two characters following the %
                         // aren't both hex digits, treat as
                         // literal text.
@@ -224,15 +207,13 @@ string UnencodeUrlEncoding(string &path)
                     }
                 }
             }
-        }
-        else
+        } else
             result += c;
 
     return result;
 }
 
-bool SafePath(const char *path)
-{
+bool SafePath(const char *path) {
     // Watch out for paths containing .. segments that
     // attempt to go higher than the root directory
     // for the website.
@@ -246,17 +227,16 @@ bool SafePath(const char *path)
     // attempt to go higher than the root directory for the
     // website.
 
-    string pathStr(path); //! can i make a string so i can just find the ..; or should i do a forloop *path and look for a ..
-    if (pathStr.find("..") != string::npos)
-    {
+    string pathStr(path); //! can i make a string so i can just find the ..; or should i do a
+                          //! forloop *path and look for a ..
+    if (pathStr.find("..") != string::npos) {
         return false;
     }
 
     return true;
 }
 
-off_t FileSize(int f)
-{
+off_t FileSize(int f) {
     // Return -1 for directories.
 
     struct stat fileInfo;
@@ -266,8 +246,7 @@ off_t FileSize(int f)
     return fileInfo.st_size;
 }
 
-void AccessDenied(int talkSocket)
-{
+void AccessDenied(int talkSocket) {
     const char accessDenied[] = "HTTP/1.1 403 Access Denied\r\n"
                                 "Content-Length: 0\r\n"
                                 "Connection: close\r\n\r\n";
@@ -276,8 +255,7 @@ void AccessDenied(int talkSocket)
     send(talkSocket, accessDenied, sizeof(accessDenied) - 1, 0);
 }
 
-void FileNotFound(int talkSocket)
-{
+void FileNotFound(int talkSocket) {
     const char fileNotFound[] = "HTTP/1.1 404 Not Found\r\n"
                                 "Content-Length: 0\r\n"
                                 "Connection: close\r\n\r\n";
@@ -287,23 +265,19 @@ void FileNotFound(int talkSocket)
 }
 
 // helper function
-void sendall(int sock, string &msg)
-{
+void sendall(int sock, string &msg) {
     // TODO: Convert to network order if necessary
     size_t numSent = 0;
-    while (numSent < msg.length())
-    {
+    while (numSent < msg.length()) {
         ssize_t res = send(sock, msg.data() + numSent, msg.length() - numSent, 0);
-        if (res <= 0)
-        {
+        if (res <= 0) {
             throw;
         }
         numSent += res;
     }
 }
 
-void *Talk(void *talkSocket)
-{
+void *Talk(void *talkSocket) {
     // look for a GET message, then reply with the
     // requested file. //! file from where??
 
@@ -337,8 +311,8 @@ void *Talk(void *talkSocket)
     string bufStr;
 
     // TODO: Convert to host order if necessary
-    while (!(request_header.size() >= 2 && (request_header[request_header.size() - 2] == '\r' && request_header[request_header.size() - 1] == '\n')))
-    {
+    while (!(request_header.size() >= 2 && (request_header[request_header.size() - 2] == '\r' &&
+                                            request_header[request_header.size() - 1] == '\n'))) {
 
         recv(talkSocketId, &buf, 1, MSG_WAITALL);
         request_header.push_back(buf);
@@ -351,43 +325,33 @@ void *Talk(void *talkSocket)
 
     string unencodedStr = UnencodeUrlEncoding(path);
 
-    if (Plugin && Plugin->MagicPath(path))
-    { // if is a path plugin intercepts
+    if (Plugin && Plugin->MagicPath(path)) { // if is a path plugin intercepts
         string result = Plugin->ProcessRequest(unencodedStr);
         sendall(talkSocketId, result);
         // send wtv's returned over socket
-    }
-    else
-    {
+    } else {
         // GET
         // check that path is safe
 
         string fullpath = std::string(RootDirectory) + path;
         std::cerr << "Server received a request for " << fullpath << std::endl;
-        if (action == "GET" && SafePath(path.c_str()))
-        {
+        if (action == "GET" && SafePath(path.c_str())) {
             // open file
             int fileDescriptor = open(fullpath.c_str(), O_RDONLY);
-            if (fileDescriptor < 0)
-            {
+            if (fileDescriptor < 0) {
                 std::cerr << "Server responded with HTTP/1.1 404 Not Found\n";
                 FileNotFound(talkSocketId);
-            }
-            else
-            {
+            } else {
                 off_t size = FileSize(fileDescriptor);
-                if (size == -1)
-                { // file is directory
+                if (size == -1) { // file is directory
                     std::cerr << "Server responded with HTTP/1.1 403 Access Denied\n";
                     AccessDenied(talkSocketId);
-                }
-                else
-                {
+                } else {
                     const char *mimeType = Mimetype(fullpath);
-                  //   string fileBuf(size, '\0');
+                    //   string fileBuf(size, '\0');
 
                     char *buf = new char[size + 1];
-                    for(size_t i = 0; i < (size_t)size + 1; ++i) {
+                    for (size_t i = 0; i < (size_t)size + 1; ++i) {
                         buf[i] = 0;
                     }
 
@@ -399,10 +363,10 @@ void *Talk(void *talkSocket)
                     response += "Content-Type: " + std::string(mimeType) + "\r\n";
                     response += "Content-Length: " + to_string(size) + "\r\n";
                     response += "Connection: close\r\n\r\n";
-                    
+
                     response += buf;
-                    
-                    delete [] buf;
+
+                    delete[] buf;
                     std::cerr << "Server responded with HTTP/1.1 200 OK\n";
                     sendall(talkSocketId, response);
                 }
@@ -416,10 +380,8 @@ void *Talk(void *talkSocket)
     return nullptr;
 }
 
-int main(int argc, char **argv)
-{
-    if (argc != 3)
-    {
+int main(int argc, char **argv) {
+    if (argc != 3) {
         cerr << "Usage:  " << argv[0] << " port rootdirectory" << endl;
         return 1;
     }
@@ -431,8 +393,7 @@ int main(int argc, char **argv)
     // an HTTP header will have to start with /.)
 
     char *r = RootDirectory;
-    if (*r)
-    {
+    if (*r) {
         do
             r++;
         while (*r);
@@ -474,8 +435,7 @@ int main(int argc, char **argv)
 
     // Create TCP connection with IPv4
     listenSocket = socket(AF_INET, SOCK_STREAM, 0);
-    if (listenSocket < 0)
-    {
+    if (listenSocket < 0) {
         std::cerr << "Not able to allocate socket descriptor" << std::endl;
         return 1;
     }
@@ -486,8 +446,7 @@ int main(int argc, char **argv)
 
     // Begin listening for clients to connect to us.
     int result = listen(listenSocket, SOMAXCONN);
-    if (result < 0)
-    {
+    if (result < 0) {
         std::cerr << "Listen call failed" << std::endl;
         return 1;
     }
@@ -505,8 +464,7 @@ int main(int argc, char **argv)
     // the client over the new talk socket that's created by Linux
     // when we accept the connection.
     std::cerr << "Server has started\n";
-    while (true)
-    {
+    while (true) {
 
         talkSocket = accept(listenSocket, NULL, NULL);
 

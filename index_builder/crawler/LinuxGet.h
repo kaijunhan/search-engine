@@ -2,13 +2,13 @@
 
 #include <cstring>
 #include <netdb.h>
+#include <openssl/ssl.h>
 #include <sstream>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
 #include <vector>
-#include <openssl/ssl.h>
 
 #include <iostream>
 
@@ -40,22 +40,18 @@ class AddrInfoWrapper {
     addrinfo hints;
 };
 
-class SocketWrapper
-{
+class SocketWrapper {
 
-private:
-    
-
+  private:
     void socket_init();
     void socket_shutdown();
 
-    int recv_wrapper(void* dest, size_t n);
-    int send_wrapper(const void* dest, size_t n);
+    int recv_wrapper(void *dest, size_t n);
+    int send_wrapper(const void *dest, size_t n);
 
     void read_until_header_end(std::string &buffer);
 
-public:
-
+  public:
     int fd;
     bool is_ssl;
     SSL_CTX *ssl_ctx;
@@ -64,7 +60,7 @@ public:
     SocketWrapper(bool is_ssl_socket);
     ~SocketWrapper();
 
-    bool connectToAddrInfo(addrinfo *address, const char* hostname);
+    bool connectToAddrInfo(addrinfo *address, const char *hostname);
 
     bool sendData(const std::string &data);
 

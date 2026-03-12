@@ -1,17 +1,17 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
-#include <optional>
 
 class Crawler {
   public:
     /**
-    * @REQUIRES: input is a valid URL to be crawled
-    * @MODIFIES: does not modify anything
-    * @EFFECTS: crawl specified link via HTTPS and TCP
-    * @RETURNS: a buffer containing all of the contents of the HTML page crawled
-    */
+     * @REQUIRES: input is a valid URL to be crawled
+     * @MODIFIES: does not modify anything
+     * @EFFECTS: crawl specified link via HTTPS and TCP
+     * @RETURNS: a buffer containing all of the contents of the HTML page crawled
+     */
     std::optional<std::string> crawl(const std::string &link);
 
   private:
