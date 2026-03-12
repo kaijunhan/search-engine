@@ -1,23 +1,23 @@
 #include "HtmlParser.h"
 #include "crawler.h"
-#include "indexer.h"
-#include <cxxopts.hpp>
 #include "frontier_queue.h"
+#include "indexer.h"
 #include "lock.h"
+#include "types.h"
+#include <atomic>
+#include <cxxopts.hpp>
 #include <fstream>
 #include <iostream>
 
-
-
 using namespace std;
-
+using namespace Self;
 
 constexpr uint64_t MAX_FILES_CRAWLED = 1000000000;
 constexpr uint64_t MAX_THREADS = 16;
 
-AtomicPrimitive<uint64_t> links_crawled(0);
+std::atomic<uint64_t> links_crawled(0);
 
-Indexer indexer;
+IndexChunkWriter indexer;
 
 Mutex frontier_mutex;
 Mutex indexer_mutex;
@@ -25,65 +25,62 @@ Mutex indexer_mutex;
 uint64_t writeout_num;
 std::string writeout_filepath;
 
-
-
-void* worker_thread(void* arg) {
+void *worker_thread(void *arg) {
     /*
     Each worker runs while haven't crawled total amount AND there are still links
-    left to crawl    
+    left to crawl
     */
 
-    FrontierQueue *frontier = reinterpret_cast<FrontierQueue*>(&arg);
+    FrontierQueue *frontier = reinterpret_cast<FrontierQueue *>(&arg);
 
-    while(links_crawled.get() < MAX_FILES_CRAWLED) {
+    while (links_crawled < MAX_FILES_CRAWLED) {
 
         std::string link;
         uint8_t link_distance;
-        
+
         frontier_mutex.lock();
-        //TODO: Consider using a CV here to wake up threads if need be
-        if(frontier->size() > 0) {
-            auto front = frontier->get();
+        // TODO: Consider using a CV here to wake up threads if need be
+        if (frontier->size() > 0) {
+            auto front = frontier->get(
+                LinkTierList::S_tier); // TODO: we only get S_tier here but probably want to get
+                                       // from each tier at some probability
             link = front.getLink();
             link_distance = front.getDist();
-            links_crawled += 1;
+            links_crawled++;
 
-            if(links_crawled.get() % writeout_num == 0) {
+            if (links_crawled % writeout_num == 0) {
                 indexer_mutex.lock();
                 indexer.write(writeout_filepath);
                 indexer_mutex.unlock();
             }
-            
         }
         frontier_mutex.unlock();
 
-        if(!link.empty()) {
+        if (!link.empty()) {
             Crawler crawler;
             auto crawl_result = crawler.crawl(link);
-            if(!crawl_result.has_value()) {
+            if (!crawl_result.has_value()) {
                 continue;
             }
             HtmlParser parser(crawl_result.value().c_str(), crawl_result.value().size());
 
             frontier_mutex.lock();
-            for(auto &link_to_explore : parser.links) {
-                const auto link_data = LinkData(link_distance+1, link_to_explore.URL);
-                frontier->insert(link_data);
+            for (auto &link_to_explore : parser.links) {
+                const auto link_data = LinkData(link_distance + 1, link_to_explore.URL);
+                frontier->insert(link_data, link_data.getLinkScore());
             }
             frontier_mutex.unlock();
 
             indexer_mutex.lock();
-            indexer.build_index(std::move(parser), 0);
+            indexer.insert(
+                std::move(parser),
+                std::move(crawl_result.value())); // TODO: not sure if its safe to move underlying
+                                                  // of optional: consider not using optional
             indexer_mutex.unlock();
-
         }
-        
-
-        
     }
     return nullptr;
 }
-
 
 int main(int argc, char *argv[]) {
     cxxopts::Options options("IndexBuilder", "Builds the index for a search engine");
@@ -115,22 +112,22 @@ int main(int argc, char *argv[]) {
     std::string link;
     while (seedFile >> link) {
         // Process each string from the seed file
-        queue.insert(LinkData{0, link});
+        queue.insert(LinkData{0, link}, LinkTierList::S_tier);
     }
     seedFile.close();
 
     pthread_t worker_threads[MAX_THREADS];
-    for(uint8_t i = 0; i < MAX_THREADS; ++i) {
+    for (uint8_t i = 0; i < MAX_THREADS; ++i) {
         pthread_create(worker_threads + i, NULL, worker_thread, &queue);
     }
 
-    //Only end main() function when all threads have finished running
-    for(uint8_t i = 0; i < MAX_THREADS; ++i) {
+    // Only end main() function when all threads have finished running
+    for (uint8_t i = 0; i < MAX_THREADS; ++i) {
         pthread_join(worker_threads[i], NULL);
     }
 
     return 0;
-    
+
     /*
 
     Input:
