@@ -35,7 +35,7 @@ int main(int argc, char *argv[]) {
     std::string link;
     while (seedFile >> link) {
         // Process each string from the seed file
-        queue.insert(LinkData{0, link});
+        queue.insert(LinkData{0, link}, LinkTierList::S_tier);
     }
     seedFile.close();
 }

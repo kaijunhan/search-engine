@@ -3,6 +3,7 @@
  */
 #include "cxxopts.hpp"
 #include "frontier_queue.h"
+#include "types.h"
 #include <iostream>
 #include <string>
 #include <vector>
@@ -31,11 +32,15 @@ int main(int argc, char *argv[]) {
             data.emplace_back(static_cast<uint8_t>('a' + (i % 26)), "https://testurl.com");
         }
         for (const auto &d : data) {
-            q.insert(d);
+            q.insert(d, static_cast<LinkTierList>(rand() % 5));
         }
     } else {
-        while (q.size()) {
-            cout << q.get();
+        for (const auto tier : q.subfolder_tiers) {
+            cout << tier << ": ";
+            while (q.size(tier)) {
+                cout << q.get(tier) << '\n';
+            }
+            cout << endl;
         }
     }
 }

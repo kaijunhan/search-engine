@@ -6,7 +6,7 @@
 #include <ostream>
 #include <string>
 
-enum class LinkTierList : int { S_tier = 0, A_tier, B_tier, C_tier, D_tier, Count };
+enum class LinkTierList : int { S_tier = 0, A_tier, B_tier, C_tier, D_tier, Valid_Count, Discard };
 
 inline std::string toString(const LinkTierList &tier) {
     switch (tier) {
@@ -20,15 +20,17 @@ inline std::string toString(const LinkTierList &tier) {
         return "C_tier";
     case LinkTierList::D_tier:
         return "D_tier";
-    case LinkTierList::Count:
-        return "Count";
+    case LinkTierList::Valid_Count:
+        return "ValidCount";
+    case LinkTierList::Discard:
+        return "Discard";
     default:
         return "Unknown";
     }
 }
 
 inline std::ostream &operator<<(std::ostream &os, const LinkTierList &tier) {
-    os << toString(tier) << '\n';
+    os << toString(tier);
     return os;
 }
 
@@ -89,8 +91,7 @@ class LinkData {
     constexpr const std::string &getLink() const { return link; }
 
     friend std::ostream &operator<<(std::ostream &os, const LinkData &data) {
-        os << "Distance: " << static_cast<int>(data.dist_from_seed) << ", Link: " << data.link
-           << '\n';
+        os << "Distance: " << static_cast<int>(data.dist_from_seed) << ", Link: " << data.link;
         return os;
     }
 
