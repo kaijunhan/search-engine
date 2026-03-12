@@ -1,10 +1,10 @@
 #pragma once
 
+#include "HashTable.h"
 #include "HtmlParser.h"
 #include "index_types.h"
 #include <string>
-#include <unordered_map>
-
+#include <vector>
 
 // TODO: keep track of every word for now, but think about what unique set of words to track instead
 class IndexChunkWriter {
@@ -31,12 +31,22 @@ class IndexChunkWriter {
      */
     void write(const std::string &folder_path);
 
-    IndexChunkWriter() : num_tokens(0), num_unique_tokens(0), urls(), inverted_word_index() {};
+    IndexChunkWriter()
+        : num_tokens(0), num_unique_tokens(0), urls(),
+          inverted_word_index([](const std::string a, const std::string b) { return a == b; },
+                              [](const std::string key) {
+                                  uint64_t hash = 14695981039346656037ULL;
+                                  for (char c : key) {
+                                      hash ^= static_cast<uint64_t>(c);
+                                      hash *= 1099511628211ULL;
+                                  }
+                                  return hash;
+                              },
+                              1024) {};
 
   private:
     size_t num_tokens;
     size_t num_unique_tokens;
     std::vector<std::string> urls;
-    std::unordered_map<std::string, PostingList> inverted_word_index;
+    Self::HashTable<std::string, PostingList> inverted_word_index;
 };
-
