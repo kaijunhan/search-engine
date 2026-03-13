@@ -14,7 +14,10 @@ using Fileoffset = std::size_t;
 // };
 
 // struct DocumentAttributes {
-//     unsigned documentLength; // no clue
+//     unsigned document_length; // no clue
+//     uint32_t num_links;
+//     uint32_t links_away_from_seed_list;
+//     string title;
 // };
 
 // typedef union Attributes {

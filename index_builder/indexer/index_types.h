@@ -36,4 +36,9 @@ struct PostingList {
      All posts in contiguous byte sequence block;
      */
     void write(char *buffer);
+
+     /**
+     * EFFECT: returns the post at the given word location
+     */
+    Post *seek(uint32_t word_location);
 };
