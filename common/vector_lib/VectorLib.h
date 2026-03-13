@@ -66,6 +66,10 @@ namespace Self {
         // EFFECTS: Returns the number of elements in the vector
         size_t size() const;
 
+        bool empty() const;
+
+        T &back();
+
         // REQUIRES: Nothing
         // MODIFIES: Nothing
         // EFFECTS: Returns the maximum _size the vector can attain before resizing
@@ -246,6 +250,16 @@ namespace Self {
     template <typename T>
     size_t vector<T>::size() const {
         return _size;
+    }
+
+    template <typename T>
+    bool vector<T>::empty() const {
+        return _size == 0;
+    }
+
+    template <typename T>
+    T &vector<T>::back() {
+        return _data[_size - 1];
     }
 
     // Capacity
