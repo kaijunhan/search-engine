@@ -93,6 +93,28 @@ class PhraseISR : public ISR {
     PhraseView curr_phrase;
 };
 
+class OrISR : public ISR {
+  public:
+  private:
+  WordView nearestTerm;
+};
+
+class AndISR : public ISR {
+  public:
+  private:
+    WordView nearestTerm;
+    WordView farthestTerm;
+};
+
+class NotISR : public ISR {
+  public:
+    ISR *Contained, *Excluded;
+    uint32_t count_contained, count_excluded;
+  private:
+    WordView nearestTerm;
+    WordView farthestTerm;
+};
+
 class DictionaryView {
   public:
     DictionaryView(const uint8_t *ptr);
