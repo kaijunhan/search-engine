@@ -1,5 +1,5 @@
 #pragma once
-#include <page_object.h>
+#include "types.h"
 #include <pthread.h>
 #include <unistd.h>
 #include <lock.h>
@@ -13,7 +13,7 @@ extern const uint64_t TIMELIMIT = 0;
 
 class CalculateScore {
 
-    uint32_t operator()(PageObject &page1, PageObject &page2);
+    uint32_t operator()(LinkData &page1, LinkData &page2);
 
 };
 
@@ -23,7 +23,7 @@ class QueryRanker {
   private:
     std::atomic<bool> is_dead;
     Mutex queue_mutex;
-    std::priority_queue<PageObject, std::vector<PageObject>, CalculateScore> pq;
+    std::priority_queue<LinkData, std::vector<LinkData>, CalculateScore> pq;
 
   public:
 
@@ -31,7 +31,7 @@ class QueryRanker {
 
 
     void start_query();
-    void push_page(PageObject &&page);
+    void push_page(LinkData &&page);
     void stop_query();
-    std::vector<PageObject> get_results(uint32_t num_results);
+    std::vector<LinkData> get_results(uint32_t num_results);
 };

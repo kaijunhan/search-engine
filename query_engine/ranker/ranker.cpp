@@ -3,13 +3,13 @@
 extern uint64_t timelimit;
 
 
-uint32_t CalculateScore::operator()(PageObject &page1, PageObject &page2) {
+uint32_t CalculateScore::operator()(LinkData &page1, LinkData &page2) {
 
     /*
     TODO: Complete the scoring function
     */
 
-    return 0;
+    return page1.get_score() < page2.get_score();
 }
 
 
@@ -30,7 +30,7 @@ void QueryRanker::start_query() {
     pthread_create(&timer_thread, NULL, start_timer, &is_dead);
 }
 
-void QueryRanker::push_page(PageObject &&page) {
+void QueryRanker::push_page(LinkData &&page) {
     if(is_dead) {
         queue_mutex.lock();
         pq.emplace(page);
@@ -44,9 +44,9 @@ void QueryRanker::stop_query() {
     //TODO: Signal a CV if need be for the front end
 }
 
-std::vector<PageObject> QueryRanker::get_results(uint32_t num_results) {
+std::vector<LinkData> QueryRanker::get_results(uint32_t num_results) {
 
-    std::vector<PageObject> results;
+    std::vector<LinkData> results;
 
     uint32_t pq_len = pq.size();
 
