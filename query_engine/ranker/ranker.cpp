@@ -24,7 +24,11 @@ void* start_timer(void *arg) {
 
 QueryRanker::QueryRanker() : is_dead(false) {}
 
-
+/*
+NOTE:
+If our search engine is having resource issues, then consider not creating
+a new thread and instead using one thread to keep track of time.
+*/
 void QueryRanker::start_query() {
     pthread_t timer_thread;
     pthread_create(&timer_thread, NULL, start_timer, &is_dead);
