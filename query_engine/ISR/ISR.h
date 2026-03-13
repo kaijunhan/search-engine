@@ -3,9 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
-
-using WordPosition = std::size_t;
-using Fileoffset = std::size_t;
+#include "types.h"
 
 // struct WordAttributes {
 //     unsigned inURL : 1;

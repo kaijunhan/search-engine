@@ -50,7 +50,7 @@ namespace Self {
         // YOUR CODE HERE
 
       public:
-        Tuple<Key, Value> *Find(const Key k, const Value initialValue) {
+        Tuple<Key, Value> *Find(const Key &k, const Value &initialValue) {
             // Search for the key k and return a pointer to the
             // ( key, value ) entry.  If the key is not already
             // in the hash, add it with the initial value.
@@ -84,7 +84,7 @@ namespace Self {
             return &(curr->tuple);
         }
 
-        Tuple<Key, Value> *Find(const Key k) const {
+        Tuple<Key, Value> *Find(const Key &k) const {
             // Search for the key k and return a pointer to the
             // ( key, value ) entry.  If the key is not already
             // in the hash, return nullptr.
@@ -106,7 +106,7 @@ namespace Self {
                 return &(curr->tuple);
         }
 
-        Value &operator[](const Key &k) { return Find(k)->value; }
+        Value &operator[](const Key &k) { return Find(k, Value())->value; }
 
         void Optimize(double loading = 1.5) {
             // Grow or shrink the table as appropriate once we know the loading. A
@@ -150,7 +150,7 @@ namespace Self {
         // true if the keys are equal.  The hash function should
         // return a 64-bit value.
 
-        HashTable(bool (*compareEqual)(const Key, const Key), uint64_t (*hash)(const Key),
+        HashTable(bool (*compareEqual)(const Key &, const Key &), uint64_t (*hash)(const Key &),
                   size_t numberOfBuckets) {
             // YOUR CODE HERE
             this->compareEqual = compareEqual;

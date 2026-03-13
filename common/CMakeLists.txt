@@ -5,6 +5,7 @@ add_subdirectory(bloom_filter)
 add_subdirectory(disk_queue)
 add_subdirectory(smart_ptr)
 add_subdirectory(multithreading)
+add_subdirectory(utf_encoding)
 
 add_library(common INTERFACE)
 
@@ -21,4 +22,5 @@ target_link_libraries(common INTERFACE
     disk_queue
     smart_ptr_lib
     lock_lib
+    utf_encoding_lib
 )

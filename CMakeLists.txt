@@ -18,3 +18,4 @@ endif()
 
 add_subdirectory(common)
 add_subdirectory(index_builder)
+add_subdirectory(query_engine)
