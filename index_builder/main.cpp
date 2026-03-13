@@ -74,8 +74,10 @@ void *worker_thread(void *arg) {
             indexer_mutex.lock();
             indexer.insert(
                 std::move(parser),
-                std::move(crawl_result.value())); // TODO: not sure if its safe to move underlying
-                                                  // of optional: consider not using optional
+                LinkData(
+                    0, std::move(
+                           crawl_result.value()))); // TODO: not sure if its safe to move underlying
+                                                    // of optional: consider not using optional
             indexer_mutex.unlock();
         }
     }

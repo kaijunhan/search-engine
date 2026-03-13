@@ -35,8 +35,8 @@ class IndexChunkWriter {
 
     IndexChunkWriter()
         : num_tokens(0), link_data_list(),
-          inverted_word_index([](const std::string &a, const std::string &b) { return a == b; },
-                              [](const std::string &key) {
+          inverted_word_index([](const std::string a, const std::string b) { return a == b; },
+                              [](const std::string key) {
                                   uint64_t hash = 14695981039346656037ULL;
                                   for (char c : key) {
                                       hash ^= static_cast<uint64_t>(c);

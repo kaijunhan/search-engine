@@ -7,9 +7,10 @@
 #include <cassert>
 #include <cstdint>
 
+using std::size_t;
+
 // You may add additional members or helper functions.
 namespace Self {
-    using std::size_t;
 
     template <typename Key, typename Value>
     class Tuple {
@@ -150,7 +151,7 @@ namespace Self {
         // true if the keys are equal.  The hash function should
         // return a 64-bit value.
 
-        HashTable(bool (*compareEqual)(const Key &, const Key &), uint64_t (*hash)(const Key &),
+        HashTable(bool (*compareEqual)(const Key, const Key), uint64_t (*hash)(const Key),
                   size_t numberOfBuckets) {
             // YOUR CODE HERE
             this->compareEqual = compareEqual;
