@@ -6,6 +6,10 @@
 #include <ostream>
 #include <string>
 
+using WordPosition = std::size_t;
+using Fileoffset = std::size_t;
+using DocumentNumber = uint32_t;
+
 enum class TokenType : char {
     Url = '#',
     Title = '@',
@@ -58,18 +62,11 @@ class LinkData {
     */
     LinkData(const char *buffer, uint32_t size) : dist_from_seed(0), link() {
         assert(buffer && size > 0);
-
-        const char *start = buffer;
         dist_from_seed = *buffer++;
-
-        if (*buffer == 's') {
-            buffer++;
-            link = "https://";
-        } else {
-            link = "http://";
-        }
-
-        link.append(buffer, start + size);
+        size--;
+        link.reserve(8 + size);
+        link = "https://"; // always treat as https
+        link.append(buffer, size);
     }
 
     /**
@@ -77,18 +74,26 @@ class LinkData {
      */
     uint32_t write(char *buffer, const char *end) const {
         assert(buffer && end);
-        // we always strip http:// (7 chars)
-        const uint32_t size_to_write = static_cast<uint32_t>(sizeof(uint8_t) + link.size() - 7);
-        const auto start = buffer;
+        const bool is_https = (link[4] == 's');
+        const uint32_t prefix_len = is_https ? HTTPS_LEN : HTTP_LEN;
+        const uint32_t size_to_write =
+            static_cast<uint32_t>(sizeof(dist_from_seed) + link.size() - prefix_len);
+
         if (buffer + size_to_write >= end) {
             return 0;
         }
 
         *buffer++ = dist_from_seed;
 
-        const auto link_start = (link[4] == 's') ? link.begin() + 8 : link.begin() + 7;
-        std::copy(link_start, link.end(), buffer);
+        std::copy(link.begin() + prefix_len, link.end(), buffer);
         return size_to_write;
+    }
+
+    uint32_t encodingSize() const {
+        return link[4] == 's'
+                   ? static_cast<uint32_t>(sizeof(dist_from_seed) + link.size() - HTTPS_LEN)
+                   : static_cast<uint32_t>(sizeof(dist_from_seed) + link.size() - HTTP_LEN);
+        ;
     }
 
     LinkTierList getLinkScore() const { return LinkTierList::S_tier; } // TODO
@@ -105,4 +110,6 @@ class LinkData {
   private:
     uint8_t dist_from_seed;
     std::string link;
+    static constexpr uint32_t HTTPS_LEN = 8; // https:// (8)
+    static constexpr uint32_t HTTP_LEN = 7;  // http:// (7)
 };
