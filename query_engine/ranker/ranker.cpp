@@ -31,7 +31,7 @@ void QueryRanker::start_query() {
 }
 
 void QueryRanker::push_page(LinkData &&page) {
-    if(is_dead) {
+    if(!is_dead) {
         queue_mutex.lock();
         pq.emplace(page);
         queue_mutex.unlock();   
