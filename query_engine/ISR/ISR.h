@@ -106,7 +106,7 @@ class AndISR : public ISR {
     WordView farthestTerm;
 };
 
-class NotISR : public ISR {
+class ContainerISR : public ISR {
   public:
     ISR *Contained, *Excluded;
     uint32_t count_contained, count_excluded;
