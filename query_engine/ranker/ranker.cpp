@@ -3,7 +3,7 @@
 extern uint64_t timelimit;
 
 
-uint32_t CalculateScore::operator()(PageObject &page) {
+uint32_t CalculateScore::operator()(PageObject &page1, PageObject &page2) {
 
     /*
     TODO: Complete the scoring function

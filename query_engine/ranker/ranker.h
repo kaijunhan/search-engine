@@ -13,7 +13,7 @@ extern const uint64_t TIMELIMIT = 0;
 
 class CalculateScore {
 
-    uint32_t operator()(PageObject &page);
+    uint32_t operator()(PageObject &page1, PageObject &page2);
 
 };
 
