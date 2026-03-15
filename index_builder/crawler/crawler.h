@@ -12,7 +12,7 @@ class Crawler {
      * @EFFECTS: crawl specified link via HTTPS and TCP
      * @RETURNS: a buffer containing all of the contents of the HTML page crawled
      */
-    std::optional<std::string> crawl(const std::string &link);
+    std::string crawl(const std::string &link);
 
   private:
     class LinkFilter {

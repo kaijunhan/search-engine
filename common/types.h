@@ -19,6 +19,37 @@ enum class TokenType : char {
 
 enum class LinkTierList : int { S_tier = 0, A_tier, B_tier, C_tier, D_tier, Valid_Count, Discard };
 
+inline LinkTierList get_tier(uint32_t number) {
+
+    /*
+    Adjust probabilities as needed
+
+    Current probabilities are:
+    S-tier: 35%
+    A-tier: 25%
+    B-tier: 20%
+    C-tier: 15%
+    D-tier: 5%
+    
+    */
+
+
+    if(0 <= number && number <= 34) {
+        return LinkTierList::S_tier;
+    } else if(35 <= number && number <= 59) {
+        return LinkTierList::A_tier;
+    } else if(60 <= number && number <= 79) {
+        return LinkTierList::B_tier;
+    } else if(80 <= number && number <= 94) {
+        return LinkTierList::C_tier;
+    } else if(95 <= number && number <= 99) {
+        return LinkTierList::D_tier;
+    }
+    
+    return LinkTierList::Discard;
+}
+
+
 inline std::string toString(const LinkTierList &tier) {
     switch (tier) {
     case LinkTierList::S_tier:

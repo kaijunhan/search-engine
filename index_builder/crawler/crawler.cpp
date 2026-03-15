@@ -3,7 +3,7 @@
 #include "LinuxGet.h"
 #include <iostream>
 
-std::optional<std::string> Crawler::crawl(const std::string &link) {
+std::string Crawler::crawl(const std::string &link) {
     /*
     1.) Check whether the link is HTTP or HTTPS
     2.) Depending on what sort of link we have, we send a GET request, and receive the response
@@ -26,22 +26,22 @@ std::optional<std::string> Crawler::crawl(const std::string &link) {
 
         if (addr_info.status != 0) {
             fprintf(stderr, "getaddrinfo error: %s\n", gai_strerror(addr_info.status));
-            return std::nullopt;
+            return "";
         }
         auto conn_socket = SocketWrapper(is_ssl);
 
         if (conn_socket.fd == -1) {
-            return std::nullopt;
+            return "";
         }
         // Connect the socket to the host address, and connect it to SSL
         if (!conn_socket.connectToAddrInfo(addr_info.head_addr, url.Host)) {
-            return std::nullopt;
+            return "";
         }
 
         // Send a GET message.
         auto response = buildGetHTTPReq(url.Host, url.Path);
         if (!conn_socket.sendData(response)) {
-            return std::nullopt;
+            return "";
         }
 
         // Read from the socket until there's no more data, copying it to
