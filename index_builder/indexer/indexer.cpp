@@ -7,7 +7,7 @@
 #include <cstdio>
 
 void IndexChunkWriter::insert(HtmlParser &&parsed_object, LinkData &&data) {
-    link_data_list.push_back(data);
+    link_data_list.pushBack(data);
     const DocumentNumber doc_num = static_cast<DocumentNumber>(link_data_list.size());
     // we order titles then regular words
     for (auto &title_word : parsed_object.titleWords) {

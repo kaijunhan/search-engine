@@ -4,9 +4,9 @@
 // Nicole Hamilton  nham@umich.edu
 
 #include "HashTable.h"
+#include "VectorLib.h"
 #include <cstdint>
 #include <string>
-#include <vector>
 
 // You may define additional helper routines here and in
 // Common.cpp.
@@ -24,14 +24,14 @@ bool CompareEqual(const char *word1, const char *word2);
 
 // Caller is responsible for deleting the Hash.
 
-Self::HashTable<const char *, size_t> *BuildHashTable(const std::vector<std::string> &words,
+Self::HashTable<const char *, size_t> *BuildHashTable(const Self::vector<std::string> &words,
                                                       uint64_t (*hash)(const char *key) = strHash);
 
 // Collect words read from a file specified on the command line
 // as either individual word or whole lines in a vector of
 // strings.  Return the index of the last argv word consumed.
 
-int CollectWordsIn(int argc, char **argv, std::vector<std::string> &words);
+int CollectWordsIn(int argc, char **argv, Self::vector<std::string> &words);
 
 // -v (verbose) command line option.
 

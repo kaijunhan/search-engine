@@ -1,6 +1,6 @@
 #include "LinuxGet.h"
+#include "VectorLib.h"
 #include <cassert>
-#include <iostream>
 #include <netdb.h>
 #include <openssl/ssl.h>
 #include <optional>
@@ -9,7 +9,6 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
-#include <vector>
 #include <zlib.h>
 
 AddrInfoWrapper::AddrInfoWrapper(const char *host, const char *port) {
@@ -228,7 +227,7 @@ std::string gzip_decompress(std::string &buff) {
 
     size_t bytes_remaining = buff.size();
     const char *current_pos = buff.data();
-    std::vector<unsigned char> out(CHUNK);
+    Self::vector<unsigned char> out(CHUNK);
     std::string decompressed;
 
     do { // decompress until deflate stream ends or eof

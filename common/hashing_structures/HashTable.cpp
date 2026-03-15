@@ -6,10 +6,10 @@
 #include <cstring>
 #include <iostream>
 #include <string>
-#include <vector>
 
 #include "Common.h"
 #include "HashTable.h"
+#include "VectorLib.h"
 
 using namespace std;
 using namespace Self;
@@ -46,7 +46,7 @@ int main(int argc, char **argv) {
     if (argc < 2)
         Usage();
 
-    vector<string> words;
+    Self::vector<string> words;
 
     CollectWordsIn(argc, argv, words);
 

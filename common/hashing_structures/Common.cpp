@@ -8,7 +8,6 @@
 #include <fstream>
 #include <iostream>
 #include <string>
-#include <vector>
 
 using namespace std;
 using namespace Self;
@@ -110,13 +109,13 @@ int CollectWordsIn(int argc, char **argv, vector<string> &words) {
         while (!wordsin.eof()) {
             getline(wordsin, word);
             if (word != "") {
-                words.push_back(word);
+                words.pushBack(word);
                 sumLengths += word.size();
             }
         }
     else
         while (wordsin >> word) {
-            words.push_back(word);
+            words.pushBack(word);
             sumLengths += word.size();
         }
 

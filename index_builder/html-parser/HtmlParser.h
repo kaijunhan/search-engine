@@ -1,8 +1,8 @@
 #pragma once
 
 #include "HtmlTags.h"
+#include "VectorLib.h"
 #include <string>
-#include <vector>
 
 // This is a simple HTML parser class.  Given a text buffer containing
 // a presumed HTML page, the constructor will parse the text to create
@@ -69,15 +69,15 @@
 class Link {
   public:
     std::string URL;
-    std::vector<std::string> anchorText;
+    Self::vector<std::string> anchorText;
 
     Link(std::string URL) : URL(URL) {}
 };
 
 class HtmlParser {
   public:
-    std::vector<std::string> words, titleWords;
-    std::vector<Link> links;
+    Self::vector<std::string> words, titleWords;
+    Self::vector<Link> links;
     std::string base;
 
   private:
@@ -136,9 +136,9 @@ class HtmlParser {
             links.back().anchorText.back().append(start, p - start);                               \
         }                                                                                          \
     } else {                                                                                       \
-        curr_vec.emplace_back(start, p - start);                                                   \
+        curr_vec.emplaceBack(start, p - start);                                                    \
         if (in_link) {                                                                             \
-            links.back().anchorText.emplace_back(start, p - start);                                \
+            links.back().anchorText.emplaceBack(start, p - start);                                 \
         }                                                                                          \
     }                                                                                              \
     prev_word_token = p - 1;
@@ -320,19 +320,19 @@ class HtmlParser {
                         We don't want to add the following empty link: <a href=""> something <a/>
                         */
                         if (token_start < link_end) {
-                            links.emplace_back(std::string(token_start, link_end - token_start));
+                            links.emplaceBack(std::string(token_start, link_end - token_start));
                         }
                     }
                 }
             } else { // Parsing the actual section <^^^>***</>
                 // <a href="google.com"> <p> Text </p> </a>
                 if (in_link && url_detected) {
-                    links.back().anchorText.emplace_back(token_start, p - token_start);
+                    links.back().anchorText.emplaceBack(token_start, p - token_start);
                 }
                 if (in_title) {
-                    titleWords.emplace_back(token_start, p - token_start);
+                    titleWords.emplaceBack(token_start, p - token_start);
                 } else {
-                    words.emplace_back(token_start, p - token_start);
+                    words.emplaceBack(token_start, p - token_start);
                 }
                 prev_word_token = p - 1;
             }

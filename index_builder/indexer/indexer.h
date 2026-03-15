@@ -48,7 +48,7 @@ class IndexChunkWriter {
 
   private:
     std::size_t num_tokens;
-    std::vector<LinkData> link_data_list;
+    Self::vector<LinkData> link_data_list;
     Self::HashTable<std::string, PostingList> inverted_word_index;
 
     void writeUrls(const std::string &filepath);

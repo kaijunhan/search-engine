@@ -44,7 +44,7 @@ class Bloomfilter {
 
   private:
     // Add any private member variables that may be neccessary.
-    std::vector<bool> data;
+    std::vector<bool> data; // use std since this gets optimized to a bitset
     uint32_t num_hash_func;
 
     size_t size_est(int num_obj, double false_positive_rate) {
