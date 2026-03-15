@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <utility>
 
 namespace Self {
     template <typename T>
@@ -41,7 +42,7 @@ namespace Self {
         // REQUIRES: Nothing
         // MODIFIES: *this
         // EFFECTS: Duplicates the state of other to *this
-        vector operator=(const vector<T> &other);
+        vector &operator=(const vector<T> &other);
 
         // Move Constructor
         // REQUIRES: Nothing
@@ -53,7 +54,7 @@ namespace Self {
         // REQUIRES: Nothing
         // MODIFIES: *this, leaves otherin a default constructed state
         // EFFECTS: Takes the data from other in constant time
-        vector operator=(vector<T> &&other);
+        vector &operator=(vector<T> &&other);
 
         // REQUIRES: new_capacity > _capacity( )
         // MODIFIES: _capacity( )
@@ -69,6 +70,10 @@ namespace Self {
         bool empty() const;
 
         T &back();
+
+        T *data();
+
+        const T *data() const;
 
         // REQUIRES: Nothing
         // MODIFIES: Nothing
@@ -90,6 +95,10 @@ namespace Self {
         // EFFECTS: Appends the element x to the vector, allocating
         //    additional space if neccesary
         void pushBack(const T &x);
+        void pushBack(T &&x);
+
+        template <class... Args>
+        void emplaceBack(Args &&...args);
 
         // REQUIRES: Nothing
         // MODIFIES: this, _size( )
@@ -124,6 +133,8 @@ namespace Self {
         size_t _size;
         size_t _capacity;
         T *_data;
+
+        void freeData();
     };
 
     // ------------------------------------------------------------------
@@ -134,18 +145,23 @@ namespace Self {
     template <typename T>
     vector<T>::vector() : _data(nullptr), _size(0), _capacity(0) {}
 
+    template <typename T>
+    void vector<T>::freeData() {
+        if (_data == nullptr) {
+            return;
+        }
+        for (size_t i = 0; i < _size; ++i) {
+            _data[i].~T();
+        }
+        operator delete[](_data);
+    }
+
     // Destructor
     template <typename T>
     vector<T>::~vector() {
-        // for (size_t i = 0; i < _size; ++i)
-        // {
-        //     _data[i].~T(); // we call the destructor explicitly because we used
-        //     placement new
-        // }
-
+        freeData();
         _size = 0;
         _capacity = 0;
-        delete[] _data;
     }
 
     // Resize Constructor
@@ -153,7 +169,11 @@ namespace Self {
     vector<T>::vector(size_t num_elements) {
         _size = num_elements;
         _capacity = num_elements;
-        _data = new T[num_elements];
+        _data = static_cast<T *>(operator new[](num_elements * sizeof(T)));
+        // default construct elems
+        for (size_t i = 0; i < num_elements; ++i) {
+            new (&_data[i]) T();
+        }
     }
 
     // Fill Constructor
@@ -161,42 +181,37 @@ namespace Self {
     vector<T>::vector(size_t num_elements, const T &val) {
         _size = num_elements;
         _capacity = num_elements;
-        _data = new T[num_elements];
-
+        _data = static_cast<T *>(operator new[](num_elements * sizeof(T)));
         for (size_t i = 0; i < num_elements; ++i) {
-            _data[i] = val;
+            new (&_data[i]) T(val);
         }
     }
 
     // Copy Constructor
     template <typename T>
     vector<T>::vector(const vector<T> &other) {
-        if (this == &other) {
-            return;
-        }
-
         _size = other._size;
         _capacity = other._capacity;
-        _data = new T[other._capacity];
-        for (auto i = 0; i < other._size; i++) {
-            _data[i] = other[i];
+        _data = static_cast<T *>(operator new[](other._capacity * sizeof(T)));
+        for (size_t i = 0; i < other._size; i++) {
+            new (&_data[i]) T(other[i]);
         }
     }
 
     // Assignment operator
     template <typename T>
-    vector<T> vector<T>::operator=(const vector<T> &other) {
-        if (this == &other)
+    vector<T> &vector<T>::operator=(const vector<T> &other) {
+        if (this == &other) {
             return *this;
+        }
+        freeData();
 
-        delete[] _data;
-
-        _data = new T[other._capacity];
+        _data = static_cast<T *>(operator new[](other._capacity * sizeof(T)));
         _size = other._size;
         _capacity = other._capacity;
 
-        for (auto i = 0; i < other._size; i++) {
-            _data[i] = other._data[i];
+        for (size_t i = 0; i < other._size; i++) {
+            new (&_data[i]) T(other._data[i]);
         }
         return *this;
     }
@@ -215,11 +230,11 @@ namespace Self {
 
     // Move Assignment Operator
     template <typename T>
-    vector<T> vector<T>::operator=(vector<T> &&other) {
+    vector<T> &vector<T>::operator=(vector<T> &&other) {
         if (this == &other) {
             return *this;
         }
-        delete[] _data;
+        freeData();
         _data = other._data;
         _size = other._size;
         _capacity = other._capacity;
@@ -237,12 +252,13 @@ namespace Self {
             return;
         }
         _capacity = newCapacity;
-        T *newData = new T[newCapacity];
+        T *newData = static_cast<T *>(operator new[](_capacity * sizeof(T)));
         for (size_t i = 0; i < _size; ++i) {
-            newData[i] = _data[i];
+            new (&newData[i]) T(std::move(_data[i]));
+            _data[i].~T(); // clean up any resources after moving them
         }
 
-        delete[] _data;
+        operator delete(_data);
         _data = newData;
     }
 
@@ -262,6 +278,16 @@ namespace Self {
         return _data[_size - 1];
     }
 
+    template <typename T>
+    T *vector<T>::data() {
+        return _data;
+    }
+
+    template <typename T>
+    const T *vector<T>::data() const {
+        return _data;
+    }
+
     // Capacity
     template <typename T>
     size_t vector<T>::capacity() const {
@@ -271,20 +297,12 @@ namespace Self {
     // Mutable Access
     template <typename T>
     T &vector<T>::operator[](size_t i) {
-        // if (i > _size)
-        // {
-        //     throw std::runtime_error("index out of bounds access");
-        // }
         return _data[i];
     }
 
     // Const Access
     template <typename T>
     const T &vector<T>::operator[](size_t i) const {
-        // if (i > _size)
-        // {
-        //     throw std::runtime_error("index out of bounds access");
-        // }
         return _data[i];
     }
 
@@ -292,28 +310,39 @@ namespace Self {
     template <typename T>
     void vector<T>::pushBack(const T &x) {
         if (_size == _capacity) {
-            // _capacity *= 2;
-            _capacity = (_capacity == 0) ? 1 : _capacity * 2;
-            T *new_data = new T[_capacity];
-            for (auto i = 0; i < _size; i++) {
-                new_data[i] = _data[i];
-            }
-            delete[] _data;
-            _data = new_data;
+            T copy = x; // to solve self reference case v[n] = v[0], v[0] is invalidated otherwise
+            reserve((_capacity == 0) ? 1 : _capacity * 2);
+            new (&_data[_size++]) T(std::move(copy));
+        } else {
+            new (&_data[_size++]) T(x);
         }
-        // new (&_data[_size++]) T(x);
-        _data[_size++] = x;
+    }
+
+    template <typename T>
+    void vector<T>::pushBack(T &&x) {
+        if (_size == _capacity) {
+            T copy = std::move(x);
+            reserve((_capacity == 0) ? 1 : _capacity * 2);
+            new (&_data[_size++]) T(std::move(copy));
+        } else {
+            new (&_data[_size++]) T(std::move(x));
+        }
+    }
+
+    template <typename T>
+    template <class... Args>
+    void vector<T>::emplaceBack(Args &&...args) {
+        if (_size == _capacity) {
+            reserve((_capacity == 0) ? 1 : _capacity * 2);
+        }
+        new (&_data[_size]) T(std::forward<Args>(args)...);
+        ++_size;
     }
 
     // PopBack
     template <typename T>
     void vector<T>::popBack() {
-        // if (_size == 0)
-        // {
-        //     throw std::runtime_error("popping empty vector");
-        // }
-        // _data[_size - 1].~T();
-        --_size;
+        _data[--_size].~T();
     }
 
     // Begin (Mutable)
