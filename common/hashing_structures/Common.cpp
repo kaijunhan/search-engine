@@ -59,7 +59,7 @@ using Pair = Tuple<const char *, size_t>;
 
 // Caller is responsible for deleting the Hash.
 
-Hash *BuildHashTable(const vector<string> &words, uint64_t (*hash)(const char *key)) {
+Hash *BuildHashTable(const Self::vector<string> &words, uint64_t (*hash)(const char *key)) {
     // YOUR CODE HERE
     Hash *h = new Hash(&CompareEqual, hash, 4096);
 
@@ -75,7 +75,7 @@ Hash *BuildHashTable(const vector<string> &words, uint64_t (*hash)(const char *k
 // as either individual word or whole lines in a vector of
 // strings.  Return the index of the last argv word consumed.
 
-int CollectWordsIn(int argc, char **argv, vector<string> &words) {
+int CollectWordsIn(int argc, char **argv, Self::vector<string> &words) {
     bool optLines = false;
 
     assert(argc > 1);
