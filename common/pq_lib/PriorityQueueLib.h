@@ -1,9 +1,10 @@
 #pragma once
 
 #include <cstddef>
+#include "VectorLib.h"
 
 namespace Self {
-    template <typename T, typename Compare = std::less<int> >
+    template <typename T, typename Compare >
     class priority_queue {
       public:
         priority_queue();
@@ -136,13 +137,13 @@ namespace Self {
 
     template <typename T, typename Compare>
     void Self::priority_queue<T, Compare>::push(T &&x){
-        heap.push_back(std::move(x));
+        heap.pushBack(std::move(x));
         shiftUp(heap.size() - 1);
     }
 
     template <typename T, typename Compare>
     void Self::priority_queue<T, Compare>::push(const T &x){
-        heap.push_back(x);
+        heap.pushBack(x);
         shiftUp(heap.size() - 1);
     }
 
@@ -152,12 +153,12 @@ namespace Self {
             throw std::out_of_range("Priority queue is empty");
         }
         if (size() == 1){
-            heap.pop_back();
+            heap.popBack();
             return;
         }
 
         heap[0] = std::move(heap.back());
-        heap.pop_back();
+        heap.popBack();
         shiftDown(0);
     }
 
