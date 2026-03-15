@@ -6,8 +6,9 @@
 
 #include <cassert>
 #include <cstdint>
+#include <stddef.h>
 
-//using std::size_t;
+// using std::size_t;
 
 // You may add additional members or helper functions.
 namespace Self {
