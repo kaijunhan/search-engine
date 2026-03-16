@@ -2,9 +2,7 @@
 #include "StringLib.h"
 
 enum QueryTokenType {
-   TokenInvalid = -1, 
-   TokenEOF = 0,
-   TokenNotBuiltin,
+   TokenWord,
    TokenPlus, 
    TokenNOT,
    TokenOR,
@@ -18,37 +16,76 @@ enum QueryTokenType {
 
 class Token {
 public:
-   virtual QueryTokenType GetTokenType( ) const;
-   virtual char *TokenString( ) const {
-      return nullptr;
+   virtual QueryTokenType GetTokenType( ) const = 0;
+   virtual Self::string TokenString( ) const {
+      return "";
    }
+   virtual ~Token() = default;
 };
 
-class NotBuiltin : Token {
+class Word : public Token {
    public:
       QueryTokenType GetTokenType( ) const {
-         return TokenNotBuiltin;
+         return TokenWord;
       }
-      char *TokenString( ) const {
-         return string;
+      Self::string TokenString( ) const {
+         return s;
       }
+      Word(const Self::string& s): s(s) {}
    private:
-      char *string;
+      const Self::string s;
+};
+
+class SpecialToken : public Token {
+   public:
+      QueryTokenType GetTokenType( ) const {
+         return token_type;
+      }
+      SpecialToken(QueryTokenType t): token_type(t) {}
+   private:
+      QueryTokenType token_type;
 };
 
 
-class TokenStream
-{
+class TokenStream {
 public:
-   Token *CurrentToken();
-   Token *TakeToken();
+   /**
+    * Attempt to match and consume a token of type word
+    * Returns the true and sets s to the word if the word token was matched and consumed, false otherwise
+    * Deletes old token object
+    */
+   bool TryToTakeWord(Self::string& s);
+
+   /**
+    * Attempt to match and consume a specific token type
+    * Returns true if the token type was matched and consumed, false otherwise
+    * Deletes old token object
+    */
    bool Match(QueryTokenType t);
-   TokenStream();
-   TokenStream(Self::string& query);
+
+   TokenStream() = default;
+   TokenStream(const Self::string& query);
 
 private:
-   // The input we receive, with only relevant characters left
-   std::string input;
+   // The input we receive
+   Self::string input;
+   
    // Where we currently are in the input
-   size_t location { 0 };
+   size_t position { 0 };
+   Token* current_token = nullptr;
+
+   /**
+    * Returns current token
+    */
+   Token *CurrentToken();
+
+   /**
+    * Consumes and returns current token
+    */
+   Token *TakeToken();
+
+   /**
+    * Updates current token and moves position
+    */
+   void UpdateCurrentToken();
 };

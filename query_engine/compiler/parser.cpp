@@ -1,22 +1,16 @@
 #include "parser.h"
 
 bool QueryParser::FindOrOp() {
-    Token* tok = stream.CurrentToken();
-    if (!tok || tok->GetTokenType() != TokenOR) {
+    if (!stream.Match(TokenOR)) {
         return false;
     }
-
-    stream.TakeToken();
     return true;
 }
 
 bool QueryParser::FindAndOp() {
-    Token* tok = stream.CurrentToken();
-    if (!tok || tok->GetTokenType() != TokenAND) {
+    if (!stream.Match(TokenAND)) {
         return false;
     }
-
-    stream.TakeToken();
     return true;
 }
 
@@ -39,25 +33,17 @@ Constraint* QueryParser::FindConstraint() {
 }
 
 UnaryOp* QueryParser::FindUnaryOp(){
-    Token* tok = stream.CurrentToken();
-    if (!tok) {
-        return nullptr;
-    }
-
     UnaryOp* node = new UnaryOp;
 
-    if (tok->GetTokenType() == TokenPlus){
-        stream.TakeToken();
+    if (stream.Match(TokenPlus)){
         node->type = '+';
         return node;
     }
-    if (tok->GetTokenType() == TokenMinus){
-        stream.TakeToken();
+    if (stream.Match(TokenMinus)){
         node->type = '-';
         return node;
     }
-    if (tok->GetTokenType() == TokenNOT){
-        stream.TakeToken();
+    if (stream.Match(TokenNOT)){
         node->type = 'N';
         return node;
     }
@@ -127,33 +113,27 @@ BaseConstraint* QueryParser::FindBaseConstraint() {
 }
 
 Phrase* QueryParser::FindPhrase() {
-    Token* tok = stream.CurrentToken();
-    if (!tok || tok->GetTokenType() != TokenDoubleQuote ) {
+    if (!stream.Match(TokenDoubleQuote)){
         return nullptr;
     }
-    stream.TakeToken();
 
     Phrase* phrase = new Phrase;
     while (SearchWord* word = FindSearchWord()){
         phrase->append(word);
     }
 
-    Token* tok2 = stream.CurrentToken();
-    if (!tok2 || tok2->GetTokenType() != TokenDoubleQuote ) {
+    if (!stream.Match(TokenDoubleQuote)){
         delete phrase;
         return nullptr;
     }
-    stream.TakeToken();
 
     return phrase;
 }
 
 NestedConstraint* QueryParser::FindNestedConstraint() {
-    Token* tok = stream.CurrentToken();
-    if (!tok || tok->GetTokenType() != TokenLeftParenthesis ) {
+    if (!stream.Match(TokenLeftParenthesis)){
         return nullptr;
     }
-    stream.TakeToken();
 
     Constraint* child = FindConstraint();
     if (!child){
@@ -163,25 +143,21 @@ NestedConstraint* QueryParser::FindNestedConstraint() {
     NestedConstraint* node = new NestedConstraint;
     node->content = child;
 
-    Token* tok2 = stream.CurrentToken();
-    if (!tok2 || tok2->GetTokenType() != TokenRightParenthesis ) {
+    if (!stream.Match(TokenRightParenthesis)){
         delete node;
         return nullptr;
     }
-    stream.TakeToken();
+
     return node;
 }
 
 SearchWord* QueryParser::FindSearchWord() {
-    Token* tok = stream.CurrentToken();
-    if (!tok || tok->GetTokenType() != TokenNotBuiltin) {
+    SearchWord* word = new SearchWord;
+    if (!stream.TryToTakeWord(word->text)){
+        delete word;
         return nullptr;
     }
-    stream.TakeToken();
-
-    SearchWord* word = new SearchWord;
-    word->text = tok->TokenString();
     return word;
 }
 
-QueryParser::QueryParser(Self::string& query) : stream(query) {}
+QueryParser::QueryParser(const Self::string& query) : stream(query) {}

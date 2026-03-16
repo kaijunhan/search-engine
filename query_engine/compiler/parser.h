@@ -17,5 +17,5 @@ public:
    UnaryOp* FindUnaryOp();
    bool FindNotOp();
 
-   QueryParser(Self::string& query);
+   QueryParser(const Self::string& query);
 };
