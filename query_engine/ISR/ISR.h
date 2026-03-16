@@ -83,25 +83,37 @@ class ISR {
 
 class WordISR : public ISR {
   public:
+    WordISR(Self::string s): word(s) {}
   private:
     WordView curr_word;
+    Self::string word;
 };
 
 class PhraseISR : public ISR {
   public:
+    PhraseISR(ISR* left, ISR* right) : left(left), right(right) {}
   private:
+    ISR* left;
+    ISR* right;
     PhraseView curr_phrase;
 };
 
 class OrISR : public ISR {
   public:
+    OrISR(ISR* left, ISR* right) : left(left), right(right) {}
   private:
-  WordView nearestTerm;
+    ISR* left;
+    ISR* right;
+    WordView nearestTerm;
+
 };
 
 class AndISR : public ISR {
   public:
+    AndISR(ISR* left, ISR* right) : left(left), right(right) {}
   private:
+    ISR* left;
+    ISR* right;
     WordView nearestTerm;
     WordView farthestTerm;
 };

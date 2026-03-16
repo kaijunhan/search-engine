@@ -14,7 +14,7 @@ public:
    Phrase *FindPhrase();
    NestedConstraint *FindNestedConstraint();
    SearchWord *FindSearchWord();
-   UnaryOp* FindUnaryOp();
+   bool FindUnaryOp(UnaryOpType& type);
    bool FindNotOp();
 
    QueryParser(const Self::string& query);

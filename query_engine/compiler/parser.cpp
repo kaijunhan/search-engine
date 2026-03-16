@@ -32,24 +32,20 @@ Constraint* QueryParser::FindConstraint() {
     return node;
 }
 
-UnaryOp* QueryParser::FindUnaryOp(){
-    UnaryOp* node = new UnaryOp;
-
+bool QueryParser::FindUnaryOp(UnaryOpType& type){
     if (stream.Match(TokenPlus)){
-        node->type = '+';
-        return node;
+        type = PlusType;
+        return true;
     }
     if (stream.Match(TokenMinus)){
-        node->type = '-';
-        return node;
+        type = MinusType;
+        return true;
     }
     if (stream.Match(TokenNOT)){
-        node->type = 'N';
-        return node;
+        type = NotType;
+        return true;
     }
-
-    delete node;
-    return nullptr;
+    return false;
 }
 
 SimpleConstraint* QueryParser::FindSimpleConstraint() {
@@ -67,12 +63,11 @@ SimpleConstraint* QueryParser::FindSimpleConstraint() {
         return node;
     }
 
-    UnaryOp* op = FindUnaryOp();
-    if (op) {
-        node->unary_op = op;
+    UnaryOpType op_type;
+    if (FindUnaryOp(op_type)) {
+        node->type = op_type;
         SimpleConstraint *t3 = FindSimpleConstraint();
         if (!t3){
-            delete op;
             delete node;
             return nullptr;
         }
