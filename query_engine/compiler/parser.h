@@ -1,26 +1,21 @@
 #include "tokenstream.h"
-#include "ISR.h"
+#include "compiler.h"
 
 class QueryParser {
+private:
+   TokenStream stream;
+
 public:
-   Token *FindNextToken();
-   Tuple *FindConstraint();
+   Constraint *FindConstraint();
    bool FindOrOp();
-   Tuple *FindBaseConstraint();
+   BaseConstraint *FindBaseConstraint();
    bool FindAndOp();
-   Tuple *FindSimpleConstraint();
-   Tuple *FindPhrase();
-   Tuple *FindNestedConstraint();
-   Tuple *FindSearchWord();
+   SimpleConstraint *FindSimpleConstraint();
+   Phrase *FindPhrase();
+   NestedConstraint *FindNestedConstraint();
+   SearchWord *FindSearchWord();
+   UnaryOp* FindUnaryOp();
+   bool FindNotOp();
 
-   QueryParser(char *query);
-};
-
-class Tuple {
-public:
-   virtual ISR *Compile();
-};
-
-class Constraint : Tuple {
-   ISR *Compile();
+   QueryParser(Self::string& query);
 };

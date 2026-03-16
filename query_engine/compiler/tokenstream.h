@@ -1,20 +1,24 @@
 #include <fstream>
 #include "StringLib.h"
 
-enum TokenType {
+enum QueryTokenType {
    TokenInvalid = -1, 
    TokenEOF = 0,
    TokenNotBuiltin,
    TokenPlus, 
-   TokenNOT, 
+   TokenNOT,
+   TokenOR,
+   TokenAND,
    TokenMinus,
-   TokenDoubleQuote
+   TokenDoubleQuote,
+   TokenLeftParenthesis,
+   TokenRightParenthesis
 };
 
 
 class Token {
 public:
-   virtual TokenType GetTokenType( ) const;
+   virtual QueryTokenType GetTokenType( ) const;
    virtual char *TokenString( ) const {
       return nullptr;
    }
@@ -22,7 +26,7 @@ public:
 
 class NotBuiltin : Token {
    public:
-      TokenType GetTokenType( ) const {
+      QueryTokenType GetTokenType( ) const {
          return TokenNotBuiltin;
       }
       char *TokenString( ) const {
@@ -38,13 +42,13 @@ class TokenStream
 public:
    Token *CurrentToken();
    Token *TakeToken();
-   bool Match(TokenType t);
+   bool Match(QueryTokenType t);
    TokenStream();
-   TokenStream(char *filename);
-   TokenStream(std::ifstream &is);
+   TokenStream(Self::string& query);
 
 private:
-   std::ifstream input;
-   Self::string currentTokenString;
-   Token *currentToken;
+   // The input we receive, with only relevant characters left
+   std::string input;
+   // Where we currently are in the input
+   size_t location { 0 };
 };
