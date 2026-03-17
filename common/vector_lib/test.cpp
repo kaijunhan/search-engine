@@ -686,6 +686,6 @@ int main() {
     testFillConstructorNonTrivial();
     testPopBackToZeroLifetime();
 
-    std::cout << "\nAll tests passed!\n";
+    std::cout << "\nAll tests passed!\n\n";
     return 0;
 }

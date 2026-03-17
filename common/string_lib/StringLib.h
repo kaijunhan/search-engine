@@ -23,32 +23,14 @@ namespace Self {
 
         ~string() { delete[] arr; }
 
-        string(const string& other) {
-            _size = other._size;
-            _capacity = _size+1;
-            arr = new char[other._size+1];
-            arr[_size] = '\0';
-            int i = 0;
-            for (char c : other){
-                arr[i] = c;
-                ++i;
-            }
-        }
+        string(const string &other) { initFrom(other); }
 
-        string& operator=(const string& other){
-            if (this == &other){
+        string &operator=(const string &other) {
+            if (this == &other) {
                 return *this;
             }
             delete[] arr;
-            _size = other._size;
-            _capacity = _size+1;
-            arr = new char[other._size+1];
-            arr[_size] = '\0';
-            int i = 0;
-            for (char c : other){
-                arr[i] = c;
-                ++i;
-            }
+            initFrom(other);
             return *this;
         }
 
@@ -57,30 +39,25 @@ namespace Self {
         // MODIFIES: *this
         // EFFECTS: Creates a string with equivalent contents to cstr
         string(const char *cstr) {
-
             _size = 0;
             while (cstr[_size] != '\0')
                 _size++;
 
-            arr = new char[_size];
-            _capacity = _size;
-
-            int i = 0;
-            while (cstr[i] != '\0') {
+            _capacity = _size + 1;
+            arr = new char[_capacity];
+            for (int i = 0; i < _size; ++i) {
                 arr[i] = cstr[i];
-                i += 1;
             }
-
-            arr[i] = '\0';
+            arr[_size] = '\0';
         }
 
         string(const char *cstr, size_t n) {
-            _size = n + 1;
-            arr = new char[_size];
+            _size = n;
+            _capacity = n + 1;
+            arr = new char[_capacity];
             for (int i = 0; i < n; ++i) {
                 arr[i] = *cstr++;
             }
-            _capacity = _size;
             arr[_size] = '\0';
         }
 
@@ -222,21 +199,19 @@ namespace Self {
         // REQUIRES:
         // MODIFIES:
         // EFFECTS:
-
         size_t find(const string &str, size_t pos = 0) const {
-
-            if (str._size > _size) {
+            if (str._size > _size)
                 return npos;
-            }
+            if (str._size == 0)
+                return pos;
 
-            for (size_t i = pos; i < _size; ++i) {
+            for (size_t i = pos; i <= _size - str._size; ++i) {
                 size_t curr = 0;
-                while (curr < _size && arr[curr] == str.arr[curr]) {
-                    // if we get to the end of the substring
-                    if (curr - i == str._size + 1) {
-                        return i;
-                    }
+                while (curr < str._size && arr[i + curr] == str.arr[curr]) {
                     curr++;
+                }
+                if (curr == str._size) {
+                    return i;
                 }
             }
 
@@ -244,15 +219,26 @@ namespace Self {
         }
 
         size_t find(const char *s, size_t pos = 0) const {
+            if (s == nullptr)
+                return npos;
 
-            for (size_t i = pos; i < _size; ++i) {
+            // get length of s
+            size_t s_len = 0;
+            while (s[s_len] != '\0')
+                ++s_len;
+
+            if (s_len == 0)
+                return pos;
+            if (s_len > _size)
+                return npos;
+
+            for (size_t i = pos; i <= _size - s_len; ++i) {
                 size_t curr = 0;
-                while (curr < _size && arr[curr] == s[curr]) {
-                    if (arr[curr] == 0) {
-                        return i;
-                    }
-                    curr++;
+                while (curr < s_len && arr[i + curr] == s[curr]) {
+                    ++curr;
                 }
+                if (curr == s_len)
+                    return i;
             }
 
             return npos;
@@ -329,6 +315,19 @@ namespace Self {
             }
             delete[] arr;
             arr = new_arr;
+        }
+
+        // assumes that arr == nullptr
+        void initFrom(const string &other) {
+            _size = other._size;
+            _capacity = _size + 1;
+            arr = new char[_capacity];
+            arr[_size] = '\0';
+            int i = 0;
+            for (const char c : other) {
+                arr[i] = c;
+                ++i;
+            }
         }
     };
 

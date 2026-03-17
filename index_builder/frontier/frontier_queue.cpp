@@ -19,7 +19,7 @@ FrontierQueue &FrontierQueue::make(const std::string &folder) {
     return *queue_list[folder];
 }
 
-FrontierQueue::FrontierQueue(const std::string &path) : folder(path) {
+FrontierQueue::FrontierQueue(const std::string &path) : _size(0), folder(path) {
     // create subfolders if not present
     static struct stat st;
     for (const auto &subfolder_tier : subfolder_tiers) {

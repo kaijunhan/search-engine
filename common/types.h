@@ -30,25 +30,23 @@ inline LinkTierList get_tier(uint32_t number) {
     B-tier: 20%
     C-tier: 15%
     D-tier: 5%
-    
+
     */
 
-
-    if(0 <= number && number <= 34) {
+    if (0 <= number && number <= 34) {
         return LinkTierList::S_tier;
-    } else if(35 <= number && number <= 59) {
+    } else if (35 <= number && number <= 59) {
         return LinkTierList::A_tier;
-    } else if(60 <= number && number <= 79) {
+    } else if (60 <= number && number <= 79) {
         return LinkTierList::B_tier;
-    } else if(80 <= number && number <= 94) {
+    } else if (80 <= number && number <= 94) {
         return LinkTierList::C_tier;
-    } else if(95 <= number && number <= 99) {
+    } else if (95 <= number && number <= 99) {
         return LinkTierList::D_tier;
     }
-    
+
     return LinkTierList::Discard;
 }
-
 
 inline std::string toString(const LinkTierList &tier) {
     switch (tier) {
@@ -110,7 +108,7 @@ class LinkData {
         const uint32_t size_to_write =
             static_cast<uint32_t>(sizeof(dist_from_seed) + link.size() - prefix_len);
 
-        if (buffer + size_to_write >= end) {
+        if (buffer + size_to_write > end) {
             return 0;
         }
 
