@@ -1,12 +1,11 @@
 #pragma once
 
+#include "GenericHashBlob.h"
+#include "index_types.h"
+#include "types.h"
+#include "utf8.h"
 #include <cstddef>
 #include <cstdint>
-#include <string>
-#include "../../index_builder/indexer/index_types.h"
-#include "../../common/utf_encoding/utf8.h"
-#include "../../common/hashing_structures/GenericHashBlob.h"
-#include "types.h"
 
 // struct WordAttributes {
 //     unsigned inURL : 1;
@@ -66,17 +65,15 @@ class DictionaryView {
     size_t getNumTokens();
     size_t getNumUniqueTokens();
     size_t getNumDocs();
-    
-    const Self::GenericHashBlob* getBlob() const {
-      return blob;
-    }
+
+    const Self::GenericHashBlob *getBlob() const { return blob; }
 };
 
 class PostingListView {
   public:
     virtual PostView *seek(WordPosition num);
 
-    static PostingListView* ReadPostingList(const char* token, const DictionaryView& dict);
+    static PostingListView *ReadPostingList(const char *token, const DictionaryView &dict);
 
     // Zero-copy view members
     PostingList::DiskHeader header;
@@ -125,7 +122,7 @@ class PhraseISR : public ISR {
 class OrISR : public ISR {
   public:
   private:
-  WordView nearestTerm;
+    WordView nearestTerm;
 };
 
 class AndISR : public ISR {
@@ -139,6 +136,7 @@ class ContainerISR : public ISR {
   public:
     ISR *Contained, *Excluded;
     uint32_t count_contained, count_excluded;
+
   private:
     WordView nearestTerm;
     WordView farthestTerm;
@@ -157,7 +155,7 @@ Used to interface with index chunk
 */
 class IndexChunkView {
   public:
-    IndexChunkView(const std::string &filepath);
+    IndexChunkView(const Self::string &filepath);
     const LinksView &getLinksView();
     const DictionaryView &getDictionaryView();
 
