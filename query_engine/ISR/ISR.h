@@ -3,6 +3,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include "../../index_builder/indexer/index_types.h"
+#include "../../common/utf_encoding/utf8.h"
+#include "../../common/hashing_structures/GenericHashBlob.h"
 #include "types.h"
 
 // struct WordAttributes {
@@ -50,9 +53,35 @@ class PhraseView : public PostView {
     uint32_t pos_end;
 };
 
+class ISR;
+
+class DictionaryView {
+  private:
+    const Self::GenericHashBlob *blob;
+
+  public:
+    DictionaryView() : blob(nullptr) {}
+    DictionaryView(const Self::GenericHashBlob *ptr) : blob(ptr) {}
+    ISR *openISR(const char *token);
+    size_t getNumTokens();
+    size_t getNumUniqueTokens();
+    size_t getNumDocs();
+    
+    const Self::GenericHashBlob* getBlob() const {
+      return blob;
+    }
+};
+
 class PostingListView {
   public:
     virtual PostView *seek(WordPosition num);
+
+    static PostingListView* ReadPostingList(const char* token, const DictionaryView& dict);
+
+    // Zero-copy view members
+    PostingList::DiskHeader header;
+    const PostingList::Index::SkipNode *skip_nodes = nullptr;
+    const Utf8 *posts_start = nullptr;
 };
 
 class WordPostingListView : public PostingListView {
@@ -113,15 +142,6 @@ class ContainerISR : public ISR {
   private:
     WordView nearestTerm;
     WordView farthestTerm;
-};
-
-class DictionaryView {
-  public:
-    DictionaryView(const uint8_t *ptr);
-    ISR *openISR(const char *token);
-    size_t getNumTokens();
-    size_t getNumUniqueTokens();
-    size_t getNumDocs();
 };
 
 class LinksView {

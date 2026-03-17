@@ -13,6 +13,21 @@ Represents a token and all its associated data
 */
 class PostingList {
   public:
+    struct DiskHeader {
+        uint32_t num_doc_occurrences;
+        DocumentNumber prev_doc;
+        uint32_t num_skip_nodes;
+        uint32_t num_posts;
+    };
+
+    struct Index {
+        struct SkipNode {
+            uint32_t word_location;
+            uint32_t offset; // byte offset for post array
+        };
+        Self::vector<SkipNode> skip_nodes; // sorted array of skip nodes? Binary search
+    } index;
+
     /**
      * EFFECT: specifies how large this posting list is
      */
@@ -24,9 +39,9 @@ class PostingList {
     static char *WritePostingList(char *buffer, char *bufferEnd, const PostingList &pl);
 
     /**
-     * EFFECT: deserializes the raw bytes into a PostingList
+     * EFFECT: returns the post at the given word location
      */
-    static PostingList ReadPostingList(const char *buffer);
+    Post *seek(uint32_t word_location);
 
     /**
      * EFFECT: add a new post and track newly seen docs
@@ -38,12 +53,17 @@ class PostingList {
   private:
     uint32_t num_doc_occurrences;
     DocumentNumber prev_doc;
-    struct Index {
-        struct SkipNode {
-            uint32_t word_location;
-            uint32_t offset; // byte offset for post array
-        };
-        Self::vector<SkipNode> skip_nodes; // sorted array of skip nodes? Binary search
-    } index;
     Self::vector<Post> posts; // ptr to start of all posts
 };
+
+/**
+PostingList Disk Layout
+struct DiskHeader {
+  uint32_t num_doc_occurrences;
+  DocumentNumber prev_doc;
+  uint32_t num_skip_nodes;
+  uint32_t num_posts;
+}
+list of skipnodes
+list of posts
+*/
