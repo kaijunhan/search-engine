@@ -8,7 +8,6 @@
 #include <cstdlib>
 #include <ctime>
 #include <cxxopts.hpp>
-#include <fstream>
 #include <iostream>
 
 using namespace std;
@@ -25,7 +24,7 @@ Mutex frontier_mutex;
 Mutex indexer_mutex;
 
 uint64_t writeout_num;
-std::string writeout_filepath;
+Self::string writeout_filepath;
 
 void *worker_thread(void *arg) {
     /*
@@ -37,7 +36,7 @@ void *worker_thread(void *arg) {
 
     while (links_crawled < MAX_FILES_CRAWLED) {
 
-        std::string link;
+        Self::string link;
         uint8_t link_distance;
 
         frontier_mutex.lock();
@@ -61,9 +60,7 @@ void *worker_thread(void *arg) {
 
         if (!link.empty()) {
             Crawler crawler;
-            Self::string tmp(link.c_str()); // TODO: propogate Self::string changes, for now switch
-                                            // std to Self here
-            auto crawl_result = crawler.crawl(tmp);
+            auto crawl_result = crawler.crawl(link);
 
             // If there is some error while crawling, then we don't do anything
             if (crawl_result.size() == 0) {
@@ -79,9 +76,7 @@ void *worker_thread(void *arg) {
             frontier_mutex.unlock();
 
             indexer_mutex.lock();
-            std::string tmp_2(crawl_result.cstr()); // TODO: propogate Self::string changes, for now
-                                                    // switch back to std here
-            indexer.insert(std::move(parser), LinkData(0, std::move(tmp_2)));
+            indexer.insert(std::move(parser), LinkData(0, std::move(crawl_result)));
             indexer_mutex.unlock();
         }
     }
@@ -95,9 +90,6 @@ int main(int argc, char *argv[]) {
 
     cxxopts::Options options("IndexBuilder", "Builds the index for a search engine");
     // clang-format off
-    /*
-    1.) Accept folder for storing frontier and index
-    */
     options.add_options()
         ("h,help", "Print help")
         ("f,folder", "Working Folder", cxxopts::value<std::string>())
@@ -109,64 +101,20 @@ int main(int argc, char *argv[]) {
         std::cout << options.help() << std::endl;
         return 0;
     }
+
     const auto folder = result["folder"].as<std::string>();
+    const auto num_links = result["number"].as<int>();
+
     auto &queue = FrontierQueue::make(folder);
-
-    const auto seed = result["seed"].as<std::string>();
-    std::ifstream seedFile(seed);
-    if (!seedFile.is_open()) {
-        std::cerr << "Failed to open seed file: " << seed << std::endl;
-        return 1;
-    }
-
-    std::string link;
-    while (seedFile >> link) {
-        // Process each string from the seed file
-        queue.insert(LinkData{0, link}, LinkTierList::S_tier);
-    }
-    seedFile.close();
 
     pthread_t worker_threads[MAX_THREADS];
     for (uint8_t i = 0; i < MAX_THREADS; ++i) {
         pthread_create(worker_threads + i, NULL, worker_thread, &queue);
     }
 
-    // Only end main() function when all threads have finished running
     for (uint8_t i = 0; i < MAX_THREADS; ++i) {
         pthread_join(worker_threads[i], NULL);
     }
 
     return 0;
-
-    /*
-
-    Input:
-    Current Frontier, Links Crawled, Output folder (for index build path)
-
-    State - Protected by Mutexes:
-
-    frontier - queue of links to be crawled
-    crawled - list of links that are crawled, use the size of crawled list - 1 to get doc_index
-    index_queue - queue that stores html parsed objects for the indexer to pull from
-
-
-    Functionality:
-
-    spawn a thread that for each link in the frontier calls run() function - main thread
-    main thread calls Indexer.Write() function after 'x' amount of links crawled
-
-    run() - child threads
-    {
-        Pop off link from frontier
-        Crawl specific link and get HTML page
-        Parse HTML page using HTMLParser object
-        Store links crawled in the crawled list
-        Extract links from HTMLParser object and add to frontier if link is good (static ranking)
-        Push (HTMLParse obj, int doc_index) to index_queue
-    }
-
-    spawn a thread that for each entry in index_queue, call Indexer.Build() function - daemon thread
-    because in a while true loop
-
-    */
 }

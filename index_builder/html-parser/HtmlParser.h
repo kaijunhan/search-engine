@@ -1,8 +1,8 @@
 #pragma once
 
 #include "HtmlTags.h"
+#include "StringLib.h"
 #include "VectorLib.h"
-#include <string>
 
 // This is a simple HTML parser class.  Given a text buffer containing
 // a presumed HTML page, the constructor will parse the text to create
@@ -68,17 +68,17 @@
 
 class Link {
   public:
-    std::string URL;
-    Self::vector<std::string> anchorText;
+    Self::string URL;
+    Self::vector<Self::string> anchorText;
 
-    Link(std::string URL) : URL(URL) {}
+    Link(Self::string URL) : URL(URL) {}
 };
 
 class HtmlParser {
   public:
-    Self::vector<std::string> words, titleWords;
+    Self::vector<Self::string> words, titleWords;
     Self::vector<Link> links;
-    std::string base;
+    Self::string base;
 
   private:
   public:
@@ -312,7 +312,7 @@ class HtmlParser {
                     //<base href="google.com"/>
                     url_detected = true;
                     if (curr_action == DesiredAction::Base) {
-                        base = std::string(token_start, link_end - token_start);
+                        base = Self::string(token_start, link_end - token_start);
                     } else {
 
                         /*
@@ -320,7 +320,7 @@ class HtmlParser {
                         We don't want to add the following empty link: <a href=""> something <a/>
                         */
                         if (token_start < link_end) {
-                            links.emplaceBack(std::string(token_start, link_end - token_start));
+                            links.emplaceBack(Self::string(token_start, link_end - token_start));
                         }
                     }
                 }

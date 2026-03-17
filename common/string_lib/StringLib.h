@@ -1,8 +1,10 @@
 #pragma once
 
 #include <cassert>
-#include <cstddef>  // for size_t
+#include <cstddef> // for size_t
+#include <cstdint>
 #include <iostream> // for ostream
+#include <string>
 
 #define INIT_CAPACITY 8;
 
@@ -25,6 +27,14 @@ namespace Self {
         ~string() { delete[] arr; }
 
         string(const string &other) { initFrom(other); }
+
+        string(const std::string &other) {
+            _size = other.size();
+            _capacity = _size + 1;
+            arr = new char[_capacity];
+            std::copy(other.begin(), other.end(), arr);
+            arr[_size] = '\0';
+        }
 
         string &operator=(const string &other) {
             if (this == &other) {
@@ -331,6 +341,20 @@ namespace Self {
             }
             _size = new_size;
             arr[_size] = '\0';
+        }
+
+        uint64_t hash() const {
+            const uint8_t *data = reinterpret_cast<const uint8_t *>(arr);
+            uint64_t h = 525201411107845655ULL;
+            for (size_t i = 0; i < _size; ++i) {
+                h ^= data[i];
+                h *= 0x5851f42d4c957f2dULL;
+                h ^= h >> 33;
+            }
+            h ^= h >> 33;
+            h *= 0xff51afd7ed558ccdULL;
+            h ^= h >> 33;
+            return h;
         }
 
       private:

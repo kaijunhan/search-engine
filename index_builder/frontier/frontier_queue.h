@@ -13,7 +13,7 @@ class FrontierQueue {
      * Factory function to provide single instance of class per folder
      * REQUIRES: folder is exclusive to an instance of this class
      */
-    static FrontierQueue &make(const std::string &folder);
+    static FrontierQueue &make(const Self::string &folder);
 
     /**
      * Insert into tier
@@ -42,8 +42,10 @@ class FrontierQueue {
         LinkTierList::D_tier};
 
   private:
-    FrontierQueue(const std::string &path); // private constructor
+    FrontierQueue(const Self::string &path); // private constructor
+    template <typename T>
+    friend class Self::UniquePtr;
     size_t _size;
-    const std::string folder;
+    const Self::string folder;
     Self::UniquePtr<DiskQueue> queues[NUM_TIERS];
 };

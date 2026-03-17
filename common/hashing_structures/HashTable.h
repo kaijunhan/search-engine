@@ -5,8 +5,9 @@
 #pragma once
 
 #include <cassert>
-#include <cstdint>
 #include <cstddef>
+#include <cstdint>
+#include <utility>
 
 // using std::size_t;
 
@@ -23,7 +24,7 @@ namespace Self {
         Key key;
         Value value;
 
-        Tuple(const Key &k, const Value &v) : key(k), value(v) {}
+        Tuple(const Key &k, Value v) : key(k), value(std::move(v)) {}
     };
 
     template <typename Key, typename Value>
@@ -33,8 +34,8 @@ namespace Self {
         uint64_t hashValue;
         Tuple<Key, Value> tuple;
 
-        Bucket(const Key &k, uint64_t h, const Value v)
-            : tuple(k, v), next(nullptr), hashValue(h) {}
+        Bucket(const Key &k, uint64_t h, Value v)
+            : tuple(k, std::move(v)), next(nullptr), hashValue(h) {}
     };
 
     template <typename Key, typename Value>
@@ -55,7 +56,7 @@ namespace Self {
         friend class GenericHashBlob;
 
       public:
-        Tuple<Key, Value> *Find(const Key &k, const Value &initialValue) {
+        Tuple<Key, Value> *Find(const Key &k, Value initialValue) {
             // Search for the key k and return a pointer to the
             // ( key, value ) entry.  If the key is not already
             // in the hash, add it with the initial value.
@@ -65,7 +66,7 @@ namespace Self {
             uint64_t bucket = original_hash % numberOfBuckets;
 
             if (buckets[bucket] == nullptr) {
-                buckets[bucket] = new Bucket<Key, Value>(k, original_hash, initialValue);
+                buckets[bucket] = new Bucket<Key, Value>(k, original_hash, std::move(initialValue));
                 uniqueKeys++;
 
                 return &(buckets[bucket]->tuple);
@@ -79,7 +80,7 @@ namespace Self {
                         return &(curr->tuple);
                 }
                 if (curr->next == nullptr) { // End of list, so we need to add a new value
-                    curr->next = new Bucket<Key, Value>(k, original_hash, initialValue);
+                    curr->next = new Bucket<Key, Value>(k, original_hash, std::move(initialValue));
                     uniqueKeys++;
                     return &(curr->next->tuple);
                 }

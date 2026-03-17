@@ -3,13 +3,13 @@
 #include <cstring>
 #include <dirent.h>
 
-DiskQueue::DiskQueue(const std::string &path)
+DiskQueue::DiskQueue(const Self::string &path)
     : metadata(nullptr), data_folder(path), metadata_path(path + "/" + metadata_file), chunks() {
     struct stat st;
-    if (stat(data_folder.c_str(), &st) != 0 || S_ISREG(st.st_mode)) {
-        throw std::runtime_error("Folder does not exist: " + path);
+    if (stat(data_folder.cstr(), &st) != 0 || S_ISREG(st.st_mode)) {
+        throw std::runtime_error(("Folder does not exist: " + path).cstr());
     }
-    if (stat(metadata_path.c_str(), &st) != 0) {
+    if (stat(metadata_path.cstr(), &st) != 0) {
         // empty dir case
         createFile(0);
         chunks.emplace_back();
@@ -23,18 +23,19 @@ DiskQueue::DiskQueue(const std::string &path)
     // existing dir case
     initMetadata(false); // mmaps metadata
     if (metadata->magic != MAGIC_NUM) {
-        throw std::runtime_error("Unexpected magic number for " + metadata_path +
-                                 ", expected: " + std::to_string(MAGIC_NUM));
+        throw std::runtime_error(("Unexpected magic number for " + metadata_path +
+                                  ", expected: " + Self::to_string(MAGIC_NUM))
+                                     .cstr());
     }
-    auto getDirectoryEntryCount = [&](const std::string &directory) {
+    auto getDirectoryEntryCount = [&](const Self::string &directory) {
         size_t count = 0;
-        DIR *dir = opendir(directory.c_str());
+        DIR *dir = opendir(directory.cstr());
         if (dir == nullptr) {
-            throw std::runtime_error("Failed to open directory: " + directory);
+            throw std::runtime_error(("Failed to open directory: " + directory).cstr());
         }
         struct dirent *entry;
         while ((entry = readdir(dir)) != nullptr) {
-            if (std::string(entry->d_name) == "." || std::string(entry->d_name) == "..") {
+            if (Self::string(entry->d_name) == "." || Self::string(entry->d_name) == "..") {
                 continue;
             }
             ++count;

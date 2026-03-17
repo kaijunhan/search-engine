@@ -1,10 +1,10 @@
 #pragma once
 
+#include "string_lib/StringLib.h"
 #include <cassert>
 #include <cstdint>
 #include <iostream>
 #include <ostream>
-#include <string>
 
 using WordPosition = std::size_t;
 using Fileoffset = std::size_t;
@@ -48,7 +48,7 @@ inline LinkTierList get_tier(uint32_t number) {
     return LinkTierList::Discard;
 }
 
-inline std::string toString(const LinkTierList &tier) {
+inline Self::string toString(const LinkTierList &tier) {
     switch (tier) {
     case LinkTierList::S_tier:
         return "S_tier";
@@ -83,8 +83,8 @@ writes as: [ data ][ link ]
 */
 class LinkData {
   public:
-    LinkData(uint8_t dist, const std::string &url) : dist_from_seed(dist), link(url) {};
-    LinkData(uint8_t dist, std::string &&url) : dist_from_seed(dist), link(url) {};
+    LinkData(uint8_t dist, const Self::string &url) : dist_from_seed(dist), link(url) {};
+    LinkData(uint8_t dist, Self::string &&url) : dist_from_seed(dist), link(url) {};
 
     /**
     Read encoded LinkData from buffer
@@ -129,7 +129,7 @@ class LinkData {
 
     // we use accessors to keep class variables constant
     constexpr const uint8_t getDist() const { return dist_from_seed; }
-    constexpr const std::string &getLink() const { return link; }
+    constexpr const Self::string &getLink() const { return link; }
 
     friend std::ostream &operator<<(std::ostream &os, const LinkData &data) {
         os << "Distance: " << static_cast<int>(data.dist_from_seed) << ", Link: " << data.link;
@@ -138,7 +138,7 @@ class LinkData {
 
   private:
     uint8_t dist_from_seed;
-    std::string link;
+    Self::string link;
     static constexpr uint32_t HTTPS_LEN = 8; // https:// (8)
     static constexpr uint32_t HTTP_LEN = 7;  // http:// (7)
 };

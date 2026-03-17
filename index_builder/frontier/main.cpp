@@ -1,10 +1,10 @@
 /**
  * Simple file to take seed list and init a frontier folder
  */
+#include "StringLib.h"
 #include "cxxopts.hpp"
 #include "frontier_queue.h"
 #include "types.h"
-#include <fstream>
 #include <iostream>
 #include <string>
 
@@ -22,20 +22,44 @@ int main(int argc, char *argv[]) {
         std::cout << options.help() << std::endl;
         return 0;
     }
-    const auto folder = result["folder"].as<std::string>();
+    const auto folder = Self::string(result["folder"].as<std::string>());
+    const auto seed = Self::string(result["seed"].as<std::string>());
+
     auto &queue = FrontierQueue::make(folder);
 
-    const auto seed = result["seed"].as<std::string>();
-    std::ifstream seedFile(seed);
-    if (!seedFile.is_open()) {
+    int fd = open(seed.cstr(), O_RDONLY);
+    if (fd == -1) {
         std::cerr << "Failed to open seed file: " << seed << std::endl;
         return 1;
     }
 
-    std::string link;
-    while (seedFile >> link) {
-        // Process each string from the seed file
-        queue.insert(LinkData{0, link}, LinkTierList::S_tier);
+    struct stat st;
+    fstat(fd, &st);
+    size_t filesize = st.st_size;
+    char *data = static_cast<char *>(mmap(nullptr, filesize, PROT_READ, MAP_PRIVATE, fd, 0));
+    close(fd);
+
+    if (data == MAP_FAILED) {
+        std::cerr << "Failed to mmap seed file" << std::endl;
+        return 1;
     }
-    seedFile.close();
+
+    char *cur = data;
+    char *end = data + filesize;
+    while (cur < end) {
+        while (cur < end && std::isspace(*cur)) {
+            ++cur;
+        }
+
+        char *token_start = cur;
+        while (cur < end && !std::isspace(*cur))
+            ++cur;
+
+        if (cur > token_start) {
+            queue.insert(LinkData{0, Self::string(token_start, cur - token_start)},
+                         LinkTierList::S_tier);
+        }
+    }
+
+    munmap(data, filesize);
 }

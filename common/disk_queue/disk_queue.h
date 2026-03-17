@@ -1,10 +1,10 @@
 #pragma once
+#include "../string_lib/StringLib.h"
 #include "../types.h"
 #include <cassert>
 #include <cstdint>
 #include <fcntl.h>
 #include <stdexcept>
-#include <string>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -100,7 +100,7 @@ class DiskQueue {
     /**
      * REQUIRES: path contains a valid folder structure (either empty, or previously init)
      */
-    DiskQueue(const std::string &path);
+    DiskQueue(const Self::string &path);
 
     ~DiskQueue();
 
@@ -122,23 +122,23 @@ class DiskQueue {
     class SimpleFD {
       public:
         int fd;
-        SimpleFD(const std::string &path)
-            : fd(open(path.c_str(), O_RDWR | O_CREAT, S_IRUSR | S_IWUSR)) {
+        SimpleFD(const Self::string &path)
+            : fd(open(path.cstr(), O_RDWR | O_CREAT, S_IRUSR | S_IWUSR)) {
             if (fd == -1) {
-                throw std::runtime_error("Failed to open or create file: " + path);
+                throw std::runtime_error(("Failed to open or create file: " + path).cstr());
             }
         }
         ~SimpleFD() { close(fd); }
     };
 
-    const std::string data_folder;
-    const std::string metadata_path;
-    CircularBuffer<char *> chunks;                                  // mmapped data
-    static inline const std::string metadata_file = "metadata.dat"; // to store persistant data
+    const Self::string data_folder;
+    const Self::string metadata_path;
+    CircularBuffer<char *> chunks;                                   // mmapped data
+    static inline const Self::string metadata_file = "metadata.dat"; // to store persistant data
 
-    inline void resizeFile(const std::string &path, size_t newSize) {
-        if (truncate(path.c_str(), newSize) == -1) {
-            throw std::runtime_error("Failed to resize file: " + path);
+    inline void resizeFile(const Self::string &path, size_t newSize) {
+        if (truncate(path.cstr(), newSize) == -1) {
+            throw std::runtime_error(("Failed to resize file: " + path).cstr());
         }
     }
 
@@ -153,7 +153,7 @@ class DiskQueue {
             void *mapped_region =
                 mmap(nullptr, FILESIZE, PROT_READ | PROT_WRITE, MAP_SHARED, file.fd, 0);
             if (mapped_region == MAP_FAILED) {
-                throw std::runtime_error("Failed to mmap file: " + path);
+                throw std::runtime_error(("Failed to mmap file: " + path).cstr());
             }
             chunks[rel_chunk_num] = static_cast<char *>(mapped_region);
         }
@@ -194,17 +194,17 @@ class DiskQueue {
     inline void deleteFile(const uint32_t global_chunk_num) {
         const auto path = getChunkFilename(global_chunk_num);
         struct stat buffer;
-        if (stat(path.c_str(), &buffer) != 0) {
-            throw std::runtime_error("File does not exist: " + path);
+        if (stat(path.cstr(), &buffer) != 0) {
+            throw std::runtime_error(("File does not exist: " + path).cstr());
         }
-        if (std::remove(path.c_str())) {
-            throw std::runtime_error("Failed to delete file: " + path);
+        if (std::remove(path.cstr())) {
+            throw std::runtime_error(("Failed to delete file: " + path).cstr());
         }
     }
 
-    inline std::string getChunkFilename(const uint32_t global_chunk_num) const {
+    inline Self::string getChunkFilename(const uint32_t global_chunk_num) const {
         static char filename[32];
         snprintf(filename, sizeof(filename), "chunk_%06u.dat", global_chunk_num);
-        return data_folder + "/" + std::string(filename);
+        return data_folder + "/" + Self::string(filename);
     }
 };

@@ -1,9 +1,8 @@
 #pragma once
 
+#include "../string_lib/StringLib.h"
 #include <cmath>
 #include <openssl/md5.h>
-#include <string.h>
-#include <string>
 #include <vector>
 
 class Bloomfilter {
@@ -16,7 +15,7 @@ class Bloomfilter {
         // Determine number of hash functions to use.
     }
 
-    void insert(const std::string &s) {
+    void insert(const Self::string &s) {
         // Hash the string into two unique hashes.
         const auto hash_val = hash(s);
         const auto h1 = hash_val.first, h2 = hash_val.second;
@@ -26,7 +25,7 @@ class Bloomfilter {
         }
     }
 
-    bool contains(const std::string &s) {
+    bool contains(const Self::string &s) {
         // Hash the string into two unqiue hashes.
         const auto hash_val = hash(s);
         const auto h1 = hash_val.first, h2 = hash_val.second;
@@ -52,7 +51,7 @@ class Bloomfilter {
         return -num_obj * log(false_positive_rate) / denom;
     }
 
-    std::pair<uint64_t, uint64_t> hash(const std::string &datum) {
+    std::pair<uint64_t, uint64_t> hash(const Self::string &datum) {
         // Use MD5 to hash the string into one 128 bit hash, and split into 2 hashes.
         std::pair<uint64_t, uint64_t> res;
         MD5(reinterpret_cast<const uint8_t *>(datum.data()), datum.size(),
