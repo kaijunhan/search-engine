@@ -1,5 +1,6 @@
 #include "disk_queue.h"
 #include <cassert>
+#include <cstring>
 #include <dirent.h>
 
 DiskQueue::DiskQueue(const std::string &path)
@@ -59,40 +60,46 @@ DiskQueue::~DiskQueue() {
 void DiskQueue::push_back(const LinkData &data) {
     assert(chunks.size() > 0);
     char *end_chunk = getOrInitRelativeChunk(chunks.size() - 1);
-    // end_chunk is valid now, so write
-    const auto size = data.write(end_chunk + metadata->last_chunk_offset, end_chunk + FILESIZE);
-    if (size == 0) {
-        // change prev delim to end_delim
-        end_chunk[metadata->last_chunk_offset - 1] = END_DELIM;
+
+    const uint32_t size = data.encodingSize();
+    const uint32_t total = sizeof(uint32_t) + size;
+
+    // check if fits — 0 sentinel also needs sizeof(uint32_t) space for chunk boundary marker
+    if (metadata->last_chunk_offset + total + sizeof(uint32_t) > FILESIZE) {
+        // write 0 sentinel to mark end of chunk
+        uint32_t sentinel = 0;
+        memcpy(end_chunk + metadata->last_chunk_offset, &sentinel, sizeof(uint32_t));
         createFile(metadata->num_created++);
         chunks.emplace_back();
         metadata->last_chunk_offset = 0;
-        return push_back(data); // push_back to newly created end chunk
+        return push_back(data);
     }
-    end_chunk[metadata->last_chunk_offset + size] = DELIM;
-    metadata->last_chunk_offset += size + 1; // move 1 past delim
+    // write size header then data
+    memcpy(end_chunk + metadata->last_chunk_offset, &size, sizeof(uint32_t));
+    data.write(end_chunk + metadata->last_chunk_offset + sizeof(uint32_t), end_chunk + FILESIZE);
+    metadata->last_chunk_offset += total;
     metadata->size++;
 }
 
 LinkData DiskQueue::pop_front() {
-    // ensure there is an elem inside
     assert(metadata->num_created > metadata->num_deleted);
     const char *start_chunk = getOrInitRelativeChunk(0);
     const char *start = start_chunk + metadata->first_chunk_offset;
-    const char *curr = start;
-    while (*curr != DELIM && *curr != END_DELIM) {
-        curr++;
-    }
-    auto res = LinkData(start, curr - start);
-    if (*curr == END_DELIM) {
+
+    uint32_t size;
+    memcpy(&size, start, sizeof(uint32_t));
+
+    if (size == 0) {
+        // sentinel — move to next chunk
         unmapRelativeChunk(0);
         deleteFile(metadata->num_deleted++);
-        assert(metadata->num_deleted < metadata->num_created);
         metadata->first_chunk_offset = 0;
         chunks.pop_front();
-    } else {
-        metadata->first_chunk_offset += curr - start + 1; // move 1 past delim
+        return pop_front(); // retry on new chunk
     }
+
+    auto res = LinkData(start + sizeof(uint32_t), size);
+    metadata->first_chunk_offset += sizeof(uint32_t) + size;
     metadata->size--;
     return res;
 }

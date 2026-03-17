@@ -95,8 +95,6 @@ class DiskQueue {
     static constexpr auto FILEBLOCK_SIZE = 4096;   // typical block size on linux in bytes
     static constexpr auto NUM_BLOCKS_PER_FILE = 1; // arbitrary, less -> more chunk files created
     static constexpr auto FILESIZE = FILEBLOCK_SIZE * NUM_BLOCKS_PER_FILE;
-    static constexpr auto END_DELIM = '\n';
-    static constexpr auto DELIM = ' ';
     static constexpr uint32_t MAGIC_NUM = 0xDABEAB13;
 
     /**
@@ -112,6 +110,13 @@ class DiskQueue {
     void push_back(const LinkData &data);
     LinkData pop_front();
     constexpr size_t size() { return metadata->size; }
+    struct ChunkMetadata {
+        uint32_t magic = MAGIC_NUM;
+        uint32_t num_deleted, num_created;
+        uint32_t first_chunk_offset, last_chunk_offset;
+        size_t size;
+    };
+    ChunkMetadata *metadata; // mmapped to metadata file
 
   private:
     class SimpleFD {
@@ -126,14 +131,6 @@ class DiskQueue {
         ~SimpleFD() { close(fd); }
     };
 
-    struct ChunkMetadata {
-        uint32_t magic = MAGIC_NUM;
-        uint32_t num_deleted, num_created;
-        uint32_t first_chunk_offset, last_chunk_offset;
-        size_t size;
-    };
-
-    ChunkMetadata *metadata; // mmapped to metadata file
     const std::string data_folder;
     const std::string metadata_path;
     CircularBuffer<char *> chunks;                                  // mmapped data
