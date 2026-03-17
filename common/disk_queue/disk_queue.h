@@ -92,8 +92,8 @@ Handles reading & writing to disk in ascending chunks
 */
 class DiskQueue {
   public:
-    static constexpr auto FILEBLOCK_SIZE = 4096;   // typical block size on linux in bytes
-    static constexpr auto NUM_BLOCKS_PER_FILE = 1; // arbitrary, less -> more chunk files created
+    static constexpr auto FILEBLOCK_SIZE = 4096;    // typical block size on linux in bytes
+    static constexpr auto NUM_BLOCKS_PER_FILE = 16; // arbitrary, less -> more chunk files created
     static constexpr auto FILESIZE = FILEBLOCK_SIZE * NUM_BLOCKS_PER_FILE;
     static constexpr uint32_t MAGIC_NUM = 0xDABEAB13;
 
