@@ -3,6 +3,7 @@
 set -e
 
 BUILD_DIR="build"
+TEST_DIR="build/tests"
 DISK_QUEUE_TMP="/tmp/test_disk_queue"
 FRONTIER_QUEUE_TMP="/tmp/test_frontier_queue"
 
@@ -26,7 +27,10 @@ cmake -DCMAKE_BUILD_TYPE=Debug ..
 
 make
 
-./test_string
-./test_vector
-./test_disk_queue -f "$DISK_QUEUE_TMP"
-./test_frontier_queue -f "$FRONTIER_QUEUE_TMP"
+cd ..
+
+"$TEST_DIR"/test_string
+"$TEST_DIR"/test_vector
+"$TEST_DIR"/test_generic_hashblob
+"$TEST_DIR"/test_disk_queue -f "$DISK_QUEUE_TMP"
+"$TEST_DIR"/test_frontier_queue -f "$FRONTIER_QUEUE_TMP"

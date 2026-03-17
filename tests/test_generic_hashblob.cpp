@@ -13,8 +13,6 @@
 #include <string>
 #include <vector>
 
-#include "../../index_builder/indexer/index_types.h"
-
 using namespace Self;
 
 // ================================================================
