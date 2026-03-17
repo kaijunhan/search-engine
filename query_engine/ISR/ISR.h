@@ -122,6 +122,7 @@ class ContainerISR : public ISR {
   public:
     ISR *Contained, *Excluded;
     uint32_t count_contained, count_excluded;
+    ContainerISR(ISR* contained = nullptr, ISR* excluded = nullptr) : Contained(contained), Excluded(excluded) {}
   private:
     WordView nearestTerm;
     WordView farthestTerm;

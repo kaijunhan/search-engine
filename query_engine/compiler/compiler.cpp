@@ -70,7 +70,12 @@ Self::string BaseConstraint::debugString(size_t indent){
 }
 
 ISR* SimpleConstraint::Compile(){
-    // TODO: update with unary operations
+    // TODO: Check if this matches what -, +, and NOT should do
+    if (type == MinusType || type == NotType){
+        return new ContainerISR(nullptr, content->Compile());
+    } else if (type == PlusType){
+        return new ContainerISR(content->Compile(), nullptr);
+    }
     return content->Compile();
 }
 
