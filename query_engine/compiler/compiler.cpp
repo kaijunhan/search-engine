@@ -17,6 +17,15 @@ void TupleList::append(Tuple* t){
     right = t;
 }
 
+Self::string indentation(size_t indent){
+    Self::string s = "";
+    for (size_t i = 0; i<indent; i++){
+        s.pushBack(' ');
+        s.pushBack(' ');
+    }
+    return s;
+}
+
 ISR* Constraint::Compile(){
     ISR* res = left->Compile();
     for (Tuple* node = left->next; node != nullptr; node = node->next){
@@ -25,13 +34,12 @@ ISR* Constraint::Compile(){
     return res;
 }
 
-Self::string Constraint::debugString(){
-    Self::string s = "OR ( ";
+Self::string Constraint::debugString(size_t indent){
+    Self::string s = indentation(indent);
+    s += "OR\n";
     for (Tuple* node = left; node!=nullptr; node = node->next){
-        s += " ";
-        s += node->debugString();
+        s += node->debugString(indent+1);
     }
-    s += ")";
     return s;
 }
 
@@ -43,13 +51,12 @@ ISR* BaseConstraint::Compile(){
     return res;
 }
 
-Self::string BaseConstraint::debugString(){
-    Self::string s = "AND ( ";
+Self::string BaseConstraint::debugString(size_t indent){
+    Self::string s = indentation(indent);
+    s += "AND\n";
     for (Tuple* node = left; node!=nullptr; node = node->next){
-        s += " ";
-        s += node->debugString();
+        s += node->debugString(indent+1);
     }
-    s += ")";
     return s;
 }
 
@@ -58,23 +65,22 @@ ISR* SimpleConstraint::Compile(){
     return content->Compile();
 }
 
-Self::string SimpleConstraint::debugString(){
-    Self::string s;
+Self::string SimpleConstraint::debugString(size_t indent){
+    Self::string s = indentation(indent);
     switch (type) {
         case MinusType:
-            s = "-( ";
+            s += "MINUS\n";
             break;
         case PlusType:
-            s = "+( ";
+            s += "PLUS\n";
             break;
         case NotType:
-            s = "!( ";
+            s += "NOT\n";
             break;
         default:
-            return content->debugString();
+            return content->debugString(indent);
     }
-    s += content->debugString();
-    s += " )";
+    s += content->debugString(indent+1);
     return s;
 }
 
@@ -86,13 +92,12 @@ ISR* Phrase::Compile(){
     return res;
 }
 
-Self::string Phrase::debugString(){
-    Self::string s = "Phrase ( ";
+Self::string Phrase::debugString(size_t indent){
+    Self::string s = indentation(indent);
+    s += "Phrase\n";
     for (Tuple* node = left; node!=nullptr; node = node->next){
-        s += " ";
-        s += node->debugString();
+        s += node->debugString(indent+1);
     }
-    s += ")";
     return s;
 }
 
@@ -100,17 +105,20 @@ ISR* SearchWord::Compile(){
     return new WordISR(text);
 }
 
-Self::string SearchWord::debugString(){
-    return text;
+Self::string SearchWord::debugString(size_t indent){
+    Self::string s = indentation(indent);
+    s += text;
+    s += "\n";
+    return s;
 }
 
 ISR* NestedConstraint::Compile(){
     return content->Compile();
 }
 
-Self::string NestedConstraint::debugString(){
-    Self::string s = "( ";
-    s += content->debugString();
-    s += " )";
+Self::string NestedConstraint::debugString(size_t indent){
+    Self::string s = indentation(indent);
+    s += "Nested\n";
+    s += content->debugString(indent+1);
     return s;
 }
