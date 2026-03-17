@@ -23,6 +23,35 @@ namespace Self {
 
         ~string() { delete[] arr; }
 
+        string(const string& other) {
+            _size = other._size;
+            _capacity = _size+1;
+            arr = new char[other._size+1];
+            arr[_size] = '\0';
+            int i = 0;
+            for (char c : other){
+                arr[i] = c;
+                ++i;
+            }
+        }
+
+        string& operator=(const string& other){
+            if (this == &other){
+                return *this;
+            }
+            delete[] arr;
+            _size = other._size;
+            _capacity = _size+1;
+            arr = new char[other._size+1];
+            arr[_size] = '\0';
+            int i = 0;
+            for (char c : other){
+                arr[i] = c;
+                ++i;
+            }
+            return *this;
+        }
+
         // string Literal / C string Constructor
         // REQUIRES: cstr is a null terminated C style string
         // MODIFIES: *this
@@ -303,7 +332,7 @@ namespace Self {
         }
     };
 
-    std::ostream &operator<<(std::ostream &os, const string &s) {
+    inline std::ostream &operator<<(std::ostream &os, const string &s) {
         // for (size_t i = 0; i < s.size(); ++i) {
         //    os << s[i];
         // }
