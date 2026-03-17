@@ -7,6 +7,7 @@ add_subdirectory(smart_ptr)
 add_subdirectory(multithreading)
 add_subdirectory(utf_encoding)
 add_subdirectory(pq_lib)
+add_subdirectory(circular_buffer)
 
 add_library(common INTERFACE)
 
@@ -25,4 +26,5 @@ target_link_libraries(common INTERFACE
     lock_lib
     utf_encoding_lib
     pq_lib
+    circular_buffer
 )

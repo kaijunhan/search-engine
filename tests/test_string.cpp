@@ -247,7 +247,6 @@ void testFindString() {
     Self::string s("hello world");
     Self::string sub("world");
     size_t pos = s.find(sub);
-    std::cout << pos << '\n';
     assert(pos == 6);
     std::cout << "testFindString passed\n";
 }
@@ -307,7 +306,6 @@ void testReverseFindString() {
     Self::string s("hello world");
     Self::string sub("world");
     size_t pos = s.rfind(sub);
-    std::cout << pos << '\n';
     assert(pos == 6);
     std::cout << "testReverseFindString passed\n";
 }
@@ -339,7 +337,6 @@ void testReverseFindCString() {
     assert(s.rfind("xyz") == Self::string::npos);
     std::cout << "testReverseFindCString passed\n";
 }
-
 
 // -----------------------------------------------------------------------
 // Substr Tests
@@ -560,7 +557,7 @@ int main() {
     testFindFirstOfCString();
     testFindFirstOfNotFound();
 
-    //RFind
+    // RFind
     testReverseFindString();
     testReverseFindStringNotFound();
     testReverseFindCharacter();

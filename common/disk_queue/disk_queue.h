@@ -1,4 +1,5 @@
 #pragma once
+#include "../circular_buffer/circular_buffer.h"
 #include "../string_lib/StringLib.h"
 #include "../types.h"
 #include <cassert>
@@ -9,83 +10,6 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
-
-template <class T>
-class CircularBuffer {
-  public:
-    static constexpr auto START_CAPACITY = 32;
-
-    CircularBuffer(uint32_t initial_capacity)
-        : front(0), back(0), capacity(initial_capacity), _size(0) {
-        buffer = new T[capacity];
-    }
-
-    CircularBuffer() : CircularBuffer(START_CAPACITY) {};
-
-    ~CircularBuffer() { delete[] buffer; }
-
-    inline size_t size() const { return _size; }
-
-    T &operator[](uint32_t index) {
-        assert(index < _size); // Ensure index is within bounds
-        return buffer[(front + index) % capacity];
-    }
-
-    void resize(uint32_t new_size) {
-        if (new_size == _size) {
-            return;
-        }
-        if (new_size < _size) {
-            _size = new_size;
-            back = (front + _size) % capacity;
-        } else {
-            if (new_size > capacity) {
-                doubleBufferCapacity();
-            }
-            for (uint32_t i = _size; i < new_size; ++i) {
-                buffer[(front + i) % capacity] = T();
-            }
-            _size = new_size;
-            back = (front + _size) % capacity;
-        }
-    }
-
-    template <typename... Args>
-    void emplace_back(Args &&...args) {
-        if (_size == capacity) {
-            doubleBufferCapacity();
-        }
-        buffer[back] = T(std::forward<Args>(args)...);
-        back = (back + 1) % capacity;
-        ++_size;
-    }
-
-    void pop_front() {
-        if (_size == 0) {
-            throw std::runtime_error("Cannot pop from an empty buffer");
-        }
-        buffer[front].~T();
-        front = (front + 1) % capacity;
-        --_size;
-    }
-
-  private:
-    uint32_t front, back;
-    uint32_t capacity, _size;
-    T *buffer;
-
-    inline void doubleBufferCapacity() {
-        capacity *= 2;
-        T *new_buffer = new T[capacity];
-        for (uint32_t i = 0; i < _size; ++i) {
-            new_buffer[i] = std::move(buffer[(front + i) % capacity]);
-        }
-        delete[] buffer;
-        buffer = new_buffer;
-        front = 0;
-        back = _size;
-    }
-};
 
 /*
 Handles reading & writing to disk in ascending chunks
