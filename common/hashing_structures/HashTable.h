@@ -150,6 +150,9 @@ namespace Self {
             numberOfBuckets = desiredSize;
         }
 
+        // size_t GetNumberOfBuckets() const { return numberOfBuckets; }
+        size_t GetUniqueKeys() const { return uniqueKeys; }
+
         // Your constructor may add defaults for arguments to the
         // constructor.  The compareEqual function should return
         // true if the keys are equal.  The hash function should

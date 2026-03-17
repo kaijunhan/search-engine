@@ -40,6 +40,9 @@ template <typename Value>
 struct ValueSerializer {
     size_t (*bytesRequired)(const Value &v);
     char *(*write)(char *buffer, char *bufferEnd, const Value &v);
+
+    ValueSerializer(size_t (*br)(const Value &), char *(*wr)(char *, char *, const Value &))
+        : bytesRequired(br), write(wr) {}
 };
 
 // ============================================================
@@ -253,7 +256,8 @@ class GenericHashBlob {
 class GenericHashFile {
   private:
     GenericHashBlob *blob;
-    size_t mappedSize;
+    void *basePtr;      // The start of the mmap
+    size_t mappedSize;  // Total size of the mmap
 
     static size_t FileSize(int f) {
         struct stat fileInfo;
@@ -264,46 +268,53 @@ class GenericHashFile {
   public:
     const GenericHashBlob *Blob() const { return blob; }
 
-    // Read-only: open existing blob file
-    GenericHashFile(const char *filename) {
+    // Read-only: open existing blob file, optionally at an offset
+    GenericHashFile(const char *filename, size_t offset = 0) {
         int fd = open(filename, O_RDONLY);
         assert(fd >= 0);
         mappedSize = FileSize(fd);
-        char *map = (char *)mmap(nullptr, mappedSize, PROT_READ, MAP_PRIVATE, fd, 0);
-        assert(map != MAP_FAILED);
+        basePtr = mmap(nullptr, mappedSize, PROT_READ, MAP_PRIVATE, fd, 0);
+        assert(basePtr != MAP_FAILED);
 
-        blob = reinterpret_cast<GenericHashBlob *>(map);
+        blob = reinterpret_cast<GenericHashBlob *>(reinterpret_cast<char *>(basePtr) + offset);
         assert(blob->MagicNumber == GENERIC_HASH_BLOB_MAGIC_NUMBER);
         assert(blob->Version == GENERIC_HASH_BLOB_VERSION);
-        assert(blob->BlobSize == mappedSize);
+        // Note: blob->BlobSize is the size of the blob itself, not the whole file
         close(fd);
     }
 
-    // Write: serialize a hash table into a new blob file
+    // Write: serialize a hash table into a new blob file, optionally at an offset
     template <typename Value>
     GenericHashFile(const char *filename, const HashTable<const char *, Value> *hashTable,
-                    const ValueSerializer<Value> &ser) {
+                    const ValueSerializer<Value> &ser, size_t offset = 0) {
         auto bytes = GenericHashBlob::BytesRequired(hashTable, ser);
-        int fd = open(filename, O_RDWR | O_CREAT | O_TRUNC, 0644);
+        int flags = O_RDWR | O_CREAT;
+        if (offset == 0) {
+            flags |= O_TRUNC;
+        }
+        int fd = open(filename, flags, 0644);
         assert(fd >= 0);
-        int result = ftruncate(fd, bytes);
+        int result = ftruncate(fd, offset + bytes);
         assert(result == 0);
 
-        char *map = (char *)mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-        assert(map != MAP_FAILED);
+        basePtr = mmap(nullptr, offset + bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        assert(basePtr != MAP_FAILED);
 
-        blob =
-            GenericHashBlob::Write(reinterpret_cast<GenericHashBlob *>(map), bytes, hashTable, ser);
-        mappedSize = bytes;
+        blob = GenericHashBlob::Write(
+            reinterpret_cast<GenericHashBlob *>(reinterpret_cast<char *>(basePtr) + offset), bytes,
+            hashTable, ser);
+        mappedSize = offset + bytes;
         close(fd);
     }
 
     ~GenericHashFile() {
-        if (blob != nullptr) {
-            munmap(blob, mappedSize);
+        if (basePtr != nullptr) {
+            munmap(basePtr, mappedSize);
+            basePtr = nullptr;
             blob = nullptr;
         }
     }
 };
+
 
 } // namespace Self

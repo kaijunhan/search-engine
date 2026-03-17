@@ -35,10 +35,9 @@ namespace serializers {
         return v;
     }
 
-    // build a ValueSerializer for any fixed-size type.
     template <typename T>
     ValueSerializer<T> MakeFixedSerializer() {
-        return {FixedBytesRequired<T>, FixedWrite<T>};
+        return ValueSerializer<T>(FixedBytesRequired<T>, FixedWrite<T>);
     }
 
 } // namespace serializers

@@ -2,10 +2,15 @@
 #include "Common.h"
 #include "HashBlob.h"
 #include "HashTable.h"
+#include "GenericHashBlob.h"
 #include "types.h"
 #include <cstdint>
 #include <cstdio>
 
+static const Self::ValueSerializer<PostingList>
+    PostingListSerializer(PostingList::PostingListBytesRequired, PostingList::WritePostingList);
+
+// might have to change this to convert to cstring for parsed object 
 void IndexChunkWriter::insert(HtmlParser &&parsed_object, LinkData &&data) {
     link_data_list.pushBack(data);
     const DocumentNumber doc_num = static_cast<DocumentNumber>(link_data_list.size());
@@ -47,8 +52,14 @@ void IndexChunkWriter::write(const std::string &filepath) {
 
     // write dictionary info
     fwrite(&num_tokens, sizeof(std::size_t), 1, f);
-    // TODO: add size func and write out inverted_word_index
-    // fwrite(&inverted_word_index.size(), sizeof(std::size_t), 1, f);
+    size_t unique_tokens = inverted_word_index.GetUniqueKeys();
+    fwrite(&unique_tokens, sizeof(std::size_t), 1, f);
 
+    long offset = ftell(f); // returns the current byte pos which GenericHashFile will use to write the blob
     fclose(f);
+
+    inverted_word_index.Optimize();
+
+    // getting errors because our HashTable is using std::string for Key instead of the const char * that GenericHashFile expects 
+    // Self::GenericHashFile dictionary_writer(filepath.c_str(), &inverted_word_index, PostingListSerializer, static_cast<size_t>(offset));
 }

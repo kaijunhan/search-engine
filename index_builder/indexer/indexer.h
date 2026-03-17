@@ -3,8 +3,10 @@
 #include "HashTable.h"
 #include "HtmlParser.h"
 #include "index_types.h"
+#include "../../common/hashing_structures/GenericHashBlob.h"
 #include <string>
 #include <vector>
+#include <cstring>
 
 // TODO: keep track of every word for now, but think about what unique set of words to track instead
 class IndexChunkWriter {
