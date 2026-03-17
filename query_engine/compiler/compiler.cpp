@@ -140,3 +140,20 @@ Self::string NestedConstraint::debugString(size_t indent){
     s += content->debugString(indent+1);
     return s;
 }
+
+TupleList::~TupleList(){
+    Tuple* node = left;
+    while (node != nullptr){
+        Tuple* next = node->next;
+        delete node;
+        node = next;
+    }
+}
+
+SimpleConstraint::~SimpleConstraint(){
+    delete content;
+}
+
+NestedConstraint::~NestedConstraint(){
+    delete content;
+}

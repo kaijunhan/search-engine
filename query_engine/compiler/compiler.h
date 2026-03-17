@@ -21,6 +21,7 @@ public:
    Tuple* left = nullptr;
    Tuple* right = nullptr;
    void append(Tuple* t);
+   ~TupleList();
 };
 
 class Constraint : public TupleList {
@@ -41,6 +42,7 @@ public:
    Tuple* content = nullptr;
    ISR* Compile();
    Self::string debugString(size_t indent = 0);
+   ~SimpleConstraint();
 };
 
 class Phrase : public TupleList {
@@ -61,4 +63,5 @@ public:
    Constraint* content = nullptr;
    ISR* Compile();
    Self::string debugString(size_t indent = 0);
+   ~NestedConstraint();
 };
