@@ -22,6 +22,7 @@ Self::string indentation(size_t indent){
     for (size_t i = 0; i<indent; i++){
         s.pushBack(' ');
         s.pushBack(' ');
+        s.pushBack(' ');
     }
     return s;
 }
@@ -35,10 +36,14 @@ ISR* Constraint::Compile(){
 }
 
 Self::string Constraint::debugString(size_t indent){
+    if (left == right){
+        return left->debugString(indent);
+    }
+    
     Self::string s = indentation(indent);
     s += "OR\n";
     for (Tuple* node = left; node!=nullptr; node = node->next){
-        s += node->debugString(indent+1);
+        s += node->debugString(indent + 1);
     }
     return s;
 }
@@ -52,10 +57,14 @@ ISR* BaseConstraint::Compile(){
 }
 
 Self::string BaseConstraint::debugString(size_t indent){
+    if (left == right){
+        return left->debugString(indent);
+    }
+
     Self::string s = indentation(indent);
     s += "AND\n";
     for (Tuple* node = left; node!=nullptr; node = node->next){
-        s += node->debugString(indent+1);
+        s += node->debugString(indent + 1);
     }
     return s;
 }
@@ -93,6 +102,10 @@ ISR* Phrase::Compile(){
 }
 
 Self::string Phrase::debugString(size_t indent){
+    if (left == right){
+        return left->debugString(indent);
+    }
+
     Self::string s = indentation(indent);
     s += "Phrase\n";
     for (Tuple* node = left; node!=nullptr; node = node->next){
