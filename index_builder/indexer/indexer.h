@@ -36,8 +36,8 @@ class IndexChunkWriter {
 
     IndexChunkWriter()
         : num_tokens(0), link_data_list(),
-          inverted_word_index([](const Self::string a, const Self::string b) { return a == b; },
-                              [](const Self::string key) { return key.hash(); }, 1024) {};
+          inverted_word_index([](const Self::string &a, const Self::string &b) { return a == b; },
+                              [](const Self::string &key) { return key.hash(); }, 1024) {};
 
   private:
     std::size_t num_tokens;

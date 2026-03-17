@@ -12,8 +12,8 @@ FrontierQueue &FrontierQueue::make(const Self::string &folder) {
         throw std::runtime_error("Frontier folder does not exist\n");
     }
     static Self::HashTable<Self::string, Self::UniquePtr<FrontierQueue>> queue_list(
-        [](const Self::string a, const Self::string b) { return a == b; },
-        [](const Self::string key) { return key.hash(); }, 32);
+        [](const Self::string &a, const Self::string &b) { return a == b; },
+        [](const Self::string &key) { return key.hash(); }, 32);
     if (queue_list.Find(folder) == nullptr) {
         queue_list[folder] = Self::UniquePtr<FrontierQueue>::make(folder);
     }
