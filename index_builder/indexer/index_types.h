@@ -14,21 +14,19 @@ Represents a token and all its associated data
 class PostingList {
   public:
     /**
-     * EFFECT: writes representation of this posting list to buffer
-     Disk layout:
-     size_t size;
-     size_t num_occurrences;
-     uint32_t num_doc_occurrences;
-     size_t post_offset; // used to init *posts
-     Index stuff; // init *index to point to past post_offset
-     All posts in contiguous byte sequence block;
+     * EFFECT: specifies how large this posting list is
      */
-    void write(char *buffer);
+    static size_t PostingListBytesRequired(const PostingList &pl);
 
     /**
-     * EFFECT: returns the post at the given word location
+     * EFFECT: writes representation of this posting list to buffer
      */
-    Post *seek(uint32_t word_location);
+    static char *WritePostingList(char *buffer, char *bufferEnd, const PostingList &pl);
+
+    /**
+     * EFFECT: deserializes the raw bytes into a PostingList
+     */
+    static PostingList ReadPostingList(const char *buffer);
 
     /**
      * EFFECT: add a new post and track newly seen docs

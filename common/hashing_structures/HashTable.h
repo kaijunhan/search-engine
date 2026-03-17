@@ -11,7 +11,11 @@
 // using std::size_t;
 
 // You may add additional members or helper functions.
+
 namespace Self {
+
+    class HashBlob;
+    class GenericHashBlob;
 
     template <typename Key, typename Value>
     class Tuple {
@@ -48,8 +52,7 @@ namespace Self {
 
         friend class Iterator;
         friend class HashBlob;
-
-        // YOUR CODE HERE
+        friend class GenericHashBlob;
 
       public:
         Tuple<Key, Value> *Find(const Key &k, const Value &initialValue) {

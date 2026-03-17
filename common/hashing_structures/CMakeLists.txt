@@ -1,6 +1,6 @@
-file(GLOB HashBlob_HashTable *.cpp)
+file(GLOB HashBlob_HashTable_SRC *.cpp)
 
-add_library(hashing_structures ${HashBlob_HashTable})
+add_library(hashing_structures ${HashBlob_HashTable_SRC})
 
 target_include_directories(hashing_structures
     PUBLIC

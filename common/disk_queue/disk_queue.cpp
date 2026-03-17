@@ -64,9 +64,7 @@ void DiskQueue::push_back(const LinkData &data) {
     const uint32_t size = data.encodingSize();
     const uint32_t total = sizeof(uint32_t) + size;
 
-    // check if fits — 0 sentinel also needs sizeof(uint32_t) space for chunk boundary marker
     if (metadata->last_chunk_offset + total + sizeof(uint32_t) > FILESIZE) {
-        // write 0 sentinel to mark end of chunk
         uint32_t sentinel = 0;
         memcpy(end_chunk + metadata->last_chunk_offset, &sentinel, sizeof(uint32_t));
         createFile(metadata->num_created++);
@@ -74,7 +72,6 @@ void DiskQueue::push_back(const LinkData &data) {
         metadata->last_chunk_offset = 0;
         return push_back(data);
     }
-    // write size header then data
     memcpy(end_chunk + metadata->last_chunk_offset, &size, sizeof(uint32_t));
     data.write(end_chunk + metadata->last_chunk_offset + sizeof(uint32_t), end_chunk + FILESIZE);
     metadata->last_chunk_offset += total;
@@ -90,12 +87,11 @@ LinkData DiskQueue::pop_front() {
     memcpy(&size, start, sizeof(uint32_t));
 
     if (size == 0) {
-        // sentinel — move to next chunk
         unmapRelativeChunk(0);
         deleteFile(metadata->num_deleted++);
         metadata->first_chunk_offset = 0;
         chunks.pop_front();
-        return pop_front(); // retry on new chunk
+        return pop_front();
     }
 
     auto res = LinkData(start + sizeof(uint32_t), size);
