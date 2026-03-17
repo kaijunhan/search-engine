@@ -363,4 +363,25 @@ namespace Self {
     };
 
     inline std::ostream &operator<<(std::ostream &os, const string &s) { return os << s.cstr(); }
+
+    inline string operator+(const string &lhs, const string &rhs) {
+        string result(lhs);
+        result += rhs;
+        return result;
+    }
+
+    template <typename T>
+    inline string to_string(T n) {
+        char buf[32];
+        snprintf(buf, sizeof(buf), "%lld", (long long)n);
+        return string(buf);
+    }
+
+    template <>
+    inline string to_string(double n) {
+        char buf[32];
+        snprintf(buf, sizeof(buf), "%f", n);
+        return string(buf);
+    }
+
 } // namespace Self
