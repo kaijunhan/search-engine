@@ -1,37 +1,6 @@
 #include "index_types.h"
-#include <cstdint>
-
-Post *PostingList::seek(uint32_t word_location) {
-    auto &nodes = index.skip_nodes;
-    uint32_t start_index = 0;
-    uint32_t current_loc = 0;
-
-    // Binary search to find the largest skip node with location <= target location
-    size_t left = 0, right = nodes.size();
-    while (left < right) {
-        size_t mid = left + (right - left) / 2;
-        if (nodes[mid].word_location <= word_location) {
-            left = mid + 1;
-        } else {
-            right = mid;
-        }
-    }
-    size_t idx = (left == 0) ? 0 : left - 1;
-    start_index = nodes[idx].offset / sizeof(Post);
-    current_loc = nodes[idx].word_location;
-
-    // From start_index add up deltas
-    for (size_t i = start_index; i < posts.size(); ++i) {
-        if (current_loc == word_location) {
-            return &posts[i];
-        }
-        current_loc += posts[i].delta;
-    }
-
-    return nullptr;
-}
-
 #include <cassert>
+#include <cstdint>
 #include <cstring>
 
 // Maintain disk header to store all the sizes
@@ -81,10 +50,11 @@ char *PostingList::WritePostingList(char *buffer, char *bufferEnd, const Posting
     return buffer;
 }
 
-// copy the raw bytes into a PostingList object (should we just read directly from the hashblob instead?)
+// copy the raw bytes into a PostingList object (should we just read directly from the hashblob
+// instead?)
 PostingList PostingList::ReadPostingList(const char *buffer) {
     PostingList pl;
-    
+
     // copy the header into p1
     DiskHeader header;
     std::memcpy(&header, buffer, sizeof(DiskHeader));
@@ -103,7 +73,7 @@ PostingList PostingList::ReadPostingList(const char *buffer) {
         buffer += header.num_skip_nodes * sizeof(Index::SkipNode);
     }
 
-    // copy each post into the posts vector 
+    // copy each post into the posts vector
     if (header.num_posts > 0) {
         pl.posts.reserve(header.num_posts);
         const auto *postsPtr = reinterpret_cast<const Post *>(buffer);

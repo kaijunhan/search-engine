@@ -29,16 +29,11 @@ class PostingList {
     static PostingList ReadPostingList(const char *buffer);
 
     /**
-     * EFFECT: returns the post at the given word location
-     */
-    Post *seek(uint32_t word_location);
-
-    /**
      * EFFECT: add a new post and track newly seen docs
      */
     void insertPost(WordPosition pos, DocumentNumber curr_doc);
 
-    PostingList() : num_doc_occurrences(0), prev_doc(0), index(), posts(){};
+    PostingList() : num_doc_occurrences(0), prev_doc(0), index(), posts() {};
 
   private:
     uint32_t num_doc_occurrences;
