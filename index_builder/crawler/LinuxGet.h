@@ -1,18 +1,14 @@
 #pragma once
 
+#include "StringLib.h"
 #include <cstring>
 #include <netdb.h>
 #include <openssl/ssl.h>
-#include <sstream>
-#include <string.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
-#include <vector>
 
-#include <iostream>
-
-std::string buildGetHTTPReq(const char *host, const char *path);
+Self::string buildGetHTTPReq(const char *host, const char *path);
 
 class ParsedUrl {
   public:
@@ -49,7 +45,7 @@ class SocketWrapper {
     int recv_wrapper(void *dest, size_t n);
     int send_wrapper(const void *dest, size_t n);
 
-    void read_until_header_end(std::string &buffer);
+    void read_until_header_end(Self::string &buffer);
 
   public:
     int fd;
@@ -62,7 +58,7 @@ class SocketWrapper {
 
     bool connectToAddrInfo(addrinfo *address, const char *hostname);
 
-    bool sendData(const std::string &data);
+    bool sendData(const Self::string &data);
 
-    std::string recvData(std::string &redirect_link);
+    Self::string recvData(Self::string &redirect_link);
 };

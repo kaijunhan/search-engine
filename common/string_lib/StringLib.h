@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cassert>
 #include <cstddef>  // for size_t
 #include <iostream> // for ostream
 
@@ -73,11 +74,17 @@ namespace Self {
         // EFFECTS: Returns a pointer to a null terminated C string of *this
         const char *cstr() const { return arr; }
 
+        const char *data() const { return arr; }
+        char *data() { return arr; }
+
         // Iterator Begin
         // REQUIRES: Nothing
         // MODIFIES: Nothing
         // EFFECTS: Returns a random access iterator to the start of the string
         const char *begin() const { return arr; }
+
+        char *begin() { return arr; }
+        char *end() { return arr + _size; }
 
         // Iterator End
         // REQUIRES: Nothing
@@ -285,12 +292,14 @@ namespace Self {
         }
 
         void append(const char *buf, const char *end) {
-            const int new_size = _size + end - buf;
-            if (new_size >= _capacity) {
-                while (new_size >= _capacity) {
-                    _capacity *= 2;
+            assert(buf && end && buf <= end);
+            const size_t new_size = _size + (end - buf);
+            if (new_size + 1 > _capacity) {
+                size_t new_capacity = (_capacity == 0) ? 1 : _capacity;
+                while (new_size + 1 > new_capacity) {
+                    new_capacity *= 2;
                 }
-                grow(_capacity);
+                grow(new_capacity);
             }
             while (buf < end) {
                 arr[_size++] = *buf++;
@@ -298,9 +307,31 @@ namespace Self {
             arr[_size] = '\0';
         }
 
+        void append(const char *buf, size_t n) {
+            assert(buf);
+            append(buf, buf + n);
+        }
+
         bool empty() { return _size == 0; }
 
-        const char *c_str() { return arr; }
+        void reserve(size_t new_capacity) {
+            if (new_capacity > _capacity) {
+                grow(new_capacity);
+            }
+        }
+
+        void resize(size_t new_size, char c = '\0') {
+            if (new_size > _capacity) {
+                reserve(new_size + 1);
+            }
+            if (new_size > _size) {
+                for (size_t i = _size; i < new_size; ++i) {
+                    arr[i] = c;
+                }
+            }
+            _size = new_size;
+            arr[_size] = '\0';
+        }
 
       private:
         size_t _size;
@@ -331,10 +362,5 @@ namespace Self {
         }
     };
 
-    inline std::ostream &operator<<(std::ostream &os, const string &s) {
-        // for (size_t i = 0; i < s.size(); ++i) {
-        //    os << s[i];
-        // }
-        return os << s.cstr();
-    }
+    inline std::ostream &operator<<(std::ostream &os, const string &s) { return os << s.cstr(); }
 } // namespace Self

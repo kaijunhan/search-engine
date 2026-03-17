@@ -1,8 +1,6 @@
 #pragma once
 
-#include <optional>
-#include <string>
-#include <vector>
+#include "StringLib.h"
 
 class Crawler {
   public:
@@ -12,14 +10,5 @@ class Crawler {
      * @EFFECTS: crawl specified link via HTTPS and TCP
      * @RETURNS: a buffer containing all of the contents of the HTML page crawled
      */
-    std::string crawl(const std::string &link);
-
-  private:
-    class LinkFilter {
-      public:
-        /**
-         * @EFFECT: Check if a link is desired, i.e. valid, not .png, no porn words etc.
-         */
-        bool isDesired(const std::string &link);
-    };
+    Self::string crawl(const Self::string &link);
 };

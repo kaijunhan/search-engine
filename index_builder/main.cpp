@@ -5,11 +5,11 @@
 #include "lock.h"
 #include "types.h"
 #include <atomic>
+#include <cstdlib>
+#include <ctime>
 #include <cxxopts.hpp>
 #include <fstream>
 #include <iostream>
-#include <cstdlib>
-#include <ctime>
 
 using namespace std;
 using namespace Self;
@@ -44,7 +44,6 @@ void *worker_thread(void *arg) {
         // TODO: Consider using a CV here to wake up threads if need be
         if (frontier->size() > 0) {
 
-
             auto tier = get_tier(std::rand() % 100);
 
             auto front = frontier->get(tier);
@@ -62,13 +61,15 @@ void *worker_thread(void *arg) {
 
         if (!link.empty()) {
             Crawler crawler;
-            auto crawl_result = crawler.crawl(link);
+            Self::string tmp(link.c_str()); // TODO: propogate Self::string changes, for now switch
+                                            // std to Self here
+            auto crawl_result = crawler.crawl(tmp);
 
-            //If there is some error while crawling, then we don't do anything
+            // If there is some error while crawling, then we don't do anything
             if (crawl_result.size() == 0) {
                 continue;
             }
-            HtmlParser parser(crawl_result.c_str(), crawl_result.size());
+            HtmlParser parser(crawl_result.cstr(), crawl_result.size());
 
             frontier_mutex.lock();
             for (auto &link_to_explore : parser.links) {
@@ -78,11 +79,9 @@ void *worker_thread(void *arg) {
             frontier_mutex.unlock();
 
             indexer_mutex.lock();
-            indexer.insert(
-                std::move(parser),
-                LinkData(
-                    0, std::move(
-                           crawl_result)));
+            std::string tmp_2(crawl_result.cstr()); // TODO: propogate Self::string changes, for now
+                                                    // switch back to std here
+            indexer.insert(std::move(parser), LinkData(0, std::move(tmp_2)));
             indexer_mutex.unlock();
         }
     }
@@ -91,7 +90,7 @@ void *worker_thread(void *arg) {
 
 int main(int argc, char *argv[]) {
 
-    //Seeding randomness
+    // Seeding randomness
     std::srand(std::time(0));
 
     cxxopts::Options options("IndexBuilder", "Builds the index for a search engine");
