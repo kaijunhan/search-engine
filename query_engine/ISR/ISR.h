@@ -2,7 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <string>
+#include "StringLib.h"
 #include "types.h"
 
 // struct WordAttributes {
@@ -27,8 +27,8 @@ class LinkData; // TODO: expose to cmake
 
 class PostView {
   public:
-    virtual WordPosition getStartLocation() const;
-    virtual WordPosition getEndLocation() const;
+    virtual WordPosition getStartLocation() const {return 0;};
+    virtual WordPosition getEndLocation() const {return 0;};
 };
 
 class WordView : public PostView {
@@ -52,7 +52,7 @@ class PhraseView : public PostView {
 
 class PostingListView {
   public:
-    virtual PostView *seek(WordPosition num);
+    virtual PostView *seek(WordPosition num) {return nullptr;};
 };
 
 class WordPostingListView : public PostingListView {
@@ -73,12 +73,12 @@ class DocEndPostingListView : public PostingListView {
 
 class ISR {
   public:
-    virtual PostView *getCurrentWordView();
-    virtual PostView *NextWordView();
-    virtual PostView *Seek(WordPosition num);
-    virtual WordPosition getStartNumber();
-    virtual WordPosition getEndNumber();
-    virtual uint32_t getNumOccurrences();
+    virtual PostView *getCurrentWordView(){return nullptr;}
+    virtual PostView *NextWordView(){return nullptr;}
+    virtual PostView *Seek(WordPosition num){return nullptr;}
+    virtual WordPosition getStartNumber(){return 0;}
+    virtual WordPosition getEndNumber(){return 0;}
+    virtual uint32_t getNumOccurrences(){return 0;}
 };
 
 class WordISR : public ISR {
