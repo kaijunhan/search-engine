@@ -261,6 +261,78 @@ namespace Self {
             return npos;
         }
 
+        
+        size_t find(char c, size_t pos = 0) const {
+            for(size_t i = pos; i < _size; ++i) {
+                if(arr[i] == c) {
+                    return i;
+                }
+            }
+
+            return npos;
+        }
+
+
+        // Searches the string for the last occurrence of the sequence specified by its arguments.
+        // REQUIRES:
+        // MODIFIES:
+        // EFFECTS:
+        size_t rfind(const string &str, size_t pos = npos) const {
+            if (str._size > _size)
+                return npos;
+            if (str._size == 0)
+                return pos;
+            
+            for (size_t i = std::min(_size - str._size, pos); i != npos; --i) {
+                size_t curr = 0;                
+                while (curr < str._size && arr[i + curr] == str.arr[curr]) {
+                    curr++;
+                }
+                if (curr == str._size) {
+                    return i;
+                }
+            }
+
+            return npos;
+        }
+
+        size_t rfind(const char *s, size_t pos = npos) const {
+            if (s == nullptr)
+                return npos;
+
+            // get length of s
+            size_t s_len = 0;
+            while (s[s_len] != '\0')
+                ++s_len;
+
+            if (s_len == 0)
+                return pos;
+            if (s_len > _size)
+                return npos;
+
+            for (size_t i = std::min(_size - s_len, pos); i != npos; --i) {
+                size_t curr = 0;
+                while (curr < s_len && arr[i + curr] == s[curr]) {
+                    ++curr;
+                }
+                if (curr == s_len)
+                    return i;
+            }
+
+            return npos;
+        }
+
+        size_t rfind(char c, size_t pos = npos) const {
+            for (size_t i = std::min(_size - 1, pos); i != npos; --i) {
+                if(arr[i] == c) {
+                    return i;
+                }
+            }
+
+            return npos;
+        }
+
+
         // Searches the string for the first character that matches any of the characters specified
         // in its arguments. REQUIRES: MODIFIES: EFFECTS:
 

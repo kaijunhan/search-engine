@@ -273,6 +273,12 @@ void testFindCString() {
     std::cout << "testFindCString passed\n";
 }
 
+void testFindCharacter() {
+    Self::string s("hello world");
+    char c = 'o';
+    assert(s.find(c) == 4);
+}
+
 void testFindFirstOf() {
     Self::string s("hello world");
     Self::string chars("aeiou");
@@ -292,6 +298,48 @@ void testFindFirstOfNotFound() {
     assert(s.find_first_of(chars) == Self::string::npos);
     std::cout << "testFindFirstOfNotFound passed\n";
 }
+
+// -----------------------------------------------------------------------
+// RFind Tests
+// -----------------------------------------------------------------------
+
+void testReverseFindString() {
+    Self::string s("hello world");
+    Self::string sub("world");
+    size_t pos = s.rfind(sub);
+    std::cout << pos << '\n';
+    assert(pos == 6);
+    std::cout << "testReverseFindString passed\n";
+}
+
+void testReverseFindStringNotFound() {
+    Self::string s("hello world");
+    Self::string sub("xyz");
+    assert(s.rfind(sub) == Self::string::npos);
+    std::cout << "testReverseFindStringNotFound passed\n";
+}
+
+void testReverseFindStringWithPos() {
+    Self::string s("abcabc");
+    Self::string sub("abc");
+    assert(s.rfind(sub, 2) == 0); // skip last occurrence
+    std::cout << "testReverseFindStringWithPos passed\n";
+}
+
+void testReverseFindCharacter() {
+    Self::string s("hello world");
+    char c = 'o';
+    size_t pos = s.rfind(c);
+    assert(pos == 7);
+}
+
+void testReverseFindCString() {
+    Self::string s("hello world");
+    assert(s.rfind("world") == 6);
+    assert(s.rfind("xyz") == Self::string::npos);
+    std::cout << "testReverseFindCString passed\n";
+}
+
 
 // -----------------------------------------------------------------------
 // Substr Tests
@@ -506,10 +554,18 @@ int main() {
     testFindString();
     testFindStringNotFound();
     testFindStringWithPos();
+    testFindCharacter();
     testFindCString();
     testFindFirstOf();
     testFindFirstOfCString();
     testFindFirstOfNotFound();
+
+    //RFind
+    testReverseFindString();
+    testReverseFindStringNotFound();
+    testReverseFindCharacter();
+    testReverseFindStringWithPos();
+    testReverseFindCString();
 
     // Substr
     testSubstr();
