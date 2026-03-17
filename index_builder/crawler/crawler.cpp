@@ -1,9 +1,8 @@
 
 #include "crawler.h"
 #include "LinuxGet.h"
-#include <iostream>
 
-std::string Crawler::crawl(const std::string &link) {
+Self::string Crawler::crawl(const Self::string &link) {
     /*
     1.) Check whether the link is HTTP or HTTPS
     2.) Depending on what sort of link we have, we send a GET request, and receive the response
@@ -14,13 +13,13 @@ std::string Crawler::crawl(const std::string &link) {
 
     bool is_ssl = link[4] == 's';
 
-    std::string buffer;
+    Self::string buffer;
 
-    std::string redirect_link = link;
+    Self::string redirect_link = link;
 
     while (!redirect_link.empty()) {
 
-        ParsedUrl url(redirect_link.c_str());
+        ParsedUrl url(redirect_link.cstr());
 
         auto addr_info = AddrInfoWrapper(url.Host, url.Port);
 

@@ -394,6 +394,83 @@ void testManyCopyAssignments() {
     std::cout << "testManyCopyAssignments passed\n";
 }
 
+// -----------------------------------------------------------------------
+// Reserve / Resize Tests
+// -----------------------------------------------------------------------
+
+void testReserve() {
+    Self::string s;
+    s.reserve(100);
+    assert(s.size() == 0); // size unchanged
+    assert(s.empty());
+    // should not shrink
+    s.reserve(10);
+    std::cout << "testReserve passed\n";
+}
+
+void testReservePreservesContents() {
+    Self::string s("hello");
+    s.reserve(100);
+    assert(s == "hello");
+    assert(s.size() == 5);
+    assert(s.cstr()[5] == '\0');
+    std::cout << "testReservePreservesContents passed\n";
+}
+
+void testResizeGrow() {
+    Self::string s("hello");
+    s.resize(10, 'x');
+    assert(s.size() == 10);
+    assert(s[0] == 'h');
+    assert(s[4] == 'o');
+    assert(s[5] == 'x');
+    assert(s[9] == 'x');
+    assert(s.cstr()[10] == '\0');
+    std::cout << "testResizeGrow passed\n";
+}
+
+void testResizeShrink() {
+    Self::string s("hello world");
+    s.resize(5);
+    assert(s.size() == 5);
+    assert(s == "hello");
+    assert(s.cstr()[5] == '\0');
+    std::cout << "testResizeShrink passed\n";
+}
+
+void testResizeToZero() {
+    Self::string s("hello");
+    s.resize(0);
+    assert(s.size() == 0);
+    assert(s.empty());
+    assert(s.cstr()[0] == '\0');
+    std::cout << "testResizeToZero passed\n";
+}
+
+void testResizeDefaultFill() {
+    Self::string s("hi");
+    s.resize(5); // default fill is '\0'
+    assert(s.size() == 5);
+    assert(s[0] == 'h');
+    assert(s[1] == 'i');
+    assert(s[2] == '\0');
+    assert(s[3] == '\0');
+    assert(s[4] == '\0');
+    std::cout << "testResizeDefaultFill passed\n";
+}
+
+void testReserveAfterPushBack() {
+    Self::string s;
+    s.reserve(1000);
+    for (int i = 0; i < 100; ++i) {
+        s.pushBack('a');
+    }
+    // should not have reallocated
+    assert(s.size() == 100);
+    assert(s.cstr()[100] == '\0');
+    std::cout << "testReserveAfterPushBack passed\n";
+}
+
 int main() {
     // Constructor tests
     testDefaultConstructor();
@@ -449,6 +526,15 @@ int main() {
     // Stress
     testLargeAppend();
     testManyCopyAssignments();
+
+    // Resize/reserve
+    testReserve();
+    testReservePreservesContents();
+    testResizeGrow();
+    testResizeShrink();
+    testResizeToZero();
+    testResizeDefaultFill();
+    testReserveAfterPushBack();
 
     std::cout << "\nAll string tests passed!\n\n";
     return 0;

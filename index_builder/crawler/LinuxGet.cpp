@@ -3,9 +3,6 @@
 #include <cassert>
 #include <netdb.h>
 #include <openssl/ssl.h>
-#include <optional>
-#include <sstream>
-#include <string.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -28,15 +25,28 @@ AddrInfoWrapper::~AddrInfoWrapper() {
     }
 }
 
-std::string buildGetHTTPReq(const char *host, const char *path) {
-    std::ostringstream oss;
-    oss << "GET /" << path << " HTTP/1.1\r\n"
-        << "Host: " << host << "\r\n"
-        << "User-Agent: LinuxGetUrl/2.0 closedaiengine@umich.edu (Linux)\r\n"
-        << "Accept: */*\r\n"
-        << "Accept-Encoding: identity\r\n"
-        << "Connection: close\r\n\r\n";
-    return oss.str(); // C++17 should do RVO
+Self::string buildGetHTTPReq(const char *host, const char *path) {
+    size_t host_len = 0;
+    while (host[host_len])
+        ++host_len;
+    size_t path_len = 0;
+    while (path[path_len])
+        ++path_len;
+    const size_t estimated = 128 + host_len + path_len; // 128 for fixed parts
+
+    Self::string req;
+    req.reserve(estimated);
+    req += "GET /";
+    req += path;
+    req += " HTTP/1.1\r\n";
+    req += "Host: ";
+    req += host;
+    req += "\r\n";
+    req += "User-Agent: LinuxGetUrl/2.0 closedaiengine@umich.edu (Linux)\r\n";
+    req += "Accept: */*\r\n";
+    req += "Accept-Encoding: identity\r\n";
+    req += "Connection: close\r\n\r\n";
+    return req;
 }
 
 ParsedUrl::ParsedUrl(const char *url) {
@@ -155,7 +165,7 @@ bool SocketWrapper::connectToAddrInfo(addrinfo *address, const char *hostname) {
     return false;
 }
 
-bool SocketWrapper::sendData(const std::string &data) {
+bool SocketWrapper::sendData(const Self::string &data) {
     size_t total = 0;
     const auto len = data.size();
     while (total < len) {
@@ -171,17 +181,17 @@ bool SocketWrapper::sendData(const std::string &data) {
     return true;
 }
 
-void SocketWrapper::read_until_header_end(std::string &buffer) {
+void SocketWrapper::read_until_header_end(Self::string &buffer) {
     char buf;
     while (!(buffer.size() >= 4 &&
              (buffer[buffer.size() - 1] == '\n' && buffer[buffer.size() - 2] == '\r' &&
               buffer[buffer.size() - 3] == '\n' && buffer[buffer.size() - 4] == '\r'))) {
         recv_wrapper(&buf, 1);
-        buffer.push_back(buf);
+        buffer.pushBack(buf);
     }
 }
 
-void to_lower(std::string &str) {
+void to_lower(Self::string &str) {
     for (char &c : str) {
         if (c >= 'A' && c <= 'Z') {
             c += 32;
@@ -189,16 +199,15 @@ void to_lower(std::string &str) {
     }
 }
 
-std::optional<std::string> get_header_value(const std::string &response_header,
-                                            std::string &search_string) {
+Self::string get_header_value(const Self::string &response_header, Self::string &search_string) {
     size_t regular_index = response_header.find(search_string);
     to_lower(search_string);
     size_t lowercase_index = response_header.find(search_string);
 
     size_t header_index = std::min(regular_index, lowercase_index);
 
-    if (header_index == std::string::npos) {
-        return std::nullopt;
+    if (header_index == Self::string::npos) {
+        return Self::string{};
     }
 
     header_index += search_string.size();
@@ -207,7 +216,7 @@ std::optional<std::string> get_header_value(const std::string &response_header,
     return response_header.substr(header_index, end_index - header_index);
 }
 
-std::string gzip_decompress(std::string &buff) {
+Self::string gzip_decompress(Self::string &buff) {
 
     int ret;
     unsigned have;
@@ -228,7 +237,7 @@ std::string gzip_decompress(std::string &buff) {
     size_t bytes_remaining = buff.size();
     const char *current_pos = buff.data();
     Self::vector<unsigned char> out(CHUNK);
-    std::string decompressed;
+    Self::string decompressed;
 
     do { // decompress until deflate stream ends or eof
         size_t chunk_size = std::min(bytes_remaining, (size_t)CHUNK);
@@ -268,26 +277,26 @@ std::string gzip_decompress(std::string &buff) {
     return decompressed;
 }
 
-std::string SocketWrapper::recvData(std::string &redirect_link) {
-    std::string response_header;
-    std::string content_buffer;
+Self::string SocketWrapper::recvData(Self::string &redirect_link) {
+    Self::string response_header;
+    Self::string content_buffer;
 
     char buf;
     read_until_header_end(response_header);
 
     // If the response is not a 200 OK and not a redirect, then we cannot process
 
-    if (response_header.find("200 OK") == std::string::npos &&
-        response_header.find("301 Moved Permanently") == std::string::npos) {
+    if (response_header.find("200 OK") == Self::string::npos &&
+        response_header.find("301 Moved Permanently") == Self::string::npos) {
         return content_buffer;
     }
 
-    if (response_header.find("301 Moved Permanently") != std::string::npos) {
+    if (response_header.find("301 Moved Permanently") != Self::string::npos) {
 
-        std::string header = "Location: ";
+        Self::string header = "Location: ";
         auto result = get_header_value(response_header, header);
-        if (result.has_value()) {
-            redirect_link = result.value();
+        if (!result.empty()) {
+            redirect_link = result;
         }
 
         return content_buffer;
@@ -297,17 +306,17 @@ std::string SocketWrapper::recvData(std::string &redirect_link) {
     redirect_link = "";
 
     // Find Content-Length: xxxxx part of header
-    std::string con_length = "Content-Length: ";
-    std::string trans_encoding = "Transfer-Encoding: ";
-    std::string con_encoding = "Content-Encoding: ";
+    Self::string con_length = "Content-Length: ";
+    Self::string trans_encoding = "Transfer-Encoding: ";
+    Self::string con_encoding = "Content-Encoding: ";
 
     auto content_length_result = get_header_value(response_header, con_length);
     auto transfer_encoding_result = get_header_value(response_header, trans_encoding);
     auto content_encoding_result = get_header_value(response_header, con_encoding);
 
-    if (content_length_result.has_value()) {
+    if (!content_length_result.empty()) {
 
-        int content_length = std::stoi(content_length_result.value());
+        int content_length = std::atoi(content_length_result.cstr());
         content_buffer.resize(content_length);
 
         int bytes_recv = 0;
@@ -316,17 +325,17 @@ std::string SocketWrapper::recvData(std::string &redirect_link) {
             bytes_recv += recv_wrapper(content_buffer.data() + bytes_recv, content_length);
         } while (bytes_recv < content_length);
 
-        if (content_encoding_result.has_value()) {
+        if (!content_encoding_result.empty()) {
 
-            std::string encoding = content_encoding_result.value();
+            Self::string encoding = content_encoding_result;
             if (encoding == "gzip") {
                 return gzip_decompress(content_buffer);
             }
         }
 
-    } else if (transfer_encoding_result.has_value()) {
+    } else if (!transfer_encoding_result.empty()) {
 
-        std::string encoding_type = transfer_encoding_result.value();
+        Self::string encoding_type = transfer_encoding_result;
 
         /*
         Each chunk is some data followed by \r\n
