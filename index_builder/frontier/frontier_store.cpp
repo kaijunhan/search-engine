@@ -1,26 +1,30 @@
-#include "frontier_queue.h"
+#include "frontier_store.h"
 #include "HashTable.h"
 #include "disk_queue.h"
+#include "lock.h"
 #include "smart_ptr/smart_ptr.h"
 #include "types.h"
 #include <cassert>
+#include <optional>
 #include <stdexcept>
 
-FrontierQueue &FrontierQueue::make(const Self::string &folder) {
+FrontierStore &FrontierStore::make(const Self::string &folder) {
+    static Self::Mutex make_mutex;
+    Self::LockGuard guard(make_mutex);
     static struct stat st;
     if (stat(folder.cstr(), &st) == 0 && S_ISREG(st.st_mode)) {
         throw std::runtime_error("Frontier folder does not exist\n");
     }
-    static Self::HashTable<Self::string, Self::UniquePtr<FrontierQueue>> queue_list(
+    static Self::HashTable<Self::string, Self::UniquePtr<FrontierStore>> queue_list(
         [](const Self::string &a, const Self::string &b) { return a == b; },
         [](const Self::string &key) { return key.hash(); }, 32);
     if (queue_list.Find(folder) == nullptr) {
-        queue_list[folder] = Self::UniquePtr<FrontierQueue>::make(folder);
+        queue_list[folder] = Self::UniquePtr<FrontierStore>::make(folder);
     }
     return *queue_list[folder];
 }
 
-FrontierQueue::FrontierQueue(const Self::string &path) : _size(0), folder(path) {
+FrontierStore::FrontierStore(const Self::string &path) : _size(0), folder(path) {
     // create subfolders if not present
     static struct stat st;
     for (const auto &subfolder_tier : subfolder_tiers) {
@@ -43,13 +47,19 @@ FrontierQueue::FrontierQueue(const Self::string &path) : _size(0), folder(path) 
     }
 }
 
-void FrontierQueue::insert(const LinkData &data, const LinkTierList tier) {
-    queues[static_cast<int>(tier)]->push_back(data);
+void FrontierStore::insert(const LinkData &data, const LinkTierList tier) {
+    const auto index = static_cast<int>(tier);
+    Self::LockGuard guard(mutexes[index]);
+    queues[index]->push(data);
     _size++;
 }
 
-LinkData FrontierQueue::get(const LinkTierList tier) {
-    assert(size(tier) > 0);
+std::optional<LinkData> FrontierStore::get(const LinkTierList tier) {
+    const auto index = static_cast<int>(tier);
+    Self::LockGuard guard(mutexes[index]);
+    if (queues[index]->size() == 0) {
+        return std::nullopt;
+    }
     _size--;
-    return queues[static_cast<int>(tier)]->pop_front();
+    return queues[index]->pop();
 }

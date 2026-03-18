@@ -1,8 +1,8 @@
 /**
- * Test for FrontierQueue
+ * Test for FrontierStore
  */
 #include "cxxopts.hpp"
-#include "frontier_queue.h"
+#include "frontier_store.h"
 #include "types.h"
 #include <cassert>
 #include <dirent.h>
@@ -43,12 +43,12 @@ void initFolder(const string &folder) {
 void testInsertAndGetSingleTier(const string &base) {
     const string folder = base + "/single";
     initFolder(folder);
-    FrontierQueue &q = FrontierQueue::make(folder);
+    FrontierStore &q = FrontierStore::make(folder);
     LinkData in(1, "https://testurl.com");
     q.insert(in, LinkTierList::A_tier);
     assert(q.size(LinkTierList::A_tier) == 1);
     assert(q.size() >= 1);
-    LinkData out = q.get(LinkTierList::A_tier);
+    LinkData out = *q.get(LinkTierList::A_tier);
     assert(out.getDist() == in.getDist());
     assert(out.getLink() == in.getLink());
     assert(q.size(LinkTierList::A_tier) == 0);
@@ -58,8 +58,8 @@ void testInsertAndGetSingleTier(const string &base) {
 void testSizeTrackingPerTier(const string &base) {
     const string folder = base + "/size";
     initFolder(folder);
-    FrontierQueue &q = FrontierQueue::make(folder);
-    for (const auto tier : FrontierQueue::subfolder_tiers) {
+    FrontierStore &q = FrontierStore::make(folder);
+    for (const auto tier : FrontierStore::subfolder_tiers) {
         assert(q.size(tier) == 0);
     }
     q.insert(LinkData(1, "https://s.com"), LinkTierList::S_tier);
@@ -72,7 +72,7 @@ void testSizeTrackingPerTier(const string &base) {
     assert(q.size(LinkTierList::C_tier) == 0);
     assert(q.size(LinkTierList::D_tier) == 0);
     assert(q.size() == 4);
-    for (const auto tier : FrontierQueue::subfolder_tiers) {
+    for (const auto tier : FrontierStore::subfolder_tiers) {
         while (q.size(tier))
             q.get(tier);
     }
@@ -83,7 +83,7 @@ void testSizeTrackingPerTier(const string &base) {
 void testFIFOPerTier(const string &base) {
     const string folder = base + "/fifo";
     initFolder(folder);
-    FrontierQueue &q = FrontierQueue::make(folder);
+    FrontierStore &q = FrontierStore::make(folder);
     vector<LinkData> inserted;
     for (int i = 0; i < 10; ++i) {
         LinkData d(static_cast<uint8_t>(i), "https://url" + to_string(i) + ".com");
@@ -91,7 +91,7 @@ void testFIFOPerTier(const string &base) {
         inserted.push_back(d);
     }
     for (int i = 0; i < 10; ++i) {
-        LinkData out = q.get(LinkTierList::B_tier);
+        LinkData out = *q.get(LinkTierList::B_tier);
         assert(out.getDist() == inserted[i].getDist());
         assert(out.getLink() == inserted[i].getLink());
     }
@@ -102,16 +102,16 @@ void testFIFOPerTier(const string &base) {
 void testAllTiers(const string &base) {
     const string folder = base + "/alltiers";
     initFolder(folder);
-    FrontierQueue &q = FrontierQueue::make(folder);
-    for (int i = 0; i < FrontierQueue::NUM_TIERS; ++i) {
+    FrontierStore &q = FrontierStore::make(folder);
+    for (int i = 0; i < FrontierStore::NUM_TIERS; ++i) {
         auto tier = static_cast<LinkTierList>(i);
         q.insert(LinkData(static_cast<uint8_t>(i), "https://tier" + to_string(i) + ".com"), tier);
     }
-    assert(q.size() == FrontierQueue::NUM_TIERS);
-    for (int i = 0; i < FrontierQueue::NUM_TIERS; ++i) {
+    assert(q.size() == FrontierStore::NUM_TIERS);
+    for (int i = 0; i < FrontierStore::NUM_TIERS; ++i) {
         auto tier = static_cast<LinkTierList>(i);
         assert(q.size(tier) == 1);
-        LinkData out = q.get(tier);
+        LinkData out = *q.get(tier);
         assert(out.getDist() == static_cast<uint8_t>(i));
         assert(out.getLink() == "https://tier" + to_string(i) + ".com");
         assert(q.size(tier) == 0);
@@ -123,16 +123,16 @@ void testAllTiers(const string &base) {
 void testTotalSizeAggregation(const string &base) {
     const string folder = base + "/aggregation";
     initFolder(folder);
-    FrontierQueue &q = FrontierQueue::make(folder);
+    FrontierStore &q = FrontierStore::make(folder);
     size_t expected_total = 0;
     for (int i = 0; i < 50; ++i) {
-        auto tier = static_cast<LinkTierList>(i % FrontierQueue::NUM_TIERS);
+        auto tier = static_cast<LinkTierList>(i % FrontierStore::NUM_TIERS);
         q.insert(LinkData(1, "https://url" + to_string(i) + ".com"), tier);
         ++expected_total;
         assert(q.size() == expected_total);
     }
     while (q.size()) {
-        auto tier = static_cast<LinkTierList>(rand() % FrontierQueue::NUM_TIERS);
+        auto tier = static_cast<LinkTierList>(rand() % FrontierStore::NUM_TIERS);
         if (q.size(tier)) {
             q.get(tier);
             --expected_total;
@@ -147,19 +147,19 @@ void testPersistence(const string &base) {
     const string folder = base + "/persist";
     initFolder(folder);
     {
-        FrontierQueue &q = FrontierQueue::make(folder);
+        FrontierStore &q = FrontierStore::make(folder);
         q.insert(LinkData(1, "https://persist-s.com"), LinkTierList::S_tier);
         q.insert(LinkData(2, "https://persist-a.com"), LinkTierList::A_tier);
         assert(q.size() == 2);
     }
     {
-        FrontierQueue &q = FrontierQueue::make(folder);
+        FrontierStore &q = FrontierStore::make(folder);
         assert(q.size() == 2);
         assert(q.size(LinkTierList::S_tier) == 1);
         assert(q.size(LinkTierList::A_tier) == 1);
-        LinkData s = q.get(LinkTierList::S_tier);
+        LinkData s = *q.get(LinkTierList::S_tier);
         assert(s.getLink() == "https://persist-s.com");
-        LinkData a = q.get(LinkTierList::A_tier);
+        LinkData a = *q.get(LinkTierList::A_tier);
         assert(a.getLink() == "https://persist-a.com");
         assert(q.size() == 0);
     }
@@ -167,7 +167,7 @@ void testPersistence(const string &base) {
 }
 
 int main(int argc, char *argv[]) {
-    cxxopts::Options options("FrontierQueueTest", "Test FrontierQueue");
+    cxxopts::Options options("FrontierStoreTest", "Test FrontierStore");
     options.add_options()("h,help", "Print help")(
         "f,folder", "Folder to use for tests",
         cxxopts::value<string>()->default_value("/tmp/test_frontier_queue"));
@@ -186,6 +186,6 @@ int main(int argc, char *argv[]) {
     testTotalSizeAggregation(folder);
     testPersistence(folder);
 
-    cout << "\nAll FrontierQueue tests passed!\n";
+    cout << "\nAll FrontierStore tests passed!\n";
     return 0;
 }

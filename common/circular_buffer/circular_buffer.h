@@ -1,6 +1,9 @@
+#pragma once
 #include <cassert>
 #include <cstdint>
+#include <new>
 #include <stdexcept>
+#include <utility>
 
 template <class T>
 class CircularBuffer {
@@ -29,6 +32,8 @@ class CircularBuffer {
     }
 
     void resize(uint32_t new_size) {
+        static_assert(std::is_default_constructible_v<T>,
+                      "resize requires T to be default constructible");
         if (new_size == _size) {
             return;
         }
@@ -51,7 +56,7 @@ class CircularBuffer {
     }
 
     template <typename... Args>
-    void emplace_back(Args &&...args) {
+    void emplace(Args &&...args) {
         if (_size == capacity) {
             doubleBufferCapacity();
         }
@@ -60,13 +65,29 @@ class CircularBuffer {
         ++_size;
     }
 
-    void pop_front() {
+    template <typename U>
+    void push(U &&val) {
+        emplace(std::forward<U>(val));
+    }
+
+    void pop() {
         if (_size == 0) {
             throw std::runtime_error("Cannot pop from an empty buffer");
         }
         buffer[front].~T();
         front = (front + 1) % capacity;
         --_size;
+    }
+
+    T pull() {
+        if (_size == 0) {
+            throw std::runtime_error("Cannot pop from an empty buffer");
+        }
+        T res = std::move(buffer[front]);
+        buffer[front].~T();
+        front = (front + 1) % capacity;
+        --_size;
+        return res;
     }
 
   private:
