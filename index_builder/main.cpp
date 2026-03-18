@@ -265,8 +265,6 @@ int main(int argc, char *argv[]) {
 
     while (true) {
         Self::LockGuard guard(state.signal_mutex);
-        state.signal = MainThreadSignal::None;
-        state.refill_done_cv.broadcast();
         while (state.signal == MainThreadSignal::None) { // wait until workers need smtg
             state.signal_cv.wait(state.signal_mutex);
         }
@@ -276,6 +274,8 @@ int main(int argc, char *argv[]) {
         }
         // must be a refill signal otherwise
         refill();
+        state.signal = MainThreadSignal::None;
+        state.refill_done_cv.broadcast();
     }
 
     for (uint8_t i = 0; i < MAX_THREADS; ++i) {
