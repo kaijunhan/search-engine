@@ -31,7 +31,7 @@ class SelectionQueues {
     SelectionQueues() : queue_index(0) {}
 
     void insert(LinkData &&str) {
-        auto h = hash(str);
+        auto h = hash(str); // TODO: hash only domain and not full link
         Self::LockGuard guard(mutexes[h]);
         queues[h].push(std::move(str));
     }
