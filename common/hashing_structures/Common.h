@@ -4,19 +4,19 @@
 // Nicole Hamilton  nham@umich.edu
 
 #include "HashTable.h"
+#include "StringLib.h"
 #include "VectorLib.h"
 #include <cstdint>
-#include <string>
 
 // You may define additional helper routines here and in
 // Common.cpp.
 
 // YOUR CODE HERE
-uint64_t strHash(const char *const &key);
-uint64_t strHash(const std::string &key);
+uint64_t strHash(const char *key);
+uint64_t strHash(const Self::string &key);
 
-bool CompareEqual(const char *const &word1, const char *const &word2);
-bool CompareEqual(const std::string &word1, const std::string &word2);
+bool CompareEqual(const char *word1, const char *word2);
+bool CompareEqual(const Self::string &word1, const Self::string &word2);
 
 // Build a HashTable of strings and numbers of occurrences, given a vector
 // of strings representing the words.  You may assume the vector and the
@@ -26,15 +26,14 @@ bool CompareEqual(const std::string &word1, const std::string &word2);
 
 // Caller is responsible for deleting the Hash.
 
-Self::HashTable<const char *, size_t> *
-BuildHashTable(const Self::vector<std::string> &words,
-               uint64_t (*hash)(const char *const &key) = strHash);
+Self::HashTable<const char *, size_t> *BuildHashTable(const Self::vector<Self::string> &words,
+                                                      uint64_t (*hash)(const char *key) = strHash);
 
 // Collect words read from a file specified on the command line
 // as either individual word or whole lines in a vector of
 // strings.  Return the index of the last argv word consumed.
 
-int CollectWordsIn(int argc, char **argv, Self::vector<std::string> &words);
+int CollectWordsIn(int argc, char **argv, Self::vector<Self::string> &words);
 
 // -v (verbose) command line option.
 

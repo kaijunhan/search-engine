@@ -53,7 +53,7 @@ class SelectionQueues {
     CircularBuffer<LinkData> queues[NUM_QUEUES];
     Self::Mutex mutexes[NUM_QUEUES];
 
-    uint32_t hash(const LinkData &data) { return data.getLink().hash() % NUM_QUEUES; }
+    uint32_t hash(const LinkData &data) { return strHash(data.getLink()) % NUM_QUEUES; }
 
     static int fetchIncrMod(std::atomic<int> &num, const int range) {
         // Uses this example as a basis:

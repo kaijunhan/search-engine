@@ -5,10 +5,10 @@
 #include <cassert>
 #include <cstring>
 #include <iostream>
-#include <string>
 
 #include "Common.h"
 #include "HashTable.h"
+#include "StringLib.h"
 #include "VectorLib.h"
 
 using namespace std;
@@ -35,9 +35,9 @@ using Pair = Tuple<const char *, size_t>;
 void Search(const Hash *hashtable) {
     // Search the HashTable for words read from cin.
 
-    string word;
+    Self::string word;
     while (cin >> word) {
-        const Pair *p = hashtable->Find(word.c_str());
+        const Pair *p = hashtable->Find(word.cstr());
         cout << (p ? p->value : 0) << "   " << word << endl;
     }
 }
@@ -46,7 +46,7 @@ int main(int argc, char **argv) {
     if (argc < 2)
         Usage();
 
-    Self::vector<string> words;
+    Self::vector<Self::string> words;
 
     CollectWordsIn(argc, argv, words);
 

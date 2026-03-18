@@ -88,9 +88,9 @@ namespace Self {
         // ---- BytesRequired ----
 
         template <typename Value>
-        static size_t BytesRequired(const Bucket<std::string, Value> *b,
+        static size_t BytesRequired(const Bucket<Self::string, Value> *b,
                                     const ValueSerializer<Value> &ser) {
-            size_t base = ValueDataOffset(b->tuple.key.c_str());
+            size_t base = ValueDataOffset(b->tuple.key.cstr());
             size_t valBytes = ser.bytesRequired(b->tuple.value);
             return GenericRoundUp(base + valBytes, sizeof(size_t));
         }
@@ -116,7 +116,7 @@ namespace Self {
         // ---- Write one entry ----
 
         template <typename Value>
-        static char *Write(char *buffer, char *bufferEnd, const Bucket<std::string, Value> *b,
+        static char *Write(char *buffer, char *bufferEnd, const Bucket<Self::string, Value> *b,
                            const ValueSerializer<Value> &ser) {
             auto numBytes = BytesRequired<Value>(b, ser);
             assert(buffer + numBytes <= bufferEnd);
@@ -124,10 +124,10 @@ namespace Self {
             GenericSerialTuple *st = reinterpret_cast<GenericSerialTuple *>(buffer);
             st->Length = numBytes;
             st->HashValue = b->hashValue;
-            strcpy(st->Key, b->tuple.key.c_str());
+            strcpy(st->Key, b->tuple.key.cstr());
 
             // Write the value data after the key
-            char *valueDst = buffer + ValueDataOffset(b->tuple.key.c_str());
+            char *valueDst = buffer + ValueDataOffset(b->tuple.key.cstr());
             char *valueDstEnd = buffer + numBytes;
             ser.write(valueDst, valueDstEnd, b->tuple.value);
 
@@ -176,10 +176,12 @@ namespace Self {
             return nullptr;
         }
 
+        const GenericSerialTuple *Find(const Self::string &key) const { return Find(key.cstr()); }
+
         // ---- BytesRequired for the entire HashBlob ----
 
         template <typename Value>
-        static size_t BytesRequired(const HashTable<std::string, Value> *hashTable,
+        static size_t BytesRequired(const HashTable<Self::string, Value> *hashTable,
                                     const ValueSerializer<Value> &ser) {
 
             size_t total = 4 * sizeof(size_t); // header
@@ -204,7 +206,7 @@ namespace Self {
 
         template <typename Value>
         static GenericHashBlob *Write(GenericHashBlob *hb, size_t bytes,
-                                      const HashTable<std::string, Value> *hashTable,
+                                      const HashTable<Self::string, Value> *hashTable,
                                       const ValueSerializer<Value> &ser) {
             auto numBuckets = hashTable->numberOfBuckets;
             hb->MagicNumber = GENERIC_HASH_BLOB_MAGIC_NUMBER;
@@ -240,7 +242,7 @@ namespace Self {
         // ---- Create (malloc-based) ----
 
         template <typename Value>
-        static GenericHashBlob *Create(const HashTable<std::string, Value> *hashTable,
+        static GenericHashBlob *Create(const HashTable<Self::string, Value> *hashTable,
                                        const ValueSerializer<Value> &ser) {
             auto bytes = BytesRequired(hashTable, ser);
             GenericHashBlob *hb = reinterpret_cast<GenericHashBlob *>(malloc(bytes));

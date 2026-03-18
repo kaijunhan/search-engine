@@ -1,4 +1,5 @@
 #include "frontier_store.h"
+#include "Common.h"
 #include "HashTable.h"
 #include "disk_queue.h"
 #include "lock.h"
@@ -17,7 +18,7 @@ FrontierStore &FrontierStore::make(const Self::string &folder) {
     }
     static Self::HashTable<Self::string, Self::UniquePtr<FrontierStore>> queue_list(
         [](const Self::string &a, const Self::string &b) { return a == b; },
-        [](const Self::string &key) { return key.hash(); }, 32);
+        [](const Self::string &key) { return strHash(key); }, 32);
     if (queue_list.Find(folder) == nullptr) {
         queue_list[folder] = Self::UniquePtr<FrontierStore>::make(folder);
     }

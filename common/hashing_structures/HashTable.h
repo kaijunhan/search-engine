@@ -7,10 +7,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
-
-// using std::size_t;
-
-// You may add additional members or helper functions.
+#include <utility>
 
 namespace Self {
 
@@ -23,7 +20,7 @@ namespace Self {
         Key key;
         Value value;
 
-        Tuple(const Key &k, const Value &v) : key(k), value(v) {}
+        Tuple(const Key &k, Value v) : key(k), value(std::move(v)) {}
     };
 
     template <typename Key, typename Value>
@@ -33,39 +30,27 @@ namespace Self {
         uint64_t hashValue;
         Tuple<Key, Value> tuple;
 
-        Bucket(const Key &k, uint64_t h, const Value v)
-            : tuple(k, v), next(nullptr), hashValue(h) {}
+        Bucket(const Key &k, uint64_t h, Value v)
+            : tuple(k, std::move(v)), next(nullptr), hashValue(h) {}
     };
 
     template <typename Key, typename Value>
     class HashTable {
-      private:
-        Bucket<Key, Value> **buckets; // this is a way to declare an array of pointers
-        size_t numberOfBuckets;
-
-        uint64_t (*hash)(const Key &); // this is a pointer to a function that takes a
-                                       // Key and returns a uint64_t
-        bool (*compareEqual)(const Key &,
-                             const Key &); // points to a function that returns true if
-                                           // two arguments are equal
-        size_t uniqueKeys;
-
-        friend class Iterator;
-        friend class HashBlob;
-        friend class GenericHashBlob;
-
       public:
-        Tuple<Key, Value> *Find(const Key &k, const Value &initialValue) {
+        using KeyParam = std::conditional_t<std::is_scalar_v<Key>, Key,
+                                            const Key &>; // simple types like ptrs, int, etc. use
+                                                          // Key, complex types use const Key &
+
+        Tuple<Key, Value> *Find(const Key &k, Value initialValue) {
             // Search for the key k and return a pointer to the
             // ( key, value ) entry.  If the key is not already
             // in the hash, add it with the initial value.
 
-            // YOUR CODE HERE
             uint64_t original_hash = hash(k);
             uint64_t bucket = original_hash % numberOfBuckets;
 
             if (buckets[bucket] == nullptr) {
-                buckets[bucket] = new Bucket<Key, Value>(k, original_hash, initialValue);
+                buckets[bucket] = new Bucket<Key, Value>(k, original_hash, std::move(initialValue));
                 uniqueKeys++;
 
                 return &(buckets[bucket]->tuple);
@@ -79,7 +64,7 @@ namespace Self {
                         return &(curr->tuple);
                 }
                 if (curr->next == nullptr) { // End of list, so we need to add a new value
-                    curr->next = new Bucket<Key, Value>(k, original_hash, initialValue);
+                    curr->next = new Bucket<Key, Value>(k, original_hash, std::move(initialValue));
                     uniqueKeys++;
                     return &(curr->next->tuple);
                 }
@@ -94,7 +79,6 @@ namespace Self {
             // ( key, value ) entry.  If the key is not already
             // in the hash, return nullptr.
 
-            // YOUR CODE HERE
             uint64_t bucketHash = hash(k);
             uint64_t hash_idx = bucketHash % numberOfBuckets;
             auto curr = buckets[hash_idx];
@@ -117,8 +101,6 @@ namespace Self {
             // Grow or shrink the table as appropriate once we know the loading. A
             // goodrule of thumb is that the table size should be at least 1.5x the
             // number of unique keys.
-
-            // YOUR CODE HERE
 
             auto desiredSize = static_cast<size_t>(uniqueKeys * loading);
 
@@ -158,9 +140,9 @@ namespace Self {
         // true if the keys are equal.  The hash function should
         // return a 64-bit value.
 
-        HashTable(bool (*compareEqual)(const Key &, const Key &), uint64_t (*hash)(const Key &),
-                  size_t numberOfBuckets) {
-            // YOUR CODE HERE
+        HashTable(bool (*compareEqual)(const KeyParam, const KeyParam),
+                  uint64_t (*hash)(const KeyParam), size_t numberOfBuckets) {
+
             this->compareEqual = compareEqual;
             this->hash = hash;
             this->numberOfBuckets = numberOfBuckets;
@@ -172,7 +154,7 @@ namespace Self {
         }
 
         ~HashTable() {
-            // YOUR CODE HERE
+
             for (int i = 0; i < numberOfBuckets; i++) {
                 auto curr = buckets[i];
                 while (curr) {
@@ -188,13 +170,12 @@ namespace Self {
           private:
             friend class HashTable;
 
-            // YOUR CODE HERE
             HashTable *table;
             size_t bucketIndex;
             Bucket<Key, Value> *currentBucket;
 
             Iterator(HashTable *table, size_t bucket, Bucket<Key, Value> *b) {
-                // YOUR CODE HERE
+
                 this->currentBucket = b;
                 this->table = table;
                 bucketIndex = bucket;
@@ -206,13 +187,13 @@ namespace Self {
             ~Iterator() {}
 
             Tuple<Key, Value> &operator*() {
-                // YOUR CODE HERE
+
                 assert(currentBucket != nullptr);
                 return currentBucket->tuple;
             }
 
             Tuple<Key, Value> *operator->() const {
-                // YOUR CODE HERE
+
                 assert(currentBucket != nullptr);
                 return &(currentBucket->tuple);
             }
@@ -220,7 +201,7 @@ namespace Self {
             // Prefix ++
             Iterator &operator++() // return by reference
             {
-                // YOUR CODE HERE
+
                 if (currentBucket->next != nullptr) {
                     currentBucket = currentBucket->next;
                 } else {
@@ -239,25 +220,22 @@ namespace Self {
             // Postfix ++
             Iterator operator++(int) // return by value
             {
-                // YOUR CODE HERE
+
                 Iterator temp = *this;
                 ++(*this);
                 return temp;
             }
 
             bool operator==(const Iterator &rhs) const {
-                // YOUR CODE HERE
+
                 return this->currentBucket == rhs.currentBucket;
             }
 
-            bool operator!=(const Iterator &rhs) const {
-                // YOUR CODE HERE
-                return !(*this == rhs);
-            }
+            bool operator!=(const Iterator &rhs) const { return !(*this == rhs); }
         };
 
         Iterator begin() {
-            // YOUR CODE HERE
+
             auto curr = this->buckets[0];
             int idx = 0;
             auto num_buckets = this->numberOfBuckets;
@@ -267,13 +245,10 @@ namespace Self {
             return Iterator(this, idx - 1, curr);
         }
 
-        Iterator end() {
-            // YOUR CODE HERE
-            return Iterator(this, numberOfBuckets, nullptr);
-        }
+        Iterator end() { return Iterator(this, numberOfBuckets, nullptr); }
 
         Iterator begin() const {
-            // YOUR CODE HERE
+
             auto curr = this->buckets[0];
             int idx = 0;
             auto num_buckets = this->numberOfBuckets;
@@ -283,9 +258,19 @@ namespace Self {
             return Iterator(this, idx - 1, curr);
         }
 
-        Iterator end() const {
-            // YOUR CODE HERE
-            return Iterator(this, numberOfBuckets, nullptr);
-        }
+        Iterator end() const { return Iterator(this, numberOfBuckets, nullptr); }
+
+      private:
+        size_t numberOfBuckets;
+        size_t uniqueKeys;
+
+        Bucket<Key, Value> **buckets;
+
+        uint64_t (*hash)(KeyParam);
+        bool (*compareEqual)(KeyParam, KeyParam);
+
+        friend class Iterator;
+        friend class HashBlob;
+        friend class GenericHashBlob;
     };
 } // namespace Self

@@ -7,7 +7,6 @@
 #include <cstring>
 #include <fstream>
 #include <iostream>
-#include <string>
 
 using namespace std;
 using namespace Self;
@@ -17,21 +16,21 @@ using namespace Self;
 
 bool optVerbose = false;
 
-// You may define additional helper routines here and in
-// Common.h.
-
-// YOUR CODE HERE
-uint64_t strHash(const char *const &key) {
-    uint64_t hash = 5381;
-    auto cptr = key;
-    while (*cptr != '\0') {
-        char c = *cptr++;
-        hash = ((hash << 5) + hash) + c; // hash * 33 + c
+uint64_t strHash(const char *key) {
+    const uint8_t *data = reinterpret_cast<const uint8_t *>(key);
+    uint64_t h = 525201411107845655ULL;
+    while (*data) {
+        h ^= *data++;
+        h *= 0x5851f42d4c957f2dULL;
+        h ^= h >> 33;
     }
-    return hash;
+    h ^= h >> 33;
+    h *= 0xff51afd7ed558ccdULL;
+    h ^= h >> 33;
+    return h;
 }
 
-bool CompareEqual(const char *const &word1, const char *const &word2) {
+bool CompareEqual(const char *word1, const char *word2) {
     const char *p1 = word1;
     const char *p2 = word2;
     while (*p1 != '\0' && *p2 != '\0') {
@@ -47,15 +46,11 @@ bool CompareEqual(const char *const &word1, const char *const &word2) {
     return false;
 }
 
-uint64_t strHash(const string &key) {
-    uint64_t hash = 5381;
-    for (char c : key) {
-        hash = ((hash << 5) + hash) + c; // hash * 33 + c
-    }
-    return hash;
-}
+uint64_t strHash(const Self::string &key) { return strHash(static_cast<const char *>(key.cstr())); }
 
-bool CompareEqual(const string &word1, const string &word2) { return word1 == word2; }
+bool CompareEqual(const Self::string &word1, const Self::string &word2) {
+    return CompareEqual(word1.cstr(), word2.cstr());
+}
 
 using Hash = HashTable<const char *, size_t>;
 using Pair = Tuple<const char *, size_t>;
@@ -69,12 +64,12 @@ using Pair = Tuple<const char *, size_t>;
 
 // Caller is responsible for deleting the Hash.
 
-Hash *BuildHashTable(const Self::vector<string> &words, uint64_t (*hash)(const char *const &key)) {
+Hash *BuildHashTable(const Self::vector<Self::string> &words, uint64_t (*hash)(const char *key)) {
     // YOUR CODE HERE
     Hash *h = new Hash(&CompareEqual, hash, 4096);
 
-    for (const string &word : words) {
-        Pair *pair = h->Find(word.c_str(), 0);
+    for (const Self::string &word : words) {
+        Pair *pair = h->Find(word.cstr(), 0);
         ++(pair->value);
     }
 
@@ -85,7 +80,7 @@ Hash *BuildHashTable(const Self::vector<string> &words, uint64_t (*hash)(const c
 // as either individual word or whole lines in a vector of
 // strings.  Return the index of the last argv word consumed.
 
-int CollectWordsIn(int argc, char **argv, Self::vector<string> &words) {
+int CollectWordsIn(int argc, char **argv, Self::vector<Self::string> &words) {
     bool optLines = false;
 
     assert(argc > 1);
@@ -112,7 +107,7 @@ int CollectWordsIn(int argc, char **argv, Self::vector<string> &words) {
 
     assert(wordsin.is_open());
 
-    string word;
+    Self::string word;
     size_t sumLengths = 0;
 
     if (optLines)
