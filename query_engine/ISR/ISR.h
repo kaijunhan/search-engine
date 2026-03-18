@@ -6,6 +6,8 @@
 #include "utf8.h"
 #include <cstddef>
 #include <cstdint>
+#include "StringLib.h"
+#include "types.h"
 
 // struct WordAttributes {
 //     unsigned inURL : 1;
@@ -29,8 +31,8 @@ class LinkData; // TODO: expose to cmake
 
 class PostView {
   public:
-    virtual WordPosition getStartLocation() const;
-    virtual WordPosition getEndLocation() const;
+    virtual WordPosition getStartLocation() const {return 0;};
+    virtual WordPosition getEndLocation() const {return 0;};
 };
 
 class WordView : public PostView {
@@ -117,12 +119,12 @@ class DocEndPostingListView : public PostingListView {
 
 class ISR {
   public:
-    virtual PostView *getCurrentWordView();
-    virtual PostView *NextWordView();
-    virtual PostView *Seek(WordPosition num);
-    virtual WordPosition getStartNumber();
-    virtual WordPosition getEndNumber();
-    virtual uint32_t getNumOccurrences();
+    virtual PostView *getCurrentWordView(){return nullptr;}
+    virtual PostView *NextWordView(){return nullptr;}
+    virtual PostView *Seek(WordPosition num){return nullptr;}
+    virtual WordPosition getStartNumber(){return 0;}
+    virtual WordPosition getEndNumber(){return 0;}
+    virtual uint32_t getNumOccurrences(){return 0;}
 };
 
 class WordISR : public ISR {
@@ -131,32 +133,50 @@ class WordISR : public ISR {
 
   private:
     WordView curr_word;
+    Self::string word;
 };
 
 class PhraseISR : public ISR {
   public:
+    PhraseISR(Self::vector<ISR*>& terms_in): terms(terms_in) {}
+    PostView *NextWordView();
+    PostView *Seek(WordPosition num);
   private:
+    Self::vector<ISR*> terms;
     PhraseView curr_phrase;
 };
 
 class OrISR : public ISR {
   public:
+    OrISR(Self::vector<ISR*>& terms_in): terms(terms_in) {}
+    PostView *NextWordView();
+    PostView *Seek(WordPosition num);
   private:
-    WordView nearestTerm;
+    Self::vector<ISR*> terms;
+    int nearestTerm;
+    WordPosition nearestStartLocation;
+    WordPosition nearestEndLocation;
 };
 
 class AndISR : public ISR {
   public:
+    AndISR(Self::vector<ISR*>& terms_in): terms(terms_in) {}
+    PostView *NextWordView();
+    PostView *Seek(WordPosition num);
   private:
+    Self::vector<ISR*> terms;
     WordView nearestTerm;
     WordView farthestTerm;
 };
 
 class ContainerISR : public ISR {
   public:
-    ISR *Contained, *Excluded;
+    ISR *Contained;
+    ISR *Excluded;
     uint32_t count_contained, count_excluded;
-
+    ContainerISR(ISR* contained = nullptr, ISR* excluded = nullptr) : Contained(contained), Excluded(excluded) {}
+    PostView *NextWordView();
+    PostView *Seek(WordPosition num);
   private:
     WordView nearestTerm;
     WordView farthestTerm;
