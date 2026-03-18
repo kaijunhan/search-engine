@@ -12,7 +12,7 @@ DiskQueue::DiskQueue(const Self::string &path)
     if (stat(metadata_path.cstr(), &st) != 0) {
         // empty dir case
         createFile(0);
-        chunks.emplace_back();
+        chunks.emplace();
         initMetadata(true); // creates and mmaps metadata
         *metadata = {MAGIC_NUM, 0, 1, 0, 0, 0};
         if (msync(metadata, sizeof(ChunkMetadata), MS_SYNC) != 0) { // flush once
@@ -58,7 +58,7 @@ DiskQueue::~DiskQueue() {
     }
 }
 
-void DiskQueue::push_back(const LinkData &data) {
+void DiskQueue::push(const LinkData &data) {
     assert(chunks.size() > 0);
     char *end_chunk = getOrInitRelativeChunk(chunks.size() - 1);
 
@@ -69,9 +69,9 @@ void DiskQueue::push_back(const LinkData &data) {
         uint32_t sentinel = 0;
         memcpy(end_chunk + metadata->last_chunk_offset, &sentinel, sizeof(uint32_t));
         createFile(metadata->num_created++);
-        chunks.emplace_back();
+        chunks.emplace();
         metadata->last_chunk_offset = 0;
-        return push_back(data);
+        return push(data);
     }
     memcpy(end_chunk + metadata->last_chunk_offset, &size, sizeof(uint32_t));
     data.write(end_chunk + metadata->last_chunk_offset + sizeof(uint32_t), end_chunk + FILESIZE);
@@ -79,7 +79,7 @@ void DiskQueue::push_back(const LinkData &data) {
     metadata->size++;
 }
 
-LinkData DiskQueue::pop_front() {
+LinkData DiskQueue::pop() {
     assert(metadata->num_created > metadata->num_deleted);
     const char *start_chunk = getOrInitRelativeChunk(0);
     const char *start = start_chunk + metadata->first_chunk_offset;
@@ -91,8 +91,8 @@ LinkData DiskQueue::pop_front() {
         unmapRelativeChunk(0);
         deleteFile(metadata->num_deleted++);
         metadata->first_chunk_offset = 0;
-        chunks.pop_front();
-        return pop_front();
+        chunks.pop();
+        return pop();
     }
 
     auto res = LinkData(start + sizeof(uint32_t), size);

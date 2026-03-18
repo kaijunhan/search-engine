@@ -3,7 +3,7 @@
  */
 #include "StringLib.h"
 #include "cxxopts.hpp"
-#include "frontier_queue.h"
+#include "frontier_store.h"
 #include "types.h"
 #include <iostream>
 #include <string>
@@ -25,7 +25,7 @@ int main(int argc, char *argv[]) {
     const auto folder = Self::string(result["folder"].as<std::string>());
     const auto seed = Self::string(result["seed"].as<std::string>());
 
-    auto &queue = FrontierQueue::make(folder);
+    auto &queue = FrontierStore::make(folder);
 
     int fd = open(seed.cstr(), O_RDONLY);
     if (fd == -1) {
