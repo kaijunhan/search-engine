@@ -151,6 +151,7 @@ class OrISR : public ISR {
     OrISR(Self::vector<ISR*>& terms_in): terms(terms_in) {}
     PostView *NextWordView();
     PostView *Seek(WordPosition num);
+    PostView *getCurrentWordView();
   private:
     Self::vector<ISR*> terms;
     int nearestTerm;

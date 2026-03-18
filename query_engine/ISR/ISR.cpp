@@ -47,6 +47,14 @@ PostView* OrISR::NextWordView(){
     return match;
 }
 
+PostView* OrISR::getCurrentWordView(){
+    if (nearestTerm == -1){
+        return nullptr;
+    }
+
+    return terms[nearestTerm]->getCurrentWordView();
+}
+
 PostView *WordPostingListView::seek(WordPosition num) {
     return nullptr; 
 }
