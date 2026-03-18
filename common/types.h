@@ -19,33 +19,30 @@ enum class TokenType : char {
 
 enum class LinkTierList : int { S_tier = 0, A_tier, B_tier, C_tier, D_tier, Valid_Count, Discard };
 
-inline LinkTierList get_tier(uint32_t number) {
-
+inline LinkTierList generateTier() {
+    uint32_t number = rand() % 100;
     /*
     Adjust probabilities as needed
-
     Current probabilities are:
     S-tier: 35%
     A-tier: 25%
     B-tier: 20%
     C-tier: 15%
     D-tier: 5%
-
     */
-
-    if (0 <= number && number <= 34) {
+    if (number < 35) {
         return LinkTierList::S_tier;
-    } else if (35 <= number && number <= 59) {
-        return LinkTierList::A_tier;
-    } else if (60 <= number && number <= 79) {
-        return LinkTierList::B_tier;
-    } else if (80 <= number && number <= 94) {
-        return LinkTierList::C_tier;
-    } else if (95 <= number && number <= 99) {
-        return LinkTierList::D_tier;
     }
-
-    return LinkTierList::Discard;
+    if (number < 60) {
+        return LinkTierList::A_tier;
+    }
+    if (number < 80) {
+        return LinkTierList::B_tier;
+    }
+    if (number < 95) {
+        return LinkTierList::C_tier;
+    }
+    return LinkTierList::D_tier;
 }
 
 inline Self::string toString(const LinkTierList &tier) {
@@ -125,7 +122,7 @@ class LinkData {
         ;
     }
 
-    LinkTierList getLinkScore() const { return LinkTierList::S_tier; } // TODO
+    LinkTierList getLinkTier() const { return LinkTierList::S_tier; } // TODO
 
     // we use accessors to keep class variables constant
     constexpr const uint8_t getDist() const { return dist_from_seed; }
