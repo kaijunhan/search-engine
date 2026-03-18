@@ -1,6 +1,51 @@
 #include "ISR.h"
 #include "GenericHashBlob.h"
 
+PostView* OrISR::Seek(WordPosition num){
+    PostView* match = nullptr;
+    nearestTerm = -1;
+    for (size_t i = 0; i < terms.size(); ++i){
+        PostView* option = terms[i]->Seek(num);
+        if (option && (!match || option->getStartLocation() < match->getStartLocation()) ){
+            match = option;
+            nearestTerm = i;
+            nearestStartLocation = option->getStartLocation();
+            nearestEndLocation = option->getEndLocation();
+        }
+    }
+
+    if (!match){
+        nearestStartLocation = 0;
+        nearestEndLocation = 0;
+    }
+
+    return match;
+}
+
+PostView* OrISR::NextWordView(){
+    if (nearestTerm == -1){
+        return nullptr;
+    }
+
+    PostView* match = terms[nearestTerm]->NextWordView();
+    nearestStartLocation = match->getStartLocation();
+    nearestEndLocation = match->getEndLocation();
+
+    for (size_t i = 0; i < terms.size(); ++i){
+        if (i == nearestTerm){
+            continue;
+        }
+
+        PostView* option = terms[i]->getCurrentWordView();
+        if (option && (!match || option->getStartLocation() < match->getStartLocation()) ){
+            match = option;
+            nearestTerm = i;
+            nearestStartLocation = option->getStartLocation();
+            nearestEndLocation = option->getEndLocation();
+        }
+    }
+    return match;
+}
 
 PostView *WordPostingListView::seek(WordPosition num) {
     return nullptr; 

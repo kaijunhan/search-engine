@@ -120,6 +120,8 @@ class WordISR : public ISR {
 class PhraseISR : public ISR {
   public:
     PhraseISR(Self::vector<ISR*>& terms_in): terms(terms_in) {}
+    PostView *NextWordView();
+    PostView *Seek(WordPosition num);
   private:
     Self::vector<ISR*> terms;
     PhraseView curr_phrase;
@@ -128,15 +130,20 @@ class PhraseISR : public ISR {
 class OrISR : public ISR {
   public:
     OrISR(Self::vector<ISR*>& terms_in): terms(terms_in) {}
+    PostView *NextWordView();
+    PostView *Seek(WordPosition num);
   private:
     Self::vector<ISR*> terms;
-    WordView nearestTerm;
-
+    int nearestTerm;
+    WordPosition nearestStartLocation;
+    WordPosition nearestEndLocation;
 };
 
 class AndISR : public ISR {
   public:
     AndISR(Self::vector<ISR*>& terms_in): terms(terms_in) {}
+    PostView *NextWordView();
+    PostView *Seek(WordPosition num);
   private:
     Self::vector<ISR*> terms;
     WordView nearestTerm;
@@ -149,6 +156,8 @@ class ContainerISR : public ISR {
     ISR *Excluded;
     uint32_t count_contained, count_excluded;
     ContainerISR(ISR* contained = nullptr, ISR* excluded = nullptr) : Contained(contained), Excluded(excluded) {}
+    PostView *NextWordView();
+    PostView *Seek(WordPosition num);
   private:
     WordView nearestTerm;
     WordView farthestTerm;
