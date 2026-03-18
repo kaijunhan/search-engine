@@ -21,7 +21,7 @@ bool optVerbose = false;
 // Common.h.
 
 // YOUR CODE HERE
-uint64_t strHash(const char *key) {
+uint64_t strHash(const char *const &key) {
     uint64_t hash = 5381;
     auto cptr = key;
     while (*cptr != '\0') {
@@ -31,7 +31,7 @@ uint64_t strHash(const char *key) {
     return hash;
 }
 
-bool CompareEqual(const char *word1, const char *word2) {
+bool CompareEqual(const char *const &word1, const char *const &word2) {
     const char *p1 = word1;
     const char *p2 = word2;
     while (*p1 != '\0' && *p2 != '\0') {
@@ -47,6 +47,16 @@ bool CompareEqual(const char *word1, const char *word2) {
     return false;
 }
 
+uint64_t strHash(const string &key) {
+    uint64_t hash = 5381;
+    for (char c : key) {
+        hash = ((hash << 5) + hash) + c; // hash * 33 + c
+    }
+    return hash;
+}
+
+bool CompareEqual(const string &word1, const string &word2) { return word1 == word2; }
+
 using Hash = HashTable<const char *, size_t>;
 using Pair = Tuple<const char *, size_t>;
 
@@ -59,7 +69,7 @@ using Pair = Tuple<const char *, size_t>;
 
 // Caller is responsible for deleting the Hash.
 
-Hash *BuildHashTable(const Self::vector<string> &words, uint64_t (*hash)(const char *key)) {
+Hash *BuildHashTable(const Self::vector<string> &words, uint64_t (*hash)(const char *const &key)) {
     // YOUR CODE HERE
     Hash *h = new Hash(&CompareEqual, hash, 4096);
 

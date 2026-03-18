@@ -64,4 +64,6 @@ void IndexChunkWriter::write(const Self::string &filepath) {
     // getting errors because our HashTable is using std::string for Key instead of the const char *
     // that GenericHashFile expects Self::GenericHashFile dictionary_writer(filepath.c_str(),
     // &inverted_word_index, PostingListSerializer, static_cast<size_t>(offset));
+    Self::GenericHashFile dictionary_writer(filepath.cstr(), &inverted_word_index,
+                                            PostingListSerializer, static_cast<size_t>(offset));
 }

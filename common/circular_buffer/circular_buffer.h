@@ -1,6 +1,8 @@
 #include <cassert>
 #include <cstdint>
+#include <new>
 #include <stdexcept>
+#include <utility>
 
 template <class T>
 class CircularBuffer {
