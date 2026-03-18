@@ -58,6 +58,7 @@ void IndexChunkWriter::write(const Self::string &filepath) {
 
     // --- Write document ends ---
     const uint32_t num_docs = static_cast<uint32_t>(doc_ends.size());
+    fwrite(&num_docs, sizeof(uint32_t), 1, f);
     if (num_docs > 0) {
         fwrite(doc_ends.data(), sizeof(WordPosition), num_docs, f);
     }

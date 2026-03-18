@@ -29,6 +29,7 @@ class IndexChunkWriter {
      1] char LinkData[offset[num_link_data]] <- urls laid out contiguously
      WordPosition doc_ends[num_docs];         // array of word positions marking document ends
      // start of dictionary
+     size_t num_docs                   // yes we have num_link_data and num_docs is redundant but makes it easier to read off the disk
      size_t num_tokens
      size_t num_unique_tokens
      hash_blob inverted_word_index
