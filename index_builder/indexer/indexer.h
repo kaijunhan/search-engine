@@ -1,10 +1,11 @@
 #pragma once
 
+#include "GenericHashBlob.h"
 #include "HashTable.h"
 #include "HtmlParser.h"
+#include "StringLib.h"
 #include "index_types.h"
-#include <string>
-#include <vector>
+#include <cstring>
 
 // TODO: keep track of every word for now, but think about what unique set of words to track instead
 class IndexChunkWriter {
@@ -31,25 +32,17 @@ class IndexChunkWriter {
      size_t num_unique_tokens
      hash_blob inverted_word_index
      */
-    void write(const std::string &filepath);
+    void write(const Self::string &filepath);
 
     IndexChunkWriter()
         : num_tokens(0), link_data_list(),
-          inverted_word_index([](const std::string a, const std::string b) { return a == b; },
-                              [](const std::string key) {
-                                  uint64_t hash = 14695981039346656037ULL;
-                                  for (char c : key) {
-                                      hash ^= static_cast<uint64_t>(c);
-                                      hash *= 1099511628211ULL;
-                                  }
-                                  return hash;
-                              },
-                              1024) {};
+          inverted_word_index([](const Self::string &a, const Self::string &b) { return a == b; },
+                              [](const Self::string &key) { return key.hash(); }, 1024) {};
 
   private:
     std::size_t num_tokens;
     Self::vector<LinkData> link_data_list;
-    Self::HashTable<std::string, PostingList> inverted_word_index;
+    Self::HashTable<Self::string, PostingList> inverted_word_index;
 
-    void writeUrls(const std::string &filepath);
+    void writeUrls(const Self::string &filepath);
 };

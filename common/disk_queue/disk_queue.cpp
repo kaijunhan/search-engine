@@ -1,14 +1,15 @@
 #include "disk_queue.h"
 #include <cassert>
+#include <cstring>
 #include <dirent.h>
 
-DiskQueue::DiskQueue(const std::string &path)
+DiskQueue::DiskQueue(const Self::string &path)
     : metadata(nullptr), data_folder(path), metadata_path(path + "/" + metadata_file), chunks() {
     struct stat st;
-    if (stat(data_folder.c_str(), &st) != 0 || S_ISREG(st.st_mode)) {
-        throw std::runtime_error("Folder does not exist: " + path);
+    if (stat(data_folder.cstr(), &st) != 0 || S_ISREG(st.st_mode)) {
+        throw std::runtime_error(("Folder does not exist: " + path).cstr());
     }
-    if (stat(metadata_path.c_str(), &st) != 0) {
+    if (stat(metadata_path.cstr(), &st) != 0) {
         // empty dir case
         createFile(0);
         chunks.emplace_back();
@@ -22,18 +23,19 @@ DiskQueue::DiskQueue(const std::string &path)
     // existing dir case
     initMetadata(false); // mmaps metadata
     if (metadata->magic != MAGIC_NUM) {
-        throw std::runtime_error("Unexpected magic number for " + metadata_path +
-                                 ", expected: " + std::to_string(MAGIC_NUM));
+        throw std::runtime_error(("Unexpected magic number for " + metadata_path +
+                                  ", expected: " + Self::to_string(MAGIC_NUM))
+                                     .cstr());
     }
-    auto getDirectoryEntryCount = [&](const std::string &directory) {
+    auto getDirectoryEntryCount = [&](const Self::string &directory) {
         size_t count = 0;
-        DIR *dir = opendir(directory.c_str());
+        DIR *dir = opendir(directory.cstr());
         if (dir == nullptr) {
-            throw std::runtime_error("Failed to open directory: " + directory);
+            throw std::runtime_error(("Failed to open directory: " + directory).cstr());
         }
         struct dirent *entry;
         while ((entry = readdir(dir)) != nullptr) {
-            if (std::string(entry->d_name) == "." || std::string(entry->d_name) == "..") {
+            if (Self::string(entry->d_name) == "." || Self::string(entry->d_name) == "..") {
                 continue;
             }
             ++count;
@@ -59,40 +61,42 @@ DiskQueue::~DiskQueue() {
 void DiskQueue::push_back(const LinkData &data) {
     assert(chunks.size() > 0);
     char *end_chunk = getOrInitRelativeChunk(chunks.size() - 1);
-    // end_chunk is valid now, so write
-    const auto size = data.write(end_chunk + metadata->last_chunk_offset, end_chunk + FILESIZE);
-    if (size == 0) {
-        // change prev delim to end_delim
-        end_chunk[metadata->last_chunk_offset - 1] = END_DELIM;
+
+    const uint32_t size = data.encodingSize();
+    const uint32_t total = sizeof(uint32_t) + size;
+
+    if (metadata->last_chunk_offset + total + sizeof(uint32_t) > FILESIZE) {
+        uint32_t sentinel = 0;
+        memcpy(end_chunk + metadata->last_chunk_offset, &sentinel, sizeof(uint32_t));
         createFile(metadata->num_created++);
         chunks.emplace_back();
         metadata->last_chunk_offset = 0;
-        return push_back(data); // push_back to newly created end chunk
+        return push_back(data);
     }
-    end_chunk[metadata->last_chunk_offset + size] = DELIM;
-    metadata->last_chunk_offset += size + 1; // move 1 past delim
+    memcpy(end_chunk + metadata->last_chunk_offset, &size, sizeof(uint32_t));
+    data.write(end_chunk + metadata->last_chunk_offset + sizeof(uint32_t), end_chunk + FILESIZE);
+    metadata->last_chunk_offset += total;
     metadata->size++;
 }
 
 LinkData DiskQueue::pop_front() {
-    // ensure there is an elem inside
     assert(metadata->num_created > metadata->num_deleted);
     const char *start_chunk = getOrInitRelativeChunk(0);
     const char *start = start_chunk + metadata->first_chunk_offset;
-    const char *curr = start;
-    while (*curr != DELIM && *curr != END_DELIM) {
-        curr++;
-    }
-    auto res = LinkData(start, curr - start);
-    if (*curr == END_DELIM) {
+
+    uint32_t size;
+    memcpy(&size, start, sizeof(uint32_t));
+
+    if (size == 0) {
         unmapRelativeChunk(0);
         deleteFile(metadata->num_deleted++);
-        assert(metadata->num_deleted < metadata->num_created);
         metadata->first_chunk_offset = 0;
         chunks.pop_front();
-    } else {
-        metadata->first_chunk_offset += curr - start + 1; // move 1 past delim
+        return pop_front();
     }
+
+    auto res = LinkData(start + sizeof(uint32_t), size);
+    metadata->first_chunk_offset += sizeof(uint32_t) + size;
     metadata->size--;
     return res;
 }

@@ -1,5 +1,9 @@
 #pragma once
 
+#include "GenericHashBlob.h"
+#include "index_types.h"
+#include "types.h"
+#include "utf8.h"
 #include <cstddef>
 #include <cstdint>
 #include "StringLib.h"
@@ -50,9 +54,33 @@ class PhraseView : public PostView {
     uint32_t pos_end;
 };
 
+class ISR;
+
+class DictionaryView {
+  private:
+    const Self::GenericHashBlob *blob;
+
+  public:
+    DictionaryView() : blob(nullptr) {}
+    DictionaryView(const Self::GenericHashBlob *ptr) : blob(ptr) {}
+    ISR *openISR(const char *token);
+    size_t getNumTokens();
+    size_t getNumUniqueTokens();
+    size_t getNumDocs();
+
+    const Self::GenericHashBlob *getBlob() const { return blob; }
+};
+
 class PostingListView {
   public:
-    virtual PostView *seek(WordPosition num) {return nullptr;};
+    virtual PostView *seek(WordPosition num);
+
+    static PostingListView *ReadPostingList(const char *token, const DictionaryView &dict);
+
+    // Zero-copy view members
+    PostingList::DiskHeader header;
+    const PostingList::Index::SkipNode *skip_nodes = nullptr;
+    const Utf8 *posts_start = nullptr;
 };
 
 class WordPostingListView : public PostingListView {
@@ -128,15 +156,6 @@ class ContainerISR : public ISR {
     WordView farthestTerm;
 };
 
-class DictionaryView {
-  public:
-    DictionaryView(const uint8_t *ptr);
-    ISR *openISR(const char *token);
-    size_t getNumTokens();
-    size_t getNumUniqueTokens();
-    size_t getNumDocs();
-};
-
 class LinksView {
   public:
     LinksView(const uint8_t *ptr);
@@ -150,7 +169,7 @@ Used to interface with index chunk
 */
 class IndexChunkView {
   public:
-    IndexChunkView(const std::string &filepath);
+    IndexChunkView(const Self::string &filepath);
     const LinksView &getLinksView();
     const DictionaryView &getDictionaryView();
 

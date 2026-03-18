@@ -1,7 +1,10 @@
 #pragma once
 
-#include <cstddef>  // for size_t
+#include <cassert>
+#include <cstddef> // for size_t
+#include <cstdint>
 #include <iostream> // for ostream
+#include <string>
 
 #define INIT_CAPACITY 8;
 
@@ -23,32 +26,22 @@ namespace Self {
 
         ~string() { delete[] arr; }
 
-        string(const string& other) {
-            _size = other._size;
-            _capacity = _size+1;
-            arr = new char[other._size+1];
+        string(const string &other) { initFrom(other); }
+
+        string(const std::string &other) {
+            _size = other.size();
+            _capacity = _size + 1;
+            arr = new char[_capacity];
+            std::copy(other.begin(), other.end(), arr);
             arr[_size] = '\0';
-            int i = 0;
-            for (char c : other){
-                arr[i] = c;
-                ++i;
-            }
         }
 
-        string& operator=(const string& other){
-            if (this == &other){
+        string &operator=(const string &other) {
+            if (this == &other) {
                 return *this;
             }
             delete[] arr;
-            _size = other._size;
-            _capacity = _size+1;
-            arr = new char[other._size+1];
-            arr[_size] = '\0';
-            int i = 0;
-            for (char c : other){
-                arr[i] = c;
-                ++i;
-            }
+            initFrom(other);
             return *this;
         }
 
@@ -57,30 +50,25 @@ namespace Self {
         // MODIFIES: *this
         // EFFECTS: Creates a string with equivalent contents to cstr
         string(const char *cstr) {
-
             _size = 0;
             while (cstr[_size] != '\0')
                 _size++;
 
-            arr = new char[_size];
-            _capacity = _size;
-
-            int i = 0;
-            while (cstr[i] != '\0') {
+            _capacity = _size + 1;
+            arr = new char[_capacity];
+            for (int i = 0; i < _size; ++i) {
                 arr[i] = cstr[i];
-                i += 1;
             }
-
-            arr[i] = '\0';
+            arr[_size] = '\0';
         }
 
         string(const char *cstr, size_t n) {
-            _size = n + 1;
-            arr = new char[_size];
+            _size = n;
+            _capacity = n + 1;
+            arr = new char[_capacity];
             for (int i = 0; i < n; ++i) {
                 arr[i] = *cstr++;
             }
-            _capacity = _size;
             arr[_size] = '\0';
         }
 
@@ -96,11 +84,17 @@ namespace Self {
         // EFFECTS: Returns a pointer to a null terminated C string of *this
         const char *cstr() const { return arr; }
 
+        const char *data() const { return arr; }
+        char *data() { return arr; }
+
         // Iterator Begin
         // REQUIRES: Nothing
         // MODIFIES: Nothing
         // EFFECTS: Returns a random access iterator to the start of the string
         const char *begin() const { return arr; }
+
+        char *begin() { return arr; }
+        char *end() { return arr + _size; }
 
         // Iterator End
         // REQUIRES: Nothing
@@ -222,21 +216,19 @@ namespace Self {
         // REQUIRES:
         // MODIFIES:
         // EFFECTS:
-
         size_t find(const string &str, size_t pos = 0) const {
-
-            if (str._size > _size) {
+            if (str._size > _size)
                 return npos;
-            }
+            if (str._size == 0)
+                return pos;
 
-            for (size_t i = pos; i < _size; ++i) {
+            for (size_t i = pos; i <= _size - str._size; ++i) {
                 size_t curr = 0;
-                while (curr < _size && arr[curr] == str.arr[curr]) {
-                    // if we get to the end of the substring
-                    if (curr - i == str._size + 1) {
-                        return i;
-                    }
+                while (curr < str._size && arr[i + curr] == str.arr[curr]) {
                     curr++;
+                }
+                if (curr == str._size) {
+                    return i;
                 }
             }
 
@@ -244,19 +236,102 @@ namespace Self {
         }
 
         size_t find(const char *s, size_t pos = 0) const {
+            if (s == nullptr)
+                return npos;
 
-            for (size_t i = pos; i < _size; ++i) {
+            // get length of s
+            size_t s_len = 0;
+            while (s[s_len] != '\0')
+                ++s_len;
+
+            if (s_len == 0)
+                return pos;
+            if (s_len > _size)
+                return npos;
+
+            for (size_t i = pos; i <= _size - s_len; ++i) {
                 size_t curr = 0;
-                while (curr < _size && arr[curr] == s[curr]) {
-                    if (arr[curr] == 0) {
-                        return i;
-                    }
-                    curr++;
+                while (curr < s_len && arr[i + curr] == s[curr]) {
+                    ++curr;
+                }
+                if (curr == s_len)
+                    return i;
+            }
+
+            return npos;
+        }
+
+        
+        size_t find(char c, size_t pos = 0) const {
+            for(size_t i = pos; i < _size; ++i) {
+                if(arr[i] == c) {
+                    return i;
                 }
             }
 
             return npos;
         }
+
+
+        // Searches the string for the last occurrence of the sequence specified by its arguments.
+        // REQUIRES:
+        // MODIFIES:
+        // EFFECTS:
+        size_t rfind(const string &str, size_t pos = npos) const {
+            if (str._size > _size)
+                return npos;
+            if (str._size == 0)
+                return pos;
+            
+            for (size_t i = std::min(_size - str._size, pos); i != npos; --i) {
+                size_t curr = 0;                
+                while (curr < str._size && arr[i + curr] == str.arr[curr]) {
+                    curr++;
+                }
+                if (curr == str._size) {
+                    return i;
+                }
+            }
+
+            return npos;
+        }
+
+        size_t rfind(const char *s, size_t pos = npos) const {
+            if (s == nullptr)
+                return npos;
+
+            // get length of s
+            size_t s_len = 0;
+            while (s[s_len] != '\0')
+                ++s_len;
+
+            if (s_len == 0)
+                return pos;
+            if (s_len > _size)
+                return npos;
+
+            for (size_t i = std::min(_size - s_len, pos); i != npos; --i) {
+                size_t curr = 0;
+                while (curr < s_len && arr[i + curr] == s[curr]) {
+                    ++curr;
+                }
+                if (curr == s_len)
+                    return i;
+            }
+
+            return npos;
+        }
+
+        size_t rfind(char c, size_t pos = npos) const {
+            for (size_t i = std::min(_size - 1, pos); i != npos; --i) {
+                if(arr[i] == c) {
+                    return i;
+                }
+            }
+
+            return npos;
+        }
+
 
         // Searches the string for the first character that matches any of the characters specified
         // in its arguments. REQUIRES: MODIFIES: EFFECTS:
@@ -299,12 +374,14 @@ namespace Self {
         }
 
         void append(const char *buf, const char *end) {
-            const int new_size = _size + end - buf;
-            if (new_size >= _capacity) {
-                while (new_size >= _capacity) {
-                    _capacity *= 2;
+            assert(buf && end && buf <= end);
+            const size_t new_size = _size + (end - buf);
+            if (new_size + 1 > _capacity) {
+                size_t new_capacity = (_capacity == 0) ? 1 : _capacity;
+                while (new_size + 1 > new_capacity) {
+                    new_capacity *= 2;
                 }
-                grow(_capacity);
+                grow(new_capacity);
             }
             while (buf < end) {
                 arr[_size++] = *buf++;
@@ -312,9 +389,45 @@ namespace Self {
             arr[_size] = '\0';
         }
 
+        void append(const char *buf, size_t n) {
+            assert(buf);
+            append(buf, buf + n);
+        }
+
         bool empty() { return _size == 0; }
 
-        const char *c_str() { return arr; }
+        void reserve(size_t new_capacity) {
+            if (new_capacity > _capacity) {
+                grow(new_capacity);
+            }
+        }
+
+        void resize(size_t new_size, char c = '\0') {
+            if (new_size > _capacity) {
+                reserve(new_size + 1);
+            }
+            if (new_size > _size) {
+                for (size_t i = _size; i < new_size; ++i) {
+                    arr[i] = c;
+                }
+            }
+            _size = new_size;
+            arr[_size] = '\0';
+        }
+
+        uint64_t hash() const {
+            const uint8_t *data = reinterpret_cast<const uint8_t *>(arr);
+            uint64_t h = 525201411107845655ULL;
+            for (size_t i = 0; i < _size; ++i) {
+                h ^= data[i];
+                h *= 0x5851f42d4c957f2dULL;
+                h ^= h >> 33;
+            }
+            h ^= h >> 33;
+            h *= 0xff51afd7ed558ccdULL;
+            h ^= h >> 33;
+            return h;
+        }
 
       private:
         size_t _size;
@@ -330,12 +443,41 @@ namespace Self {
             delete[] arr;
             arr = new_arr;
         }
+
+        // assumes that arr == nullptr
+        void initFrom(const string &other) {
+            _size = other._size;
+            _capacity = _size + 1;
+            arr = new char[_capacity];
+            arr[_size] = '\0';
+            int i = 0;
+            for (const char c : other) {
+                arr[i] = c;
+                ++i;
+            }
+        }
     };
 
-    inline std::ostream &operator<<(std::ostream &os, const string &s) {
-        // for (size_t i = 0; i < s.size(); ++i) {
-        //    os << s[i];
-        // }
-        return os << s.cstr();
+    inline std::ostream &operator<<(std::ostream &os, const string &s) { return os << s.cstr(); }
+
+    inline string operator+(const string &lhs, const string &rhs) {
+        string result(lhs);
+        result += rhs;
+        return result;
     }
+
+    template <typename T>
+    inline string to_string(T n) {
+        char buf[32];
+        snprintf(buf, sizeof(buf), "%lld", (long long)n);
+        return string(buf);
+    }
+
+    template <>
+    inline string to_string(double n) {
+        char buf[32];
+        snprintf(buf, sizeof(buf), "%f", n);
+        return string(buf);
+    }
+
 } // namespace Self
