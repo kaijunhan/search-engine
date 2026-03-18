@@ -17,6 +17,7 @@ using namespace Self;
 bool optVerbose = false;
 
 uint64_t strHash(const char *key) {
+    // https://zimbry.blogspot.com/2011/09/better-bit-mixing-improving-on.html
     const uint8_t *data = reinterpret_cast<const uint8_t *>(key);
     uint64_t h = 525201411107845655ULL;
     while (*data) {
