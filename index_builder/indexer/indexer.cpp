@@ -27,6 +27,8 @@ void IndexChunkWriter::insert(HtmlParser &&parsed_object, LinkData &&data) {
     // add doc end
     static auto end_token = Self::string(1, static_cast<char>(TokenType::EndOfDoc));
     inverted_word_index[end_token].insertPost(num_tokens, doc_num);
+
+    doc_ends.pushBack(num_tokens); // num_tokens is the position after the last word of this doc
 }
 
 void IndexChunkWriter::write(const Self::string &filepath) {
@@ -52,6 +54,12 @@ void IndexChunkWriter::write(const Self::string &filepath) {
         uint32_t written = data.write(buf, buf + sizeof(buf));
         assert(written > 0); // only ever 0 if 2048 not enoug space
         fwrite(buf, 1, written, f);
+    }
+
+    // --- Write document ends ---
+    const uint32_t num_docs = static_cast<uint32_t>(doc_ends.size());
+    if (num_docs > 0) {
+        fwrite(doc_ends.data(), sizeof(WordPosition), num_docs, f);
     }
 
     // write dictionary info

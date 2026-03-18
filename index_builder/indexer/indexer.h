@@ -23,10 +23,11 @@ class IndexChunkWriter {
      * EFFECTS: writes an index chunk to disk, resets variables for next chunk
      * NOTE: index chunk contains both urls and the inverted word index
      *
-     disk layout:
-     uint32_t num_link_data;
+      --- DISK LAYOUT ---
+     uint32_t num_link_data;               // number of links in this chunk
      Fileoffset offsets[num_link_data + 1] <- used to index to url links ith->offsets[i] offsets[i +
      1] char LinkData[offset[num_link_data]] <- urls laid out contiguously
+     WordPosition doc_ends[num_docs];         // array of word positions marking document ends
      // start of dictionary
      size_t num_tokens
      size_t num_unique_tokens
@@ -42,6 +43,7 @@ class IndexChunkWriter {
   private:
     std::size_t num_tokens;
     Self::vector<LinkData> link_data_list;
+    Self::vector<WordPosition> doc_ends;
     Self::HashTable<Self::string, PostingList> inverted_word_index;
 
     void writeUrls(const Self::string &filepath);
