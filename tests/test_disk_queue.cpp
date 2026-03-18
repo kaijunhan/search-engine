@@ -45,9 +45,9 @@ void testPushPopSingle(const string &base) {
     initFolder(folder);
     DiskQueue q(folder);
     LinkData in(1, "https://testurl.com");
-    q.push_back(in);
+    q.push(in);
     assert(q.size() == 1);
-    LinkData out = q.pop_front();
+    LinkData out = q.pop();
     assert(q.size() == 0);
     assert(out.getDist() == in.getDist());
     assert(out.getLink() == in.getLink());
@@ -61,12 +61,12 @@ void testFIFOOrder(const string &base) {
     vector<LinkData> inserted;
     for (int i = 0; i < 10; ++i) {
         LinkData d(static_cast<uint8_t>(i), "https://url" + to_string(i) + ".com");
-        q.push_back(d);
+        q.push(d);
         inserted.push_back(d);
     }
     assert(q.size() == 10);
     for (int i = 0; i < 10; ++i) {
-        LinkData out = q.pop_front();
+        LinkData out = q.pop();
         assert(out.getDist() == inserted[i].getDist());
         assert(out.getLink() == inserted[i].getLink());
         assert(q.size() == (size_t)(9 - i));
@@ -81,11 +81,11 @@ void testSizeTracking(const string &base) {
     DiskQueue q(folder);
     assert(q.size() == 0);
     for (int i = 0; i < 100; ++i) {
-        q.push_back(LinkData(1, "https://testurl.com"));
+        q.push(LinkData(1, "https://testurl.com"));
         assert(q.size() == (size_t)(i + 1));
     }
     for (int i = 99; i >= 0; --i) {
-        q.pop_front();
+        q.pop();
         assert(q.size() == (size_t)i);
     }
     cout << "testSizeTracking passed\n";
@@ -97,12 +97,11 @@ void testLargeVolume(const string &base) {
     DiskQueue q(folder);
     const int N = 1000;
     for (int i = 0; i < N; ++i) {
-        q.push_back(
-            LinkData(static_cast<uint8_t>(i % 256), "https://testurl" + to_string(i) + ".com"));
+        q.push(LinkData(static_cast<uint8_t>(i % 256), "https://testurl" + to_string(i) + ".com"));
     }
     assert(q.size() == N);
     for (int i = 0; i < N; ++i) {
-        LinkData out = q.pop_front();
+        LinkData out = q.pop();
         assert(out.getDist() == static_cast<uint8_t>(i % 256));
         assert(out.getLink() == "https://testurl" + to_string(i) + ".com");
     }
@@ -116,8 +115,7 @@ void testPersistence(const string &base) {
     {
         DiskQueue q(folder);
         for (int i = 0; i < 10; ++i) {
-            q.push_back(
-                LinkData(static_cast<uint8_t>(i), "https://persist" + to_string(i) + ".com"));
+            q.push(LinkData(static_cast<uint8_t>(i), "https://persist" + to_string(i) + ".com"));
         }
         assert(q.size() == 10);
     }
@@ -125,7 +123,7 @@ void testPersistence(const string &base) {
         DiskQueue q(folder);
         assert(q.size() == 10);
         for (int i = 0; i < 10; ++i) {
-            LinkData out = q.pop_front();
+            LinkData out = q.pop();
             assert(out.getDist() == static_cast<uint8_t>(i));
             assert(out.getLink() == "https://persist" + to_string(i) + ".com");
         }
@@ -141,22 +139,22 @@ void testInterleavedPushPop(const string &base) {
     vector<LinkData> expected;
     for (int i = 0; i < 5; ++i) {
         LinkData d(static_cast<uint8_t>(i), "https://url" + to_string(i) + ".com");
-        q.push_back(d);
+        q.push(d);
         expected.push_back(d);
     }
     for (int i = 0; i < 3; ++i) {
-        LinkData out = q.pop_front();
+        LinkData out = q.pop();
         assert(out.getLink() == expected.front().getLink());
         expected.erase(expected.begin());
     }
     for (int i = 5; i < 10; ++i) {
         LinkData d(static_cast<uint8_t>(i), "https://url" + to_string(i) + ".com");
-        q.push_back(d);
+        q.push(d);
         expected.push_back(d);
     }
     assert(q.size() == expected.size());
     while (q.size()) {
-        LinkData out = q.pop_front();
+        LinkData out = q.pop();
         assert(out.getLink() == expected.front().getLink());
         expected.erase(expected.begin());
     }

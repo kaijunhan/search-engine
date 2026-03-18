@@ -31,8 +31,8 @@ class DiskQueue {
     DiskQueue(const DiskQueue &other) = delete;
     DiskQueue operator=(const DiskQueue &other) = delete;
 
-    void push_back(const LinkData &data);
-    LinkData pop_front();
+    void push(const LinkData &data);
+    LinkData pop();
     constexpr size_t size() { return metadata->size; }
     struct ChunkMetadata {
         uint32_t magic = MAGIC_NUM;
