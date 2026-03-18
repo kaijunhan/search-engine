@@ -58,7 +58,8 @@ class ISR;
 
 class DictionaryView {
   private:
-    const Self::GenericHashBlob *blob;
+    // blob points to the start of the dictionary section of the index chunk. Contains num tokens, num unique tokens, and the hash blob for the inverted index
+    const Self::GenericHashBlob *blob; 
 
   public:
     DictionaryView() : blob(nullptr) {}

@@ -73,7 +73,19 @@ ISR *DictionaryView::openISR(const char *token) {
 }
 
 size_t DictionaryView::getNumTokens() {
-    return 0;
+    if (!blob) return 0;
+    // num_tokens is located 2 * sizeof(size_t) bytes before the blob.
+    const char* blob_start = reinterpret_cast<const char*>(blob);
+    const size_t* num_tokens_ptr = reinterpret_cast<const size_t*>(blob_start - 2 * sizeof(size_t));
+    return *num_tokens_ptr;
+}
+
+size_t DictionaryView::getNumUniqueTokens() {
+    if (!blob) return 0;
+    // num_tokens is located 2 * sizeof(size_t) bytes before the blob.
+    const char* blob_start = reinterpret_cast<const char*>(blob);
+    const size_t* num_tokens_ptr = reinterpret_cast<const size_t*>(blob_start - 1 * sizeof(size_t));
+    return *num_tokens_ptr;
 }
 
 PostingListView* PostingListView::ReadPostingList(const char* token, const DictionaryView& dict) {
