@@ -3,6 +3,7 @@
 #include "GenericHashBlob.h"
 #include "HashBlob.h"
 #include "HashTable.h"
+#include "StringLib.h"
 #include "types.h"
 #include <cstdint>
 #include <cstdio>
@@ -23,6 +24,9 @@ void IndexChunkWriter::insert(HtmlParser &&parsed_object, LinkData &&data) {
     for (const auto &word : parsed_object.words) {
         inverted_word_index[word].insertPost(num_tokens++, doc_num);
     }
+    // add doc end
+    static auto end_token = Self::string(1, static_cast<char>(TokenType::EndOfDoc));
+    inverted_word_index[end_token].insertPost(num_tokens, doc_num);
 }
 
 void IndexChunkWriter::write(const Self::string &filepath) {

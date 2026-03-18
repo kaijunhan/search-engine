@@ -13,8 +13,8 @@ using DocumentNumber = uint32_t;
 enum class TokenType : char {
     Url = '#',
     Title = '@',
-    Anchor_Text = '$',
-    End_Of_Doc = '%',
+    AnchorText = '$',
+    EndOfDoc = '%',
 };
 
 enum class LinkTierList : int { S_tier = 0, A_tier, B_tier, C_tier, D_tier, Valid_Count, Discard };

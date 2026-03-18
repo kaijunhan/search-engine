@@ -24,27 +24,6 @@ namespace Self {
             arr[0] = '\0';
         }
 
-        ~string() { delete[] arr; }
-
-        string(const string &other) { initFrom(other); }
-
-        string(const std::string &other) {
-            _size = other.size();
-            _capacity = _size + 1;
-            arr = new char[_capacity];
-            std::copy(other.begin(), other.end(), arr);
-            arr[_size] = '\0';
-        }
-
-        string &operator=(const string &other) {
-            if (this == &other) {
-                return *this;
-            }
-            delete[] arr;
-            initFrom(other);
-            return *this;
-        }
-
         // string Literal / C string Constructor
         // REQUIRES: cstr is a null terminated C style string
         // MODIFIES: *this
@@ -70,6 +49,37 @@ namespace Self {
                 arr[i] = *cstr++;
             }
             arr[_size] = '\0';
+        }
+
+        string(const string &other) { initFrom(other); }
+
+        string(const std::string &other) {
+            _size = other.size();
+            _capacity = _size + 1;
+            arr = new char[_capacity];
+            std::copy(other.begin(), other.end(), arr);
+            arr[_size] = '\0';
+        }
+
+        string(size_t n, char c = '\0') {
+            _size = n;
+            _capacity = n + 1;
+            arr = new char[_capacity];
+            for (int i = 0; i < n; ++i) {
+                arr[i] = c;
+            }
+            arr[_size] = '\0';
+        }
+
+        ~string() { delete[] arr; }
+
+        string &operator=(const string &other) {
+            if (this == &other) {
+                return *this;
+            }
+            delete[] arr;
+            initFrom(other);
+            return *this;
         }
 
         // Size
@@ -261,17 +271,15 @@ namespace Self {
             return npos;
         }
 
-        
         size_t find(char c, size_t pos = 0) const {
-            for(size_t i = pos; i < _size; ++i) {
-                if(arr[i] == c) {
+            for (size_t i = pos; i < _size; ++i) {
+                if (arr[i] == c) {
                     return i;
                 }
             }
 
             return npos;
         }
-
 
         // Searches the string for the last occurrence of the sequence specified by its arguments.
         // REQUIRES:
@@ -282,9 +290,9 @@ namespace Self {
                 return npos;
             if (str._size == 0)
                 return pos;
-            
+
             for (size_t i = std::min(_size - str._size, pos); i != npos; --i) {
-                size_t curr = 0;                
+                size_t curr = 0;
                 while (curr < str._size && arr[i + curr] == str.arr[curr]) {
                     curr++;
                 }
@@ -324,14 +332,13 @@ namespace Self {
 
         size_t rfind(char c, size_t pos = npos) const {
             for (size_t i = std::min(_size - 1, pos); i != npos; --i) {
-                if(arr[i] == c) {
+                if (arr[i] == c) {
                     return i;
                 }
             }
 
             return npos;
         }
-
 
         // Searches the string for the first character that matches any of the characters specified
         // in its arguments. REQUIRES: MODIFIES: EFFECTS:
