@@ -61,11 +61,15 @@ class DictionaryView {
   public:
     DictionaryView() : blob(nullptr) {}
     DictionaryView(const Self::GenericHashBlob *ptr) : blob(ptr) {}
+
+    /*
+    EFFECT: creates an ISR for the given token, set to the first occurrence of the token in the index, if it exists. Returns nullptr if token is not found.
+    */
     ISR *openISR(const char *token);
+
     size_t getNumTokens();
     size_t getNumUniqueTokens();
     size_t getNumDocs();
-
     const Self::GenericHashBlob *getBlob() const { return blob; }
 };
 
@@ -73,6 +77,9 @@ class PostingListView {
   public:
     virtual PostView *seek(WordPosition num);
 
+    /*
+    EFFECT: reads the posting list for the given token from the dictionary view and returns a zero-copy view into the posting list. Returns nullptr if token is not found.
+    */
     static PostingListView *ReadPostingList(const char *token, const DictionaryView &dict);
 
     // Zero-copy view members
@@ -83,6 +90,17 @@ class PostingListView {
 
 class WordPostingListView : public PostingListView {
   public:
+    WordPostingListView(PostingListView *input_view) {
+        // Copy the base view's data into this view
+        this->header = input_view->header;
+        this->skip_nodes = input_view->skip_nodes;
+        this->posts_start = input_view->posts_start;
+    }
+
+    WordView getCurrentWordView() {
+        return word;
+    }
+
     /**
      * EFFECT: return ptr to first post with word number >= <num>
      */
@@ -109,6 +127,8 @@ class ISR {
 
 class WordISR : public ISR {
   public:
+  WordISR(PostingListView *input_view) : curr_word(dynamic_cast<WordPostingListView*>(input_view)->getCurrentWordView()) {}
+
   private:
     WordView curr_word;
 };

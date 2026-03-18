@@ -11,10 +11,14 @@ PostView *DocEndPostingListView::seek(WordPosition num) {
 }
 
 ISR *DictionaryView::openISR(const char *token) {
-    // TODO:
-    return nullptr;
+    PostingListView *view = PostingListView::ReadPostingList(token, *this);
+    if (!view) {
+        return nullptr;
+    }
+
+    return new WordISR(view);
 }
-    
+
 size_t DictionaryView::getNumTokens() {
     return 0;
 }
