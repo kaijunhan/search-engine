@@ -1,4 +1,5 @@
 #include "compiler.h"
+#include "VectorLib.h"
 
 void TupleList::append(Tuple* t){
     if (!t){
@@ -28,11 +29,11 @@ Self::string indentation(size_t indent){
 }
 
 ISR* Constraint::Compile(){
-    ISR* res = left->Compile();
-    for (Tuple* node = left->next; node != nullptr; node = node->next){
-        res = new OrISR(res, node->Compile());
+    Self::vector<ISR*> v;
+    for (Tuple* node = left; node != nullptr; node = node->next){
+        v.pushBack(node->Compile());
     }
-    return res;
+    return new OrISR(v);
 }
 
 Self::string Constraint::debugString(size_t indent){
@@ -49,11 +50,11 @@ Self::string Constraint::debugString(size_t indent){
 }
 
 ISR* BaseConstraint::Compile(){
-    ISR* res = left->Compile();
-    for (Tuple* node = left->next; node != nullptr; node = node->next){
-        res = new AndISR(res, node->Compile());
+    Self::vector<ISR*> v;
+    for (Tuple* node = left; node != nullptr; node = node->next){
+        v.pushBack(node->Compile());
     }
-    return res;
+    return new AndISR(v);
 }
 
 Self::string BaseConstraint::debugString(size_t indent){
@@ -99,11 +100,11 @@ Self::string SimpleConstraint::debugString(size_t indent){
 }
 
 ISR* Phrase::Compile(){
-    ISR* res = left->Compile();
-    for (Tuple* node = left->next; node != nullptr; node = node->next){
-        res = new PhraseISR(res, node->Compile());
+    Self::vector<ISR*> v;
+    for (Tuple* node = left; node != nullptr; node = node->next){
+        v.pushBack(node->Compile());
     }
-    return res;
+    return new PhraseISR(v);
 }
 
 Self::string Phrase::debugString(size_t indent){

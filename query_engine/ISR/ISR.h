@@ -119,36 +119,34 @@ class WordISR : public ISR {
 
 class PhraseISR : public ISR {
   public:
-    PhraseISR(ISR* left, ISR* right) : left(left), right(right) {}
+    PhraseISR(Self::vector<ISR*>& terms_in): terms(terms_in) {}
   private:
-    ISR* left;
-    ISR* right;
+    Self::vector<ISR*> terms;
     PhraseView curr_phrase;
 };
 
 class OrISR : public ISR {
   public:
-    OrISR(ISR* left, ISR* right) : left(left), right(right) {}
+    OrISR(Self::vector<ISR*>& terms_in): terms(terms_in) {}
   private:
-    ISR* left;
-    ISR* right;
+    Self::vector<ISR*> terms;
     WordView nearestTerm;
 
 };
 
 class AndISR : public ISR {
   public:
-    AndISR(ISR* left, ISR* right) : left(left), right(right) {}
+    AndISR(Self::vector<ISR*>& terms_in): terms(terms_in) {}
   private:
-    ISR* left;
-    ISR* right;
+    Self::vector<ISR*> terms;
     WordView nearestTerm;
     WordView farthestTerm;
 };
 
 class ContainerISR : public ISR {
   public:
-    ISR *Contained, *Excluded;
+    ISR *Contained;
+    ISR *Excluded;
     uint32_t count_contained, count_excluded;
     ContainerISR(ISR* contained = nullptr, ISR* excluded = nullptr) : Contained(contained), Excluded(excluded) {}
   private:

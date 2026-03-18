@@ -11,4 +11,5 @@ target_include_directories(compiler_lib
 target_link_libraries(compiler_lib
     PUBLIC
         common
+        isr_lib
 )
