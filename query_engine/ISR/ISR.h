@@ -154,9 +154,10 @@ class OrISR : public ISR {
     PostView *getCurrentWordView();
   private:
     Self::vector<ISR*> terms;
-    int nearestTerm;
+    WordPosition nearestTerm;
     WordPosition nearestStartLocation;
     WordPosition nearestEndLocation;
+    bool valid = false;
 };
 
 class AndISR : public ISR {
