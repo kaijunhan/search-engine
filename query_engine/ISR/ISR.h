@@ -77,7 +77,7 @@ class DictionaryView {
 
 class PostingListView {
   public:
-    virtual PostView *seek(WordPosition num);
+    virtual PostView *seek(WordPosition num) {return nullptr;}
 
     /*
     EFFECT: reads the posting list for the given token from the dictionary view and returns a zero-copy view into the posting list. Returns nullptr if token is not found.
@@ -139,8 +139,8 @@ class WordISR : public ISR {
 class PhraseISR : public ISR {
   public:
     PhraseISR(Self::vector<ISR*>& terms_in): terms(terms_in) {}
-    PostView *NextWordView();
-    PostView *Seek(WordPosition num);
+    // PostView *NextWordView();
+    // PostView *Seek(WordPosition num);
   private:
     Self::vector<ISR*> terms;
     PhraseView curr_phrase;
@@ -161,8 +161,8 @@ class OrISR : public ISR {
 class AndISR : public ISR {
   public:
     AndISR(Self::vector<ISR*>& terms_in): terms(terms_in) {}
-    PostView *NextWordView();
-    PostView *Seek(WordPosition num);
+    // PostView *NextWordView();
+    // PostView *Seek(WordPosition num);
   private:
     Self::vector<ISR*> terms;
     WordView nearestTerm;
@@ -175,8 +175,8 @@ class ContainerISR : public ISR {
     ISR *Excluded;
     uint32_t count_contained, count_excluded;
     ContainerISR(ISR* contained = nullptr, ISR* excluded = nullptr) : Contained(contained), Excluded(excluded) {}
-    PostView *NextWordView();
-    PostView *Seek(WordPosition num);
+    // PostView *NextWordView();
+    // PostView *Seek(WordPosition num);
   private:
     WordView nearestTerm;
     WordView farthestTerm;

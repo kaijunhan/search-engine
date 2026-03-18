@@ -121,7 +121,8 @@ Self::string Phrase::debugString(size_t indent){
 }
 
 ISR* SearchWord::Compile(){
-    return new WordISR(text);
+    // TODO
+    return nullptr;
 }
 
 Self::string SearchWord::debugString(size_t indent){
