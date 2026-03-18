@@ -1,38 +1,40 @@
 #pragma once
 #include "disk_queue.h"
-#include "smart_ptr/smart_ptr.h"
+#include "lock.h"
+#include "smart_ptr.h"
 #include "types.h"
+#include <atomic>
+#include <optional>
 
 /**
-Class to manage the frontier queue in disk, uses DiskQueue, simple ranking and bloom
-filter
+Thread-safe tiered disk queues to store the frontier
 */
-class FrontierQueue {
+class FrontierStore {
   public:
     /**
      * Factory function to provide single instance of class per folder
      * REQUIRES: folder is exclusive to an instance of this class
      */
-    static FrontierQueue &make(const Self::string &folder);
+    static FrontierStore &make(const Self::string &folder);
 
     /**
-     * Insert into tier
+     * Insert LinkData into tier
      * REQUIRES: tier is valid
      */
     void insert(const LinkData &data, const LinkTierList tier);
 
     /**
-     * Return the highest tier link in the queue
+     * Returns a LinkData if present, else nullopt
      * REQUIRES: tier is valid
      */
-    LinkData get(const LinkTierList tier);
+    std::optional<LinkData> get(const LinkTierList tier);
 
     inline size_t size(const LinkTierList tier) { return queues[static_cast<int>(tier)]->size(); }
-    inline size_t size() { return _size; }
+    inline size_t size() { return _size.load(std::memory_order_relaxed); } //
 
     // disable copying -> only allow single instance to read and write to this part of disk
-    FrontierQueue(const FrontierQueue &other) = delete;
-    FrontierQueue &operator=(const FrontierQueue &) = delete;
+    FrontierStore(const FrontierStore &other) = delete;
+    FrontierStore &operator=(const FrontierStore &) = delete;
 
     static constexpr auto NUM_TIERS = 5; // 5 tiers
     static_assert(static_cast<int>(LinkTierList::Valid_Count) ==
@@ -42,10 +44,11 @@ class FrontierQueue {
         LinkTierList::D_tier};
 
   private:
-    FrontierQueue(const Self::string &path); // private constructor
+    FrontierStore(const Self::string &path); // private constructor
     template <typename T>
     friend class Self::UniquePtr;
-    size_t _size;
+    std::atomic<size_t> _size;
     const Self::string folder;
     Self::UniquePtr<DiskQueue> queues[NUM_TIERS];
+    Self::Mutex mutexes[NUM_TIERS];
 };
