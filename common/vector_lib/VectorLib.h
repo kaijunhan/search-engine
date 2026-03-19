@@ -258,7 +258,7 @@ namespace Self {
             _data[i].~T(); // clean up any resources after moving them
         }
 
-        operator delete(_data);
+        operator delete[](_data);
         _data = newData;
     }
 
