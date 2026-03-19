@@ -8,8 +8,8 @@ DISK_QUEUE_TMP="/tmp/test_disk_queue"
 FRONTIER_STORE_TMP="/tmp/test_frontier_queue"
 
 cleanup() {
-    rm -rf "$DISK_QUEUE_TMP"
-    rm -rf "$FRONTIER_STORE_TMP"
+    [[ "$DISK_QUEUE_TMP" == /tmp/* ]] && rm -rf "$DISK_QUEUE_TMP"
+    [[ "$FRONTIER_STORE_TMP" == /tmp/* ]] && rm -rf "$FRONTIER_STORE_TMP"
 }
 trap cleanup EXIT
 cleanup  # clear any stale data from previous runs

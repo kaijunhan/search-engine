@@ -90,6 +90,7 @@ LinkData DiskQueue::pop() {
     if (size == 0) {
         unmapRelativeChunk(0);
         deleteFile(metadata->num_deleted++);
+        assert(metadata->num_deleted < metadata->num_created);
         metadata->first_chunk_offset = 0;
         chunks.pop();
         return pop();
