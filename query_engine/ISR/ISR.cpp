@@ -61,8 +61,9 @@ PostView* OrISR::getCurrentWordView(){
     return terms[nearestTermIndex]->getCurrentWordView();
 }
 
-PostView* PhraseISR::Seek(WordPosition num){
+PhraseView* PhraseISR::Seek(WordPosition num){
     if (!terms.size()){
+        valid = false;
         return nullptr;
     }
 
@@ -78,41 +79,61 @@ PostView* PhraseISR::Seek(WordPosition num){
     while (true){
         size_t furthestIndex = 0;
         for (size_t i = 0; i < terms.size(); ++i){
-            PostView* option = terms[i]->getCurrentWordView();
-            if (option->getStartLocation() > terms[furthestIndex]->getStartLocation()){
+            if (terms[i]->getStartLocation() > terms[furthestIndex]->getStartLocation()){
                 furthestIndex = i;
             }
         }
 
+        bool correctPhrase = true;
         for (size_t i = 0; i < terms.size(); ++i){
-            size_t shouldBeAt = (size_t)((ssize_t)terms[furthestIndex]->getStartLocation() + (ssize_t)i - (ssize_t)furthestIndex);
+            ssize_t shouldBeAt = (ssize_t)terms[furthestIndex]->getStartLocation() + (ssize_t)i - (ssize_t)furthestIndex;
             if (!(terms[i]->Seek(shouldBeAt))){
                 // If any ISR reaches end, there is no match
                 valid = false;
                 return nullptr;
             }
-            if (terms[i]->getStartLocation() != shouldBeAt){
+            if ((ssize_t)terms[i]->getStartLocation() != shouldBeAt){
+                correctPhrase = false;
                 break;
             }
         }
 
-        valid = true;
-        return terms[0]->getCurrentWordView();
+        if (correctPhrase){
+            valid = true;
+            if (currentPhraseView){
+                delete currentPhraseView;
+            }
+            currentPhraseView = new PhraseView(
+                terms[0]->getStartLocation(), 
+                terms.back()->getStartLocation()
+            );
+            nearestStartLocation = terms[0]->getStartLocation();
+            return currentPhraseView;
+        }
     }
 
     return nullptr;
 }
 
-PostView* PhraseISR::NextWordView(){
-    // TODO
-    return nullptr;
-}
-
-PostView* PhraseISR::getCurrentWordView(){
+PhraseView* PhraseISR::NextWordView(){
     if (!valid){
         return nullptr;
     }
-    return terms[nearestTermIndex]->getCurrentWordView();
+    return Seek(nearestStartLocation + 1);
+}
+
+PhraseView* PhraseISR::getCurrentWordView(){
+    if (!valid){
+        return nullptr;
+    }
+    return currentPhraseView;
+}
+
+PhraseISR::~PhraseISR() {
+    for (ISR * isr : terms){ 
+        delete isr; 
+    } 
+    delete currentPhraseView;
 }
 
 PostView *WordPostingListView::seek(WordPosition num) {

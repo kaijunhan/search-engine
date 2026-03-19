@@ -50,6 +50,7 @@ class PhraseView : public PostView {
   public:
     WordPosition getStartLocation() const override { return pos_start; }
     WordPosition getEndLocation() const override { return pos_end; }
+    PhraseView(uint32_t a, uint32_t b): pos_start(a), pos_end(b) {}
 
   private:
     uint32_t pos_start;
@@ -153,13 +154,15 @@ public:
 class PhraseISR : public ISR {
   public:
     PhraseISR(Self::vector<ISR*>& terms_in): terms(terms_in){}
-    PostView *NextWordView();
-    PostView *Seek(WordPosition num);
-    PostView *getCurrentWordView();
-    ~PhraseISR() {for (ISR * isr : terms){ delete isr; }}
+    PhraseView *NextWordView();
+    PhraseView *Seek(WordPosition num);
+    PhraseView *getCurrentWordView();
+    ~PhraseISR();
+    WordPosition getStartLocation() { return nearestStartLocation; }
   private:
     Self::vector<ISR*> terms;
-    size_t nearestTermIndex;
+    WordPosition nearestStartLocation;
+    PhraseView* currentPhraseView = nullptr;
     bool valid = false;
 };
 
