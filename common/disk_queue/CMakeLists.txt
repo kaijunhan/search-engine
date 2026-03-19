@@ -7,4 +7,4 @@ target_include_directories(disk_queue
         ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
-target_link_libraries(disk_queue INTERFACE string_lib)
+target_link_libraries(disk_queue PUBLIC string_lib)
