@@ -29,8 +29,13 @@ PostView* OrISR::NextWordView(){
     }
 
     PostView* match = terms[nearestTermIndex]->NextWordView();
-    nearestStartLocation = match->getStartLocation();
-    nearestEndLocation = match->getEndLocation();
+    if (match){
+        nearestStartLocation = match->getStartLocation();
+        nearestEndLocation = match->getEndLocation();
+        valid = true;
+    } else {
+        valid = false;
+    }
 
     for (size_t i = 0; i < terms.size(); ++i){
         if (i == nearestTermIndex){
@@ -41,6 +46,7 @@ PostView* OrISR::NextWordView(){
         if (option && (!match || option->getStartLocation() < match->getStartLocation()) ){
             match = option;
             nearestTermIndex = i;
+            valid = true;
             nearestStartLocation = option->getStartLocation();
             nearestEndLocation = option->getEndLocation();
         }
@@ -49,6 +55,60 @@ PostView* OrISR::NextWordView(){
 }
 
 PostView* OrISR::getCurrentWordView(){
+    if (!valid){
+        return nullptr;
+    }
+    return terms[nearestTermIndex]->getCurrentWordView();
+}
+
+PostView* PhraseISR::Seek(WordPosition num){
+    if (!terms.size()){
+        return nullptr;
+    }
+
+    for (size_t i = 0; i < terms.size(); ++i){
+        if (!(terms[i]->Seek(num))){
+            // If any ISR reaches end, there is no match
+            valid = false;
+            return nullptr;
+        }
+    }
+    // Guaranteed that all terms[i] and endISR are not nullptr here
+
+    while (true){
+        size_t furthestIndex = 0;
+        for (size_t i = 0; i < terms.size(); ++i){
+            PostView* option = terms[i]->getCurrentWordView();
+            if (option->getStartLocation() > terms[furthestIndex]->getStartLocation()){
+                furthestIndex = i;
+            }
+        }
+
+        for (size_t i = 0; i < terms.size(); ++i){
+            size_t shouldBeAt = (size_t)((ssize_t)terms[furthestIndex]->getStartLocation() + (ssize_t)i - (ssize_t)furthestIndex);
+            if (!(terms[i]->Seek(shouldBeAt))){
+                // If any ISR reaches end, there is no match
+                valid = false;
+                return nullptr;
+            }
+            if (terms[i]->getStartLocation() != shouldBeAt){
+                break;
+            }
+        }
+
+        valid = true;
+        return terms[0]->getCurrentWordView();
+    }
+
+    return nullptr;
+}
+
+PostView* PhraseISR::NextWordView(){
+    // TODO
+    return nullptr;
+}
+
+PostView* PhraseISR::getCurrentWordView(){
     if (!valid){
         return nullptr;
     }

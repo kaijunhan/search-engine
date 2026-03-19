@@ -9,6 +9,8 @@
 #include "StringLib.h"
 #include "types.h"
 
+ISR* endISR = nullptr;
+
 // struct WordAttributes {
 //     unsigned inURL : 1;
 //     unsigned inTitle : 1;
@@ -125,8 +127,8 @@ class ISR {
     virtual PostView *getCurrentWordView();
     virtual PostView *NextWordView();
     virtual PostView *Seek(WordPosition num);
-    virtual WordPosition getStartNumber();
-    virtual WordPosition getEndNumber();
+    virtual WordPosition getStartLocation();
+    virtual WordPosition getEndLocation();
     virtual uint32_t getNumOccurrences();
 };
 
@@ -150,12 +152,15 @@ public:
 
 class PhraseISR : public ISR {
   public:
-    PhraseISR(Self::vector<ISR*>& terms_in): terms(terms_in) {}
-    // PostView *NextWordView();
-    // PostView *Seek(WordPosition num);
+    PhraseISR(Self::vector<ISR*>& terms_in): terms(terms_in){}
+    PostView *NextWordView();
+    PostView *Seek(WordPosition num);
+    PostView *getCurrentWordView();
+    ~PhraseISR() {for (ISR * isr : terms){ delete isr; }}
   private:
     Self::vector<ISR*> terms;
-    PhraseView curr_phrase;
+    size_t nearestTermIndex;
+    bool valid = false;
 };
 
 // An OrISR simply merge the streams. No need to pay attention to document boundaries
@@ -170,6 +175,7 @@ class OrISR : public ISR {
     WordPosition getEndLocation() { return nearestEndLocation; }
     // Seek past all ISRS to the first occurence just past the end of the current doc 
     //PostView *NextDocument() { return Seek( DocumentEnd->GetEndLocation()+1); }
+    ~OrISR() {for (ISR * isr : terms){ delete isr; }}
   private:
     Self::vector<ISR*> terms;
     size_t nearestTermIndex;
