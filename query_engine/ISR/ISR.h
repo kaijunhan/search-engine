@@ -168,9 +168,11 @@ class OrISR : public ISR {
 
     WordPosition getStartLocation() { return nearestStartLocation; }
     WordPosition getEndLocation() { return nearestEndLocation; }
+    // Seek past all ISRS to the first occurence just past the end of the current doc 
+    //PostView *NextDocument() { return Seek( DocumentEnd->GetEndLocation()+1); }
   private:
     Self::vector<ISR*> terms;
-    WordPosition nearestTerm;
+    size_t nearestTermIndex;
     WordPosition nearestStartLocation;
     WordPosition nearestEndLocation;
     bool valid = false;

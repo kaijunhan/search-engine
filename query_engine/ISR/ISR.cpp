@@ -7,7 +7,7 @@ PostView* OrISR::Seek(WordPosition num){
         PostView* option = terms[i]->Seek(num);
         if (option && (!match || option->getStartLocation() < match->getStartLocation()) ){
             match = option;
-            nearestTerm = i;
+            nearestTermIndex = i;
             valid = true;
             nearestStartLocation = option->getStartLocation();
             nearestEndLocation = option->getEndLocation();
@@ -28,19 +28,19 @@ PostView* OrISR::NextWordView(){
         return nullptr;
     }
 
-    PostView* match = terms[nearestTerm]->NextWordView();
+    PostView* match = terms[nearestTermIndex]->NextWordView();
     nearestStartLocation = match->getStartLocation();
     nearestEndLocation = match->getEndLocation();
 
     for (size_t i = 0; i < terms.size(); ++i){
-        if (i == nearestTerm){
+        if (i == nearestTermIndex){
             continue;
         }
 
         PostView* option = terms[i]->getCurrentWordView();
         if (option && (!match || option->getStartLocation() < match->getStartLocation()) ){
             match = option;
-            nearestTerm = i;
+            nearestTermIndex = i;
             nearestStartLocation = option->getStartLocation();
             nearestEndLocation = option->getEndLocation();
         }
@@ -52,7 +52,7 @@ PostView* OrISR::getCurrentWordView(){
     if (!valid){
         return nullptr;
     }
-    return terms[nearestTerm]->getCurrentWordView();
+    return terms[nearestTermIndex]->getCurrentWordView();
 }
 
 PostView *WordPostingListView::seek(WordPosition num) {
