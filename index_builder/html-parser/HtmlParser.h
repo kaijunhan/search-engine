@@ -3,6 +3,7 @@
 #include "HtmlTags.h"
 #include "StringLib.h"
 #include "VectorLib.h"
+#include <iostream>
 
 // This is a simple HTML parser class.  Given a text buffer containing
 // a presumed HTML page, the constructor will parse the text to create
@@ -81,19 +82,14 @@ class HtmlParser {
     Self::string base;
 
   private:
-  public:
-    // The constructor is given a buffer and length containing
-    // presumed HTML.  It will parse the buffer, stripping out
-    // all the HTML tags and producing the list of words in body,
-    // words in title, and links found on the page.
+    bool isValidUrl(const Self::string &url) {
+        if (url.size() < 12 || url.find("https://") != 0) {
+            return false; // too short for https://x.xx
+        }
+        return true;
+    }
 
-    //<p> <a>
-
-    HtmlParser(const char *buffer, size_t length) // YOUR CODE HERE
-    {
-        if (length == 0)
-            return;
-
+    void parse(const char *buffer, size_t length) {
 #define isWhiteSpace(c) (c == ' ' || c == '\n' || c == '\t' || c == '\r' || c == '\f' || c == '\v')
 
 #define isComment(c)                                                                               \
@@ -337,5 +333,32 @@ class HtmlParser {
                 prev_word_token = p - 1;
             }
         }
+    }
+
+  public:
+    // The constructor is given a buffer and length containing
+    // presumed HTML.  It will parse the buffer, stripping out
+    // all the HTML tags and producing the list of words in body,
+    // words in title, and links found on the page.
+
+    //<p> <a>
+
+    HtmlParser(const char *buffer, size_t length) // YOUR CODE HERE
+    {
+        if (length == 0) {
+            return;
+        }
+
+        parse(buffer, length);
+
+        // filter links
+        Self::vector<Link> filtered;
+        filtered.reserve(links.size());
+        for (auto &link : links) {
+            if (isValidUrl(link.URL)) {
+                filtered.pushBack(std::move(link));
+            }
+        }
+        links = std::move(filtered);
     }
 };
