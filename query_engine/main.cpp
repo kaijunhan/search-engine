@@ -1,8 +1,375 @@
+#include "Plugin.h"
+#include "StringLib.h"
+#include "VectorLib.h"
+#include <cassert>
+#include <fcntl.h>
+#include <fstream>
 #include <iostream>
+#include <netdb.h>
+#include <pthread.h>
+#include <semaphore.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <unistd.h>
 
 using namespace std;
 
-int main(int argc, char *argv[]) {
-    cout << "Hello world\n";
-    return 0;
+#define MIME_SIZE 66
+
+struct SearchQuery {
+    Self::string key;
+    Self::string value;
+};
+
+PluginObject *Plugin = nullptr;
+
+char *RootDirectory;
+
+//  Multipurpose Internet Mail Extensions (MIME) types
+
+struct MimetypeMap {
+    const char *Extension, *Mimetype;
+};
+
+const MimetypeMap MimeTable[] = {
+    // List of some of the most common MIME types in sorted order.
+    // https://developer.mozilla.org/en-US/docs/Web/HTTP/Basics_of_HTTP/MIME_types/Complete_list_of_MIME_types
+    ".3g2",   "video/3gpp2",
+    ".3gp",   "video/3gpp",
+    ".7z",    "application/x-7z-compressed",
+    ".aac",   "audio/aac",
+    ".abw",   "application/x-abiword",
+    ".arc",   "application/octet-stream",
+    ".avi",   "video/x-msvideo",
+    ".azw",   "application/vnd.amazon.ebook",
+    ".bin",   "application/octet-stream",
+    ".bz",    "application/x-bzip",
+    ".bz2",   "application/x-bzip2",
+    ".csh",   "application/x-csh",
+    ".css",   "text/css",
+    ".csv",   "text/csv",
+    ".doc",   "application/msword",
+    ".docx",  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".eot",   "application/vnd.ms-fontobject",
+    ".epub",  "application/epub+zip",
+    ".gif",   "image/gif",
+    ".htm",   "text/html",
+    ".html",  "text/html",
+    ".ico",   "image/x-icon",
+    ".ics",   "text/calendar",
+    ".jar",   "application/java-archive",
+    ".jpeg",  "image/jpeg",
+    ".jpg",   "image/jpeg",
+    ".js",    "application/javascript",
+    ".json",  "application/json",
+    ".mid",   "audio/midi",
+    ".midi",  "audio/midi",
+    ".mpeg",  "video/mpeg",
+    ".mpkg",  "application/vnd.apple.installer+xml",
+    ".odp",   "application/vnd.oasis.opendocument.presentation",
+    ".ods",   "application/vnd.oasis.opendocument.spreadsheet",
+    ".odt",   "application/vnd.oasis.opendocument.text",
+    ".oga",   "audio/ogg",
+    ".ogv",   "video/ogg",
+    ".ogx",   "application/ogg",
+    ".otf",   "font/otf",
+    ".pdf",   "application/pdf",
+    ".png",   "image/png",
+    ".ppt",   "application/vnd.ms-powerpoint",
+    ".pptx",  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".rar",   "application/x-rar-compressed",
+    ".rtf",   "application/rtf",
+    ".sh",    "application/x-sh",
+    ".svg",   "image/svg+xml",
+    ".swf",   "application/x-shockwave-flash",
+    ".tar",   "application/x-tar",
+    ".tif",   "image/tiff",
+    ".tiff",  "image/tiff",
+    ".ts",    "application/typescript",
+    ".ttf",   "font/ttf",
+    ".vsd",   "application/vnd.visio",
+    ".wav",   "audio/x-wav",
+    ".weba",  "audio/webm",
+    ".webm",  "video/webm",
+    ".webp",  "image/webp",
+    ".woff",  "font/woff",
+    ".woff2", "font/woff2",
+    ".xhtml", "application/xhtml+xml",
+    ".xls",   "application/vnd.ms-excel",
+    ".xlsx",  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".xml",   "application/xml",
+    ".xul",   "application/vnd.mozilla.xul+xml",
+    ".zip",   "application/zip"};
+
+// TODO: Do we need Mimetype? I don't think so
+const char *Mimetype(const Self::string filename) {
+    // Return the Mimetype associated with any extension on the filename.
+
+    auto pos = filename.rfind('.');
+    const char *ext = filename.substr(pos).cstr();
+
+    // binary search
+    size_t left = 0;
+    size_t right = MIME_SIZE;
+
+    while (left <= right) {
+        size_t mid = (right + left) >> 1;
+
+        int comp = strcmp(ext, MimeTable[mid].Extension);
+
+        if (comp > 0) {
+            left = mid + 1;
+        } else if (comp < 0) {
+            right = mid - 1;
+        } else {
+            return MimeTable[mid].Mimetype;
+        }
+    }
+
+    return "application/octet-stream";
+}
+
+int HexLiteralCharacter(char c) {
+
+    int i;
+
+    if ('0' <= c && c <= '9')
+        i = c - '0';
+    else if ('a' <= c && c <= 'f')
+        i = c - 'a' + 10;
+    else if ('A' <= c && c <= 'F')
+        i = c - 'A' + 10;
+    else
+        i = -1;
+
+    return i;
+}
+
+Self::string UnencodeUrlEncoding(Self::string &path) {
+
+    const char *start = path.cstr(), *from = start;
+    Self::string result;
+    char c, d;
+
+    while ((c = *from++) != 0)
+        if (c == '%') {
+            c = *from;
+            if (c) {
+                d = *++from;
+                if (d) {
+                    int i, j;
+                    i = HexLiteralCharacter(c);
+                    j = HexLiteralCharacter(d);
+                    if (i >= 0 && j >= 0) {
+                        from++;
+                        result += (char)(i << 4 | j);
+                    } else {
+
+                        result += '%';
+                        from--;
+                    }
+                }
+            }
+        } else
+            result += c;
+
+    return result;
+}
+
+bool SafePath(const char *path) {
+
+    if (*path != '/')
+        return false;
+
+    Self::string pathStr(path);
+
+    if (pathStr.find("..") != Self::string::npos) {
+        return false;
+    }
+
+    return true;
+}
+
+off_t FileSize(int f) {
+    // Return -1 for directories.
+
+    struct stat fileInfo;
+    fstat(f, &fileInfo);
+    if ((fileInfo.st_mode & S_IFMT) == S_IFDIR)
+        return -1;
+    return fileInfo.st_size;
+}
+
+void AccessDenied(int talkSocket) {
+    const char accessDenied[] = "HTTP/1.1 403 Access Denied\r\n"
+                                "Content-Length: 0\r\n"
+                                "Connection: close\r\n\r\n";
+
+    send(talkSocket, accessDenied, sizeof(accessDenied) - 1, 0);
+}
+
+void FileNotFound(int talkSocket) {
+    const char fileNotFound[] = "HTTP/1.1 404 Not Found\r\n"
+                                "Content-Length: 0\r\n"
+                                "Connection: close\r\n\r\n";
+
+    send(talkSocket, fileNotFound, sizeof(fileNotFound) - 1, 0);
+}
+
+// helper function
+void sendall(int sock, Self::string &msg) {
+    size_t numSent = 0;
+    while (numSent < msg.size()) {
+        ssize_t res = send(sock, msg.data() + numSent, msg.size() - numSent, 0);
+        if (res <= 0) {
+            throw;
+        }
+        numSent += res;
+    }
+}
+
+void *handle_request(void *talkSocket) {
+    int *temp_socket = reinterpret_cast<int *>(talkSocket);
+    int talkSocketId = *temp_socket;
+    delete temp_socket;
+
+    Self::string request_header;
+    char buf;
+    string bufStr;
+
+    while (!(request_header.size() >= 2 && (request_header[request_header.size() - 2] == '\r' &&
+                                            request_header[request_header.size() - 1] == '\n'))) {
+
+        recv(talkSocketId, &buf, 1, MSG_WAITALL);
+        request_header.pushBack(buf);
+    }
+
+    /*
+    Example for how a GET request from a browser would look like
+
+    This is what I get from Firefox when I search the phrase:
+    "how to check get requests sent by your browser that have & in them"
+    Generally if something starts with "%...", then it's a hex value and must be converted via
+    UTF-8?
+
+    GET
+    /search?client=firefox-b-1-d&q=how+to+check+get+requests+sent+by+your+browser+that+have+%26+in+them
+    HTTP/2 Host: www.google.com User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:148.0)
+    Gecko/20100101 Firefox/148.0
+    */
+
+    Self::string action = request_header.substr(0, request_header.find(" "));
+    Self::string remaining_str = request_header.substr(request_header.find(" ") + 1);
+    remaining_str = remaining_str.substr(0, remaining_str.find_first_of(" \r\n"));
+
+    Self::string path = remaining_str.substr(0, remaining_str.find("?"));
+    Self::string search_query = remaining_str.substr(remaining_str.find("?") + 1);
+
+    Self::vector<SearchQuery> query_items;
+    size_t key_delimiter = search_query.find('=');
+
+    while (key_delimiter != Self::string::npos) {
+
+        SearchQuery item;
+        item.key = search_query.substr(0, search_query.find('='));
+        size_t end = search_query.find_first_of(" &\r\n");
+        item.value = search_query.substr(search_query.find('='), end);
+        query_items.emplaceBack(item);
+
+        search_query = search_query.substr(end + 1);
+        key_delimiter = search_query.find('=');
+    }
+
+    if (action == "GET" && SafePath(path.cstr())) {
+
+        for (size_t i = 0; i < query_items.size(); ++i) {
+            //TODO: Do we need to check other parts of the search query?
+            if (query_items[i].key == "q") {
+
+                Self::string query = "";
+                size_t word_delimiter = query_items[i].value.find_first_of("+\r\n");
+
+                while(word_delimiter != ) {
+
+                }
+
+                query += query_items[i].value.substr(0, word_delimiter);
+                
+
+                // TODO: Change the response that will be sent to the front-end
+                Self::string response;
+                size_t size = 0;
+                response += "HTTP/1.1 200 OK\r\n";
+                response += "Content-Type: " + Self::string(".json") + "\r\n";
+                response += "Content-Length: " + to_string(size) + "\r\n";
+                response += "Connection: close\r\n\r\n";
+
+                sendall(talkSocketId, response);
+                break;
+            }
+        }
+    }
+
+    close(talkSocketId);
+    return nullptr;
+}
+
+int main(int argc, char **argv) {
+    if (argc != 3) {
+        cerr << "Usage:  " << argv[0] << " port rootdirectory" << endl;
+        return 1;
+    }
+
+    int port = atoi(argv[1]);
+    RootDirectory = argv[2];
+
+    char *r = RootDirectory;
+    if (*r) {
+        do
+            r++;
+        while (*r);
+        r--;
+        if (*r == '/')
+            *r = 0;
+    }
+
+    int listenSocket, talkSocket;
+
+    struct sockaddr_in listenAddress, talkAddress;
+    memset(&listenAddress, 0, sizeof(listenAddress));
+    memset(&talkAddress, 0, sizeof(talkAddress));
+
+    listenAddress.sin_family = AF_INET;
+
+    listenAddress.sin_port = htons(port);
+
+    listenAddress.sin_addr.s_addr = htonl(INADDR_ANY);
+
+    listenSocket = socket(AF_INET, SOCK_STREAM, 0);
+    if (listenSocket < 0) {
+        return 1;
+    }
+
+    bind(listenSocket, reinterpret_cast<sockaddr *>(&listenAddress), sizeof(listenAddress));
+
+    int result = listen(listenSocket, SOMAXCONN);
+    if (result < 0) {
+        return 1;
+    }
+
+    while (true) {
+
+        talkSocket = accept(listenSocket, NULL, NULL);
+
+        int *arg_socket = new int;
+        *arg_socket = talkSocket;
+
+        pthread_t worker_thread;
+        pthread_create(&worker_thread, NULL, handle_request, arg_socket);
+        pthread_detach(worker_thread);
+    }
+
+    close(listenSocket);
 }
