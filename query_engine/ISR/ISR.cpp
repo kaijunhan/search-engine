@@ -74,7 +74,7 @@ ISR *DictionaryView::openISR(const char *token) {
 
 size_t DictionaryView::getNumTokens() {
     if (!blob) return 0;
-    // num_tokens is located 2 * sizeof(size_t) bytes before the blob.
+    // num_tokens is located 2 * sizeof(size_t) bytes before the blob
     const char* blob_start = reinterpret_cast<const char*>(blob);
     const size_t* num_tokens_ptr = reinterpret_cast<const size_t*>(blob_start - 2 * sizeof(size_t));
     return *num_tokens_ptr;
@@ -82,7 +82,7 @@ size_t DictionaryView::getNumTokens() {
 
 size_t DictionaryView::getNumUniqueTokens() {
     if (!blob) return 0;
-    // num_tokens is located 1 * sizeof(size_t) bytes before the blob.
+    // num_tokens is located 1 * sizeof(size_t) bytes before the blob
     const char* blob_start = reinterpret_cast<const char*>(blob);
     const size_t* num_tokens_ptr = reinterpret_cast<const size_t*>(blob_start - 1 * sizeof(size_t));
     return *num_tokens_ptr;
@@ -90,7 +90,7 @@ size_t DictionaryView::getNumUniqueTokens() {
 
 size_t DictionaryView::getNumDocs() {
     if (!blob) return 0;
-    // num_docs is located 3 * sizeof(size_t) bytes before the blob.
+    // num_docs is located 3 * sizeof(size_t) bytes before the blob
     const char* blob_start = reinterpret_cast<const char*>(blob);
     const size_t* num_docs_ptr = reinterpret_cast<const size_t*>(blob_start - 3 * sizeof(size_t));
     return *num_docs_ptr;
@@ -127,4 +127,24 @@ PostingListView* PostingListView::ReadPostingList(const char* token, const Dicti
     }
 
     return view;
+}
+
+PostView* ISR::getCurrentWordView() {
+    return nullptr;
+}
+
+PostView* ISR::NextWordView() {
+    return nullptr;
+}
+
+PostView* ISR::Seek(WordPosition num) {
+    return nullptr;
+}
+
+PostView* ISR::NextWordView() {
+    return nullptr;
+}
+
+PostView* ISR::getCurrentWordView() {
+    return nullptr;
 }

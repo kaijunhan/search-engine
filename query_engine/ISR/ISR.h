@@ -70,6 +70,7 @@ class DictionaryView {
     */
     ISR *openISR(const char *token);
 
+    // For the functions below: Used when determining the quality of a match between a query and a document, we want to take into account the number of occurrences of the query in the document. Used to decide which of the words in a query are more rare/important
     size_t getNumTokens();
     size_t getNumUniqueTokens();
     size_t getNumDocs();
@@ -118,23 +119,33 @@ class DocEndPostingListView : public PostingListView {
     PostView *seek(WordPosition num) override;
 };
 
+// ISR for each token has to be able to report its current location and attributes, and needs a next() and seek() function. We also want a getStartNumber() and getEndNumber() function to know the range of word numbers that this ISR covers, and a getNumOccurrences() function to know how many times this token occurs (for scoring/ranking)
 class ISR {
   public:
-    virtual PostView *getCurrentWordView(){return nullptr;}
-    virtual PostView *NextWordView(){return nullptr;}
-    virtual PostView *Seek(WordPosition num){return nullptr;}
-    virtual WordPosition getStartNumber(){return 0;}
-    virtual WordPosition getEndNumber(){return 0;}
-    virtual uint32_t getNumOccurrences(){return 0;}
+    virtual PostView *getCurrentWordView();
+    virtual PostView *NextWordView();
+    virtual PostView *Seek(WordPosition num);
+    virtual WordPosition getStartNumber();
+    virtual WordPosition getEndNumber();
+    virtual uint32_t getNumOccurrences();
 };
 
 class WordISR : public ISR {
   public:
   WordISR(PostingListView *input_view) : curr_word(dynamic_cast<WordPostingListView*>(input_view)->getCurrentWordView()) {}
 
+  uint32_t GetDocumentCount( );
+
   private:
     WordView curr_word;
     Self::string word;
+};
+
+class ISREndDoc : public WordISR {
+public:
+  unsigned GetDocumentLength( );
+  unsigned GetTitleLength( );
+  unsigned GetUrlLength( );
 };
 
 class PhraseISR : public ISR {
@@ -147,12 +158,16 @@ class PhraseISR : public ISR {
     PhraseView curr_phrase;
 };
 
+// An OrISR simply merge the streams. No need to pay attention to document boundaries
 class OrISR : public ISR {
   public:
     OrISR(Self::vector<ISR*>& terms_in): terms(terms_in) {}
     PostView *NextWordView();
     PostView *Seek(WordPosition num);
     PostView *getCurrentWordView();
+
+    WordPosition getStartLocation() { return nearestStartLocation; }
+    WordPosition getEndLocation() { return nearestEndLocation; }
   private:
     Self::vector<ISR*> terms;
     WordPosition nearestTerm;
@@ -164,12 +179,12 @@ class OrISR : public ISR {
 class AndISR : public ISR {
   public:
     AndISR(Self::vector<ISR*>& terms_in): terms(terms_in) {}
-    // PostView *NextWordView();
-    // PostView *Seek(WordPosition num);
+    PostView *NextWordView() { return Seek( nearestTerm + 1 );}
+    PostView *Seek(WordPosition num);
   private:
     Self::vector<ISR*> terms;
-    WordView nearestTerm;
-    WordView farthestTerm;
+    WordPosition nearestTerm;
+    WordPosition farthestTerm;
 };
 
 class ContainerISR : public ISR {
