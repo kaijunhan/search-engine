@@ -147,7 +147,7 @@ int HexLiteralCharacter(char c) {
     return i;
 }
 
-Self::string UnencodeUrlEncoding(Self::string &path) {
+Self::string UnencodeUrlEncoding(Self::string &&path) {
 
     const char *start = path.cstr(), *from = start;
     Self::string result;
@@ -249,11 +249,6 @@ void *handle_request(void *talkSocket) {
     /*
     Example for how a GET request from a browser would look like
 
-    This is what I get from Firefox when I search the phrase:
-    "how to check get requests sent by your browser that have & in them"
-    Generally if something starts with "%...", then it's a hex value and must be converted via
-    UTF-8?
-
     GET
     /search?client=firefox-b-1-d&q=how+to+check+get+requests+sent+by+your+browser+that+have+%26+in+them
     HTTP/2 Host: www.google.com User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:148.0)
@@ -288,15 +283,24 @@ void *handle_request(void *talkSocket) {
             //TODO: Do we need to check other parts of the search query?
             if (query_items[i].key == "q") {
 
-                Self::string query = "";
-                size_t word_delimiter = query_items[i].value.find_first_of("+\r\n");
+                Self::string value(std::move(query_items[i].value));
 
-                while(word_delimiter != ) {
+                //how+to+check+get+requests+sent+by+your+browser+that+have+%26+in+them
+                Self::string query = "";
+                size_t word_delimiter = value.find('+');
+
+                while(word_delimiter != Self::string::npos) {
+                    //we have multiple terms in the search query
+                    query += value.substr(0, word_delimiter);
+                    value = value.substr(word_delimiter + 1);
 
                 }
-
-                query += query_items[i].value.substr(0, word_delimiter);
+                //
+                query += UnencodeUrlEncoding(value.substr(0, value.find_first_of("\r\n")));
                 
+
+                //TODO: Pass the query string to query compiler here
+
 
                 // TODO: Change the response that will be sent to the front-end
                 Self::string response;
