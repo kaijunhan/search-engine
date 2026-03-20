@@ -151,7 +151,7 @@ void *worker_thread(void *arg) {
 
             auto crawl_result = crawler.crawl(link);
             if (crawl_result.size() == 0) {
-                cerr << "[thread " << tid << "] crawl failed or empty: [" << link << "]\n";
+                cerr << "[thread " << tid << "] crawl failed: [" << link << "]\n";
                 continue;
             }
 
@@ -159,6 +159,11 @@ void *worker_thread(void *arg) {
                  << "] response_size=" << crawl_result.size() << "\n";
 
             HtmlParser parser(crawl_result.cstr(), crawl_result.size());
+            // TODO: determine if a parsed page is worth indexing
+            // ignore specific words (maybe a specific hashset blacklist)
+            // word freq? we ignore words with low frequency
+            // length of page
+            // TODO: add all these factors to the LinkData struct
             cerr << "[thread " << tid << "] parsed " << parser.links.size() << " links from ["
                  << link << "]\n";
 
@@ -180,7 +185,6 @@ void *worker_thread(void *arg) {
             cerr << "[thread " << tid << "] new_links=" << new_links << " bloom_hits=" << bloom_hits
                  << "\n";
 
-            bool should_signal_done = false;
             {
                 LockGuard indexer_guard(shared.indexer_mutex);
                 shared.indexer.insert(std::move(parser), std::move(data.value()));
@@ -202,18 +206,14 @@ void *worker_thread(void *arg) {
                     cerr << "[thread " << tid
                          << "] reached total_num_links=" << config.total_num_links << "\n";
                     if (shared.num_links_crawling == 0) {
-                        should_signal_done = true;
+                        cerr << "[thread " << tid << "] last thread done, signaling Done\n";
+                        LockGuard signal_guard(shared.signal_mutex);
+                        shared.signal = MainThreadSignal::Done;
+                        shared.signal_cv.signal();
                     }
                     break;
                 }
                 shared.num_links_crawling++;
-            }
-
-            if (should_signal_done) {
-                cerr << "[thread " << tid << "] last thread done, signaling Done\n";
-                LockGuard signal_guard(shared.signal_mutex);
-                shared.signal = MainThreadSignal::Done;
-                shared.signal_cv.signal();
             }
         } else {
             cerr << "[thread " << tid << "] q_num=" << q_num << " not in range, skipping\n";
