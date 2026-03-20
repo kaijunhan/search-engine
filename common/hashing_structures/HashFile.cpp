@@ -4,13 +4,10 @@
 // Nicole Hamilton  nham@umich.edu
 
 #include <cassert>
-#include <fstream>
-#include <iomanip>
 #include <iostream>
-#include <string>
-#include <vector>
 
 #include "HashBlob.h"
+#include "StringLib.h"
 #include "Timer.h"
 
 using namespace std;
@@ -35,9 +32,9 @@ using Pair = Tuple<const char *, size_t>;
 void Search(const HashBlob *hashblob) {
     // Search the HashBlob for words read from cin.
 
-    string word;
+    Self::string word;
     while (cin >> word) {
-        const SerialTuple *s = hashblob->Find(word.c_str());
+        const SerialTuple *s = hashblob->Find(word.cstr());
         cout << (s ? s->Value : 0) << "   " << word << endl;
     }
 }

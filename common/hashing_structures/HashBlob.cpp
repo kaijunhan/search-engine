@@ -38,9 +38,9 @@ using Pair = Tuple<const char *, size_t>;
 void Search(const HashBlob *hashblob) {
     // Search the HashBlob for words read from cin.
 
-    string word;
+    Self::string word;
     while (cin >> word) {
-        const SerialTuple *s = hashblob->Find(word.c_str());
+        const SerialTuple *s = hashblob->Find(word.cstr());
         cout << (s ? s->Value : 0) << "   " << word << endl;
     }
 }
@@ -49,7 +49,7 @@ int main(int argc, char **argv) {
     if (argc < 2)
         Usage();
 
-    Self::vector<string> words;
+    Self::vector<Self::string> words;
 
     CollectWordsIn(argc, argv, words);
     if (optVerbose) {

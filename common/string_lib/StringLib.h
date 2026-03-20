@@ -1,8 +1,7 @@
 #pragma once
 
 #include <cassert>
-#include <cstddef> // for size_t
-#include <cstdint>
+#include <cstddef>  // for size_t
 #include <iostream> // for ostream
 #include <string>
 
@@ -422,19 +421,7 @@ namespace Self {
             arr[_size] = '\0';
         }
 
-        uint64_t hash() const {
-            const uint8_t *data = reinterpret_cast<const uint8_t *>(arr);
-            uint64_t h = 525201411107845655ULL;
-            for (size_t i = 0; i < _size; ++i) {
-                h ^= data[i];
-                h *= 0x5851f42d4c957f2dULL;
-                h ^= h >> 33;
-            }
-            h ^= h >> 33;
-            h *= 0xff51afd7ed558ccdULL;
-            h ^= h >> 33;
-            return h;
-        }
+        void clear() { resize(0); }
 
       private:
         size_t _size;
@@ -485,6 +472,31 @@ namespace Self {
         char buf[32];
         snprintf(buf, sizeof(buf), "%f", n);
         return string(buf);
+    }
+
+    inline std::istream &operator>>(std::istream &is, Self::string &s) {
+        s.clear();
+        char c;
+        // skip leading whitespace
+        while (is.get(c) && std::isspace(c)) {
+        }
+        if (is.fail()) {
+            return is;
+        }
+        s.pushBack(c);
+        while (is.get(c) && !std::isspace(c)) {
+            s.pushBack(c);
+        }
+        return is;
+    }
+
+    inline std::istream &getline(std::istream &is, Self::string &s, char delim = '\n') {
+        s.clear();
+        char c;
+        while (is.get(c) && c != delim) {
+            s.pushBack(c);
+        }
+        return is;
     }
 
 } // namespace Self
