@@ -28,10 +28,10 @@ Self::string indentation(size_t indent){
     return s;
 }
 
-ISR* Constraint::Compile(){
+ISR* Constraint::Compile(const DictionaryView& dict){
     Self::vector<ISR*> v;
     for (Tuple* node = left; node != nullptr; node = node->next){
-        v.pushBack(node->Compile());
+        v.pushBack(node->Compile(dict));
     }
     return new OrISR(v);
 }
@@ -49,10 +49,10 @@ Self::string Constraint::debugString(size_t indent){
     return s;
 }
 
-ISR* BaseConstraint::Compile(){
+ISR* BaseConstraint::Compile(const DictionaryView& dict){
     Self::vector<ISR*> v;
     for (Tuple* node = left; node != nullptr; node = node->next){
-        v.pushBack(node->Compile());
+        v.pushBack(node->Compile(dict));
     }
     return new AndISR(v);
 }
@@ -70,14 +70,14 @@ Self::string BaseConstraint::debugString(size_t indent){
     return s;
 }
 
-ISR* SimpleConstraint::Compile(){
+ISR* SimpleConstraint::Compile(const DictionaryView& dict){
     // TODO: Check if this matches what -, +, and NOT should do
     if (type == MinusType || type == NotType){
-        return new ContainerISR(nullptr, content->Compile());
+        return new ContainerISR(nullptr, content->Compile(dict));
     } else if (type == PlusType){
-        return new ContainerISR(content->Compile(), nullptr);
+        return new ContainerISR(content->Compile(dict), nullptr);
     }
-    return content->Compile();
+    return content->Compile(dict);
 }
 
 Self::string SimpleConstraint::debugString(size_t indent){
@@ -99,10 +99,10 @@ Self::string SimpleConstraint::debugString(size_t indent){
     return s;
 }
 
-ISR* Phrase::Compile(){
+ISR* Phrase::Compile(const DictionaryView& dict){
     Self::vector<ISR*> v;
     for (Tuple* node = left; node != nullptr; node = node->next){
-        v.pushBack(node->Compile());
+        v.pushBack(node->Compile(dict));
     }
     return new PhraseISR(v);
 }
@@ -120,9 +120,8 @@ Self::string Phrase::debugString(size_t indent){
     return s;
 }
 
-ISR* SearchWord::Compile(){
-    // TODO
-    return nullptr;
+ISR* SearchWord::Compile(const DictionaryView& dict){
+    return dict.openISR(text.cstr());
 }
 
 Self::string SearchWord::debugString(size_t indent){
@@ -132,8 +131,8 @@ Self::string SearchWord::debugString(size_t indent){
     return s;
 }
 
-ISR* NestedConstraint::Compile(){
-    return content->Compile();
+ISR* NestedConstraint::Compile(const DictionaryView& dict){
+    return content->Compile(dict);
 }
 
 Self::string NestedConstraint::debugString(size_t indent){

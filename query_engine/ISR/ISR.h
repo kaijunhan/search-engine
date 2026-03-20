@@ -71,7 +71,7 @@ class DictionaryView {
     /*
     EFFECT: creates an ISR for the given token, set to the first occurrence of the token in the index, if it exists. Returns nullptr if token is not found.
     */
-    ISR *openISR(const char *token);
+    WordISR *openISR(const char *token) const;
 
     // For the functions below: Used when determining the quality of a match between a query and a document, we want to take into account the number of occurrences of the query in the document. Used to decide which of the words in a query are more rare/important
     size_t getNumTokens();
@@ -135,13 +135,11 @@ class ISR {
 
 class WordISR : public ISR {
   public:
-  WordISR(PostingListView *input_view) : curr_word(dynamic_cast<WordPostingListView*>(input_view)->getCurrentWordView()) {}
-
-  uint32_t GetDocumentCount( );
+    WordISR(PostingListView *input_view) : curr_word(dynamic_cast<WordPostingListView*>(input_view)->getCurrentWordView()) {}
+    uint32_t GetDocumentCount( );
 
   private:
     WordView curr_word;
-    Self::string word;
 };
 
 class ISREndDoc : public WordISR {

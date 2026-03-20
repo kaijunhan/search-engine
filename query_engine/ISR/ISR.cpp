@@ -86,7 +86,9 @@ PhraseView* PhraseISR::Seek(WordPosition num){
 
         bool correctPhrase = true;
         for (size_t i = 0; i < terms.size(); ++i){
-            ssize_t shouldBeAt = (ssize_t)terms[furthestIndex]->getStartLocation() + (ssize_t)i - (ssize_t)furthestIndex;
+            ssize_t shouldBeAt = (ssize_t)terms[furthestIndex]->getStartLocation() 
+                                + (ssize_t)i 
+                                - (ssize_t)furthestIndex;
             if (!(terms[i]->Seek(shouldBeAt))){
                 // If any ISR reaches end, there is no match
                 valid = false;
@@ -105,7 +107,7 @@ PhraseView* PhraseISR::Seek(WordPosition num){
             }
             currentPhraseView = new PhraseView(
                 terms[0]->getStartLocation(), 
-                terms.back()->getStartLocation()
+                terms.back()->getEndLocation()
             );
             nearestStartLocation = terms[0]->getStartLocation();
             return currentPhraseView;
@@ -144,7 +146,7 @@ PostView *DocEndPostingListView::seek(WordPosition num) {
     return nullptr;
 }
 
-ISR *DictionaryView::openISR(const char *token) {
+WordISR *DictionaryView::openISR(const char *token) const {
     PostingListView *view = PostingListView::ReadPostingList(token, *this);
     if (!view) {
         return nullptr;
