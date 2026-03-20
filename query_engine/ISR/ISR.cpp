@@ -212,6 +212,51 @@ PostingListView* PostingListView::ReadPostingList(const char* token, const Dicti
     return view;
 }
 
+PostView* AndISR::Seek(WordPosition num) {
+    // 1. Seek all the ISRs to the first occurrence beginning at the target location
+    std::vector<PostView*> posts(terms.size());
+    for (size_t i = 0; i < terms.size(); ++i) {
+        posts[i] = terms[i]->Seek(num);
+        if (!posts[i]) {
+            // If any ISR reaches the end, there is no match
+            return nullptr;
+        }
+    }
+
+    while (true) {
+        // 2. Move the document end ISR to just past the furthest word, then calculate the document begin location
+        for (size_t i = 1; i < posts.size(); ++i) {
+            if (posts[i]->getStartLocation() > farthestTerm) {
+                farthestTerm = posts[i]->getStartLocation();
+            }
+        }
+        PostView* docEndPost = documentEndISR->Seek(farthestTerm + 1);
+        if (!docEndPost) return nullptr;
+
+        WordPosition docEnd = docEndPost->getStartLocation();
+        WordPosition docBegin = docEnd - documentEndISR->GetDocumentLength(); // Assuming GetDocumentLength() gives the length of the document in terms of word positions
+
+        // 3. Seek all the other terms to past the document begin
+        bool anyPastEnd = false;
+        for (size_t i = 0; i < terms.size(); ++i) {
+            if (posts[i]->getStartLocation() < docBegin) {
+                posts[i] = terms[i]->Seek(docBegin);
+                if (!posts[i]) {
+                    // If any ISR reaches the end, there is no match
+                    return nullptr;
+                }
+            }
+            // 4. If any term is past the document end, return to step 2
+            if (posts[i]->getStartLocation() >= docEnd) {
+                anyPastEnd = true;
+            }
+        }
+        if (anyPastEnd) continue;
+
+        return posts[0];
+    }
+}
+
 PostView* ISR::getCurrentWordView() {
     return nullptr;
 }
@@ -230,4 +275,52 @@ PostView* ISR::NextWordView() {
 
 PostView* ISR::getCurrentWordView() {
     return nullptr;
+}
+
+
+PostView* AndISR::Seek(WordPosition num) {
+    if (!terms.size()){
+        valid = false;
+        return nullptr;
+    }
+    // 1. Seek all the ISRs to the first occurrence beginning at the target location
+    for (size_t i = 0; i < terms.size(); ++i) {
+        if (!terms[i]->Seek(num)) {
+            // If any ISR reaches end, there is no match
+            valid = false;
+            return nullptr;
+        }
+    }
+
+    while (true) {
+        //2. Move the document end ISR to just past the furthest word, then calculate the document begin location.
+        WordPosition docBegin = documentEndISR->getStartLocation(); + 1; // document begin is one past the previous document end?
+        documentEndISR->Seek(farthestTerm + 1);
+        WordPosition docEnd = documentEndISR->getStartLocation();
+        
+
+        // 3. Seek all the other terms to past the document begin.
+        bool allAligned = true;
+        for (size_t i = 0; i < terms.size(); ++i) {
+            if (terms[i]->getStartLocation() < docBegin) {
+                if (!terms[i]->Seek(docBegin)) {
+                    // If any ISR reaches end, there is no match
+                    valid = false;
+                    return nullptr;
+                }
+            }
+            // If any term is past the document end, return to step 2
+            if (terms[i]->getStartLocation() > docEnd) {
+                allAligned = false;
+            }
+        }
+
+        if (allAligned) {
+            valid = true;
+            nearestTerm = docBegin;
+            farthestTerm = terms[0]->getEndLocation(); 
+            nearestTermIndex = 0; 
+            return terms[0]->getCurrentWordView();
+        }
+    }
 }

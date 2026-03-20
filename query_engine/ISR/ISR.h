@@ -142,11 +142,11 @@ class WordISR : public ISR {
     WordView curr_word;
 };
 
-class ISREndDoc : public WordISR {
+class EndDocISR : public WordISR {
 public:
-  unsigned GetDocumentLength( );
-  unsigned GetTitleLength( );
-  unsigned GetUrlLength( );
+  unsigned GetDocumentLength();
+  unsigned GetTitleLength();
+  unsigned GetUrlLength();
 };
 
 class PhraseISR : public ISR {
@@ -192,8 +192,11 @@ class AndISR : public ISR {
     PostView *Seek(WordPosition num);
   private:
     Self::vector<ISR*> terms;
+    EndDocISR *documentEndISR;
+    size_t nearestTermIndex;
     WordPosition nearestTerm;
     WordPosition farthestTerm;
+    bool valid = false;
 };
 
 class ContainerISR : public ISR {
