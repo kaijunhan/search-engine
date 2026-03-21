@@ -1,4 +1,3 @@
-#include "Plugin.h"
 #include "StringLib.h"
 #include "VectorLib.h"
 #include <cassert>
@@ -23,7 +22,7 @@ struct SearchQuery {
     Self::string value;
 };
 
-PluginObject *Plugin = nullptr;
+
 
 char *RootDirectory;
 

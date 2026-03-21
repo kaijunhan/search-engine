@@ -17,7 +17,9 @@ Self::string Crawler::crawl(const Self::string &link) {
 
     Self::string redirect_link = link;
 
-    while (!redirect_link.empty()) {
+    uint32_t redirects_followed = 0;
+
+    while (!redirect_link.empty() && redirects_followed < redirect_limit) {
 
         ParsedUrl url(redirect_link.cstr());
 
@@ -46,6 +48,7 @@ Self::string Crawler::crawl(const Self::string &link) {
         // Read from the socket until there's no more data, copying it to
         // stdout.
         buffer = conn_socket.recvData(redirect_link);
+        redirects_followed++;
     }
 
     return buffer;
