@@ -3,4 +3,5 @@ build/
 testing/Documents/
 testing/linux-tinyserver/server
 .cache/
-storage/tmp/
+storage/*
+!storage/seed_list.txt

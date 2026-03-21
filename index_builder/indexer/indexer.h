@@ -1,6 +1,6 @@
 #pragma once
 
-#include "GenericHashBlob.h"
+#include "Common.h"
 #include "HashTable.h"
 #include "HtmlParser.h"
 #include "StringLib.h"
@@ -43,7 +43,6 @@ class IndexChunkWriter {
   private:
     std::size_t num_tokens;
     Self::vector<LinkData> link_data_list;
-    Self::vector<WordPosition> doc_ends;
     Self::HashTable<Self::string, PostingList> inverted_word_index;
 
     void writeUrls(const Self::string &filepath);
