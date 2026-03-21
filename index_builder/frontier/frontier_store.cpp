@@ -58,7 +58,7 @@ void FrontierStore::insert(const LinkData &data, const LinkTierList tier) {
 std::optional<LinkData> FrontierStore::get(const LinkTierList tier) {
     const auto index = static_cast<int>(tier);
     Self::LockGuard guard(mutexes[index]);
-    if (queues[index]->size() == 0) {
+    if (queues[index]->empty()) {
         return std::nullopt;
     }
     _size--;
