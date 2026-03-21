@@ -1,7 +1,5 @@
 #include "indexer.h"
-#include "Common.h"
 #include "GenericHashBlob.h"
-#include "HashBlob.h"
 #include "HashTable.h"
 #include "StringLib.h"
 #include "types.h"
@@ -24,12 +22,9 @@ void IndexChunkWriter::insert(HtmlParser &&parsed_object, LinkData &&data) {
     for (const auto &word : parsed_object.words) {
         inverted_word_index[word].insertPost(num_tokens++, doc_num);
     }
-    // add doc end //TODO: decide full vec doc end or hashblob doc end. Also consider doc end as its
-    // own word position for phrase ISR
     static auto end_token = Self::string(1, static_cast<char>(TokenType::EndOfDoc));
-    inverted_word_index[end_token].insertPost(num_tokens, doc_num);
-
-    doc_ends.pushBack(num_tokens); // num_tokens is the position after the last word of this doc
+    inverted_word_index[end_token].insertPost(
+        num_tokens++, doc_num); // keep doc end as its own token for phrase ISR to work
 }
 
 void IndexChunkWriter::write(const Self::string &filepath) {
@@ -57,12 +52,6 @@ void IndexChunkWriter::write(const Self::string &filepath) {
         fwrite(buf, 1, written, f);
     }
 
-    // --- Write document ends ---
-    const uint32_t num_docs = static_cast<uint32_t>(doc_ends.size());
-    if (num_docs > 0) {
-        fwrite(doc_ends.data(), sizeof(WordPosition), num_docs, f);
-    }
-
     // write dictionary info
     fwrite(&num_tokens, sizeof(std::size_t), 1, f);
     size_t unique_tokens = inverted_word_index.GetUniqueKeys();
@@ -74,9 +63,6 @@ void IndexChunkWriter::write(const Self::string &filepath) {
 
     inverted_word_index.Optimize();
 
-    // getting errors because our HashTable is using std::string for Key instead of the const char *
-    // that GenericHashFile expects Self::GenericHashFile dictionary_writer(filepath.c_str(),
-    // &inverted_word_index, PostingListSerializer, static_cast<size_t>(offset));
     Self::GenericHashFile dictionary_writer(filepath.cstr(), &inverted_word_index,
                                             PostingListSerializer, static_cast<size_t>(offset));
 }
