@@ -11,7 +11,7 @@ target_link_libraries(test_disk_queue PRIVATE common disk_queue)
 target_link_libraries(test_vector PRIVATE common vector_lib)
 target_link_libraries(test_string PRIVATE common string_lib)
 target_link_libraries(test_frontier_store PRIVATE common frontier_queue)
-target_link_libraries(test_generic_hashblob PRIVATE common hashing_structures)
+target_link_libraries(test_generic_hashblob PRIVATE common hashing_structures indexer)
 target_link_libraries(test_circular_buffer PRIVATE common circular_buffer)
 
 foreach(target ${TEST_TARGETS})

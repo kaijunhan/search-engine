@@ -1,4 +1,5 @@
 #include "GenericHashBlobSerializers.h"
+#include "index_types.h"
 #include "StringLib.h"
 #include <cassert>
 #include <cstring>
@@ -390,6 +391,93 @@ void test_collision_handling() {
     GenericHashBlob::Discard(blob);
 }
 
+
+// ================================================================
+// Test 12: Posting List with GenericHashBlob::Create
+// ================================================================
+
+void test_posting_list() {
+    HashTable<Self::string, PostingList> inverted_word_index(SelfStringEqual, SelfStringHash, 16);
+
+    Self::string keys[] = {"alpha", "beta", "gamma", "delta", "epsilon"};
+    int num_tokens = 0;
+    for (size_t i = 0; i < 5; i++) {
+        PostingList p1;
+        p1.insertPost(num_tokens++, i); // each posting list has one document with two words
+        p1.insertPost(num_tokens++, i);
+        inverted_word_index.Find(keys[i], p1);
+    }
+    inverted_word_index.Optimize();
+
+    GenericHashBlob *blob = GenericHashBlob::Create(&inverted_word_index, PostingListSerializer);
+
+    for (size_t i = 0; i < 5; i++) {
+        const GenericSerialTuple *r = blob->Find(keys[i]);
+        ASSERT_TRUE(r != nullptr);
+
+        // read back the DiskHeader from the serialized value
+        const auto *header =
+            reinterpret_cast<const PostingList::DiskHeader *>(r->ValueDataPtr());
+        ASSERT_EQ(header->num_doc_occurrences, 1u);       // one unique document per posting list
+        ASSERT_EQ(header->prev_doc, (DocumentNumber)i);   // document number == i
+        ASSERT_EQ(header->num_posts, 2u);                 // two posts each
+    }
+
+    ASSERT_NULL(blob->Find("missing_key"));
+    GenericHashBlob::Discard(blob);
+}
+
+// ================================================================
+// Test 13: Posting List with GenericHashFile (write to disk + read back)
+// ================================================================
+
+void test_posting_list_file() {
+    const char *test_filename = "test_posting_list_blob.bin";
+
+    Self::string keys[] = {"alpha", "beta", "gamma", "delta", "epsilon"};
+
+    // Write phase
+    {
+        HashTable<Self::string, PostingList> inverted_word_index(SelfStringEqual, SelfStringHash, 16);
+
+        int num_tokens = 0;
+        for (size_t i = 0; i < 5; i++) {
+            PostingList p1;
+            p1.insertPost(num_tokens++, i);
+            p1.insertPost(num_tokens++, i);
+            inverted_word_index.Find(keys[i], p1);
+        }
+        inverted_word_index.Optimize();
+
+        GenericHashFile writer(test_filename, &inverted_word_index, PostingListSerializer);
+        ASSERT_TRUE(writer.Blob() != nullptr);
+        ASSERT_EQ(writer.Blob()->MagicNumber, GENERIC_HASH_BLOB_MAGIC_NUMBER);
+    }
+
+    // Read phase — mmap the file back and verify all entries
+    {
+        GenericHashFile reader(test_filename);
+        const GenericHashBlob *blob = reader.Blob();
+        ASSERT_TRUE(blob != nullptr);
+
+        for (size_t i = 0; i < 5; i++) {
+            const GenericSerialTuple *r = blob->Find(keys[i]);
+            ASSERT_TRUE(r != nullptr);
+
+            const auto *header =
+                reinterpret_cast<const PostingList::DiskHeader *>(r->ValueDataPtr());
+            ASSERT_EQ(header->num_doc_occurrences, 1u);
+            ASSERT_EQ(header->prev_doc, (DocumentNumber)i);
+            ASSERT_EQ(header->num_posts, 2u);
+        }
+
+        ASSERT_NULL(blob->Find("missing_key"));
+    }
+
+    remove(test_filename);
+}
+
+
 // ================================================================
 // Main
 // ================================================================
@@ -408,6 +496,8 @@ int main() {
     TEST(generic_hash_file);
     TEST(find_self_string_overload);
     TEST(collision_handling);
+    TEST(posting_list);
+    TEST(posting_list_file);
 
     std::cout << "\n====== Results ======\n";
     std::cout << "  Passed: " << tests_passed << std::endl;

@@ -8,9 +8,6 @@
 #include <cstdint>
 #include <cstdio>
 
-static const Self::ValueSerializer<PostingList>
-    PostingListSerializer(PostingList::PostingListBytesRequired, PostingList::WritePostingList);
-
 // might have to change this to convert to cstring for parsed object
 void IndexChunkWriter::insert(HtmlParser &&parsed_object, LinkData &&data) {
     link_data_list.pushBack(data);

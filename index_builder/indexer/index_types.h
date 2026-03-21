@@ -3,6 +3,7 @@
 #include "VectorLib.h"
 #include "types.h"
 #include <cstdint>
+#include "GenericHashBlob.h"
 
 struct Post {
     uint32_t delta; // NOTE: use uint32_t for smaller size -> might overflow if word is rare
@@ -55,6 +56,9 @@ class PostingList {
     DocumentNumber prev_doc;
     Self::vector<Post> posts; // ptr to start of all posts
 };
+
+inline const Self::ValueSerializer<PostingList>
+    PostingListSerializer(PostingList::PostingListBytesRequired, PostingList::WritePostingList);
 
 /**
 PostingList Disk Layout

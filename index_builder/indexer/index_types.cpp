@@ -91,8 +91,9 @@ char *PostingList::WritePostingList(char *buffer, char *bufferEnd, const Posting
 void PostingList::insertPost(WordPosition pos, DocumentNumber curr_doc) {
     const auto prev = posts.empty() ? 0 : posts.back().delta;
     assert(pos - prev <= UINT32_MAX);
+    bool first_post = posts.empty();
     posts.pushBack(Post{static_cast<uint32_t>(pos - prev)});
-    if (prev_doc < curr_doc) {
+    if (first_post || prev_doc < curr_doc) {
         num_doc_occurrences++;
         prev_doc = curr_doc;
     }
