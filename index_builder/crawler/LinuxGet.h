@@ -10,13 +10,8 @@
 #include <sys/time.h>
 
 
-constexpr uint32_t TIMEOUT_SEC = 0;
-constexpr uint32_t TIMEOUT_USEC = 5e+6;
 
-timeval timeout = {
-  TIMEOUT_SEC,
-  TIMEOUT_USEC
-};
+
 
 
 Self::string buildGetHTTPReq(const char *host, const char *path);

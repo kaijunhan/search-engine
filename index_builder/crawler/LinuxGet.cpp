@@ -8,7 +8,13 @@
 #include <unistd.h>
 #include <zlib.h>
 
-extern timeval timeout;
+constexpr uint32_t TIMEOUT_SEC = 0;
+constexpr uint32_t TIMEOUT_USEC = 5e+6;
+
+timeval timeout = {
+  TIMEOUT_SEC,
+  TIMEOUT_USEC
+};
 
 AddrInfoWrapper::AddrInfoWrapper(const char *host, const char *port) {
     memset(&hints, 0, sizeof(addrinfo));
