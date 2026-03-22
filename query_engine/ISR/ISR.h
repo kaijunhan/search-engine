@@ -9,8 +9,6 @@
 #include "StringLib.h"
 #include "types.h"
 
-ISR* endISR = nullptr;
-
 // struct WordAttributes {
 //     unsigned inURL : 1;
 //     unsigned inTitle : 1;
@@ -33,8 +31,8 @@ class LinkData; // TODO: expose to cmake
 
 class PostView {
   public:
-    virtual WordPosition getStartLocation() const {return 0;};
-    virtual WordPosition getEndLocation() const {return 0;};
+    virtual WordPosition getStartLocation() const;
+    virtual WordPosition getEndLocation() const;
 };
 
 class WordView : public PostView {
@@ -56,8 +54,6 @@ class PhraseView : public PostView {
     uint32_t pos_start;
     uint32_t pos_end;
 };
-
-class ISR;
 
 class DictionaryView {
   private:
@@ -82,12 +78,12 @@ class DictionaryView {
 
 class PostingListView {
   public:
-    virtual PostView *seek(WordPosition num) {return nullptr;}
+    virtual PostView *seek(WordPosition num);
 
     /*
     EFFECT: reads the posting list for the given token from the dictionary view and returns a zero-copy view into the posting list. Returns nullptr if token is not found.
     */
-    static PostingListView *ReadPostingList(const char *token, const DictionaryView &dict);
+    static PostingListView *readPostingList(const char *token, const DictionaryView &dict);
 
     // Zero-copy view members
     PostingList::DiskHeader header;
@@ -104,62 +100,78 @@ class WordPostingListView : public PostingListView {
         this->posts_start = input_view->posts_start;
     }
 
-    WordView getCurrentWordView() {
-        return word;
+    WordView* getCurrent() {
+      return word;
     }
 
     /**
      * EFFECT: return ptr to first post with word number >= <num>
      */
-    PostView *seek(WordPosition num) override;
+    WordView *seek(WordPosition num) override;
+
+    WordView* next() { return seek(getStartLocation() + 1); }
+
+    WordPosition getStartLocation() { return word->getStartLocation(); }
+    WordPosition getEndLocation() { return word->getEndLocation(); }
 
   private:
-    WordView word;
+    WordView* word = nullptr;
 };
 
 class DocEndPostingListView : public PostingListView {
-  public:
-    PostView *seek(WordPosition num) override;
+  static PostingListView *readDocEndPostingList(const DictionaryView &dict){
+    char endDoc[1] = {(char)TokenType::EndOfDoc};
+    return readPostingList(endDoc, dict);
+  }
 };
 
 // ISR for each token has to be able to report its current location and attributes, and needs a next() and seek() function. We also want a getStartNumber() and getEndNumber() function to know the range of word numbers that this ISR covers, and a getNumOccurrences() function to know how many times this token occurs (for scoring/ranking)
 class ISR {
   public:
-    virtual PostView *getCurrentWordView();
-    virtual PostView *NextWordView();
-    virtual PostView *Seek(WordPosition num);
+    virtual PostView *getCurrent();
+    virtual PostView *next();
+    virtual PostView *seek(WordPosition num);
     virtual WordPosition getStartLocation();
     virtual WordPosition getEndLocation();
-    virtual uint32_t getNumOccurrences();
+    // virtual uint32_t getNumOccurrences();
 };
 
 class WordISR : public ISR {
   public:
-    WordISR(PostingListView *input_view) : curr_word(dynamic_cast<WordPostingListView*>(input_view)->getCurrentWordView()) {}
-    uint32_t GetDocumentCount( );
+    WordISR(PostingListView *input_view) : posting_list(dynamic_cast<WordPostingListView*>(input_view)) {}
+    // uint32_t getDocumentCount();
+
+    WordView *getCurrent() { return posting_list->getCurrent(); }
+    WordView *next() { return posting_list->next(); }
+    WordView *seek(WordPosition num) { return posting_list->seek(num); }
+    WordPosition getStartLocation() { return posting_list->getStartLocation(); }
+    WordPosition getEndLocation() { return posting_list->getEndLocation(); }
 
   private:
-    WordView curr_word;
+    // WordView curr_word;
+    WordPostingListView* posting_list;
 };
 
 class EndDocISR : public WordISR {
 public:
-  unsigned GetDocumentLength();
-  unsigned GetTitleLength();
-  unsigned GetUrlLength();
+  unsigned getDocumentLength( );
+  unsigned getTitleLength( );
+  unsigned getUrlLength( );
 };
 
 class PhraseISR : public ISR {
   public:
     PhraseISR(Self::vector<ISR*>& terms_in): terms(terms_in){}
-    PhraseView *NextWordView();
-    PhraseView *Seek(WordPosition num);
-    PhraseView *getCurrentWordView();
+    PhraseView *next();
+    PhraseView *seek(WordPosition num);
+    PhraseView *getCurrent();
     ~PhraseISR();
     WordPosition getStartLocation() { return nearestStartLocation; }
+    WordPosition getEndLocation() { return nearestEndLocation; }
   private:
     Self::vector<ISR*> terms;
     WordPosition nearestStartLocation;
+    WordPosition nearestEndLocation;
     PhraseView* currentPhraseView = nullptr;
     bool valid = false;
 };
@@ -168,14 +180,14 @@ class PhraseISR : public ISR {
 class OrISR : public ISR {
   public:
     OrISR(Self::vector<ISR*>& terms_in): terms(terms_in) {}
-    PostView *NextWordView();
-    PostView *Seek(WordPosition num);
-    PostView *getCurrentWordView();
+    PostView *next();
+    PostView *seek(WordPosition num);
+    PostView *getCurrent();
 
     WordPosition getStartLocation() { return nearestStartLocation; }
     WordPosition getEndLocation() { return nearestEndLocation; }
-    // Seek past all ISRS to the first occurence just past the end of the current doc 
-    //PostView *NextDocument() { return Seek( DocumentEnd->GetEndLocation()+1); }
+    // seek past all ISRS to the first occurence just past the end of the current doc 
+    //PostView *NextDocument() { return seek( DocumentEnd->GetEndLocation()+1); }
     ~OrISR() {for (ISR * isr : terms){ delete isr; }}
   private:
     Self::vector<ISR*> terms;
@@ -188,8 +200,8 @@ class OrISR : public ISR {
 class AndISR : public ISR {
   public:
     AndISR(Self::vector<ISR*>& terms_in): terms(terms_in) {}
-    PostView *NextWordView() { return Seek( nearestTerm + 1 );}
-    PostView *Seek(WordPosition num);
+    PostView *next() { return seek( nearestTerm + 1 );}
+    PostView *seek(WordPosition num);
   private:
     Self::vector<ISR*> terms;
     EndDocISR *documentEndISR;
@@ -205,8 +217,8 @@ class ContainerISR : public ISR {
     ISR *Excluded;
     uint32_t count_contained, count_excluded;
     ContainerISR(ISR* contained = nullptr, ISR* excluded = nullptr) : Contained(contained), Excluded(excluded) {}
-    // PostView *NextWordView();
-    // PostView *Seek(WordPosition num);
+    // PostView *next();
+    // PostView *seek(WordPosition num);
   private:
     WordView nearestTerm;
     WordView farthestTerm;
