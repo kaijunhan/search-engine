@@ -65,6 +65,7 @@ class SelectionQueues {
 };
 
 enum class MainThreadSignal { None, Refill, Done };
+enum class WorkerAction { Continue, Exit, ExitAndSignalDone };
 
 struct Config {
     const int machine_id;
@@ -143,13 +144,13 @@ struct CheckpointManager {
     /**
      * @RETURNS: true if adding this page reaches quota (config.total_num_links), false otherwise
      */
-    bool addParsedPage(HtmlParser &&parser, LinkData &&link_data) {
+    WorkerAction addParsedPage(HtmlParser &&parser, LinkData &&link_data) {
         LockGuard indexer_guard(indexer_mutex);
         {
             LockGuard bloom_guard(bloom_mutex);
             if (main_bloom.contains(link_data.getLink()) ||
                 curr_bloom.contains(link_data.getLink())) {
-                return false;
+                return WorkerAction::Continue;
             }
             // NOTE: we only insert into bloom_filter here to maintain checkpoint states better,
             // this comes at the cost of occasional duplicates in frontier store
@@ -167,10 +168,13 @@ struct CheckpointManager {
         }
 
         if (num_links_crawled + num_links_crawling == config.total_num_links) {
-            return num_links_crawling == 0;
+            if (num_links_crawling == 0) {
+                return WorkerAction::ExitAndSignalDone;
+            }
+            return WorkerAction::Exit;
         }
         num_links_crawling++;
-        return false;
+        return WorkerAction::Continue;
     }
 
   private:
@@ -188,9 +192,7 @@ struct CheckpointManager {
     const Config &config;
 
     void saveCheckpoint(const Config &config) {
-        // indexer.write(config.getIndexChunkFilepath(chunk_num));
-        indexer = IndexChunkWriter(); // TODO: tmp, .write resets alrdy but waiting on testing with
-                                      // GenericHashBlob
+        indexer.write(config.getIndexChunkFilepath(chunk_num));
         curr_bloom.write(config.getBfCheckpointPath(chunk_num));
         main_bloom.combine(curr_bloom);
         curr_bloom.clear();
@@ -231,9 +233,10 @@ void *worker_thread(void *arg) {
     while (true) {
         auto [q_num, data] = shared.selection_queues.getNext();
         if (!data.has_value()) {
-            cerr << "[thread " << tid << "] queue " << q_num << " empty, signaling refill\n";
+            cerr << "[thread " << tid << "] queue " << q_num << " empty\n";
             LockGuard signal_guard(shared.signal_mutex);
             if (shared.signal == MainThreadSignal::None) {
+                cerr << "[thread " << tid << "] requesting refill\n";
                 shared.signal = MainThreadSignal::Refill;
                 shared.signal_cv.signal();
             }
@@ -288,12 +291,25 @@ void *worker_thread(void *arg) {
             cerr << "[thread " << tid << "] potential new_links=" << new_links
                  << " bloom_hits=" << bloom_hits << "\n";
 
-            bool done =
+            auto action =
                 shared.checkpoint_manager.addParsedPage(std::move(parser), std::move(data.value()));
-            if (done) {
+            bool should_exit = false;
+            switch (action) {
+            case WorkerAction::ExitAndSignalDone: {
                 LockGuard signal_guard(shared.signal_mutex);
-                shared.signal = MainThreadSignal::Done;
-                shared.signal_cv.signal();
+                if (shared.signal != MainThreadSignal::Done) {
+                    shared.signal = MainThreadSignal::Done;
+                    shared.signal_cv.signal();
+                }
+                [[fallthrough]];
+            }
+            case WorkerAction::Exit:
+                should_exit = true;
+                [[fallthrough]];
+            case WorkerAction::Continue:
+                break;
+            }
+            if (should_exit) {
                 break;
             }
         } else {
@@ -356,6 +372,7 @@ bool fileExists(const char *path) {
 }
 
 int main(int argc, char *argv[]) {
+    auto start = std::chrono::steady_clock::now();
     std::srand(std::time(0));
 
     cxxopts::Options options("IndexBuilder", "Builds the index for a search engine");
@@ -467,6 +484,12 @@ int main(int argc, char *argv[]) {
         cerr << "[main] joined thread " << (int)i << "\n";
     }
 
-    cerr << "[main] done\n";
+    auto elapsed =
+        std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - start)
+            .count();
+
+    cerr << "[main] done, took: " << elapsed << "s to make " << num_chunks << " chunks with "
+         << num_links_per_chunk << " links each, for a total of " << config.total_num_links << '\n';
+
     return 0;
 }

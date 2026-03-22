@@ -27,7 +27,6 @@ class IndexChunkWriter {
      uint32_t num_link_data;               // number of links in this chunk
      Fileoffset offsets[num_link_data + 1] <- used to index to url links ith->offsets[i] offsets[i +
      1] char LinkData[offset[num_link_data]] <- urls laid out contiguously
-     WordPosition doc_ends[num_docs];         // array of word positions marking document ends
      // start of dictionary
      size_t num_tokens
      size_t num_unique_tokens

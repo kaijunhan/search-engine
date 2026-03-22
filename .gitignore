@@ -5,3 +5,4 @@ testing/linux-tinyserver/server
 .cache/
 storage/*
 !storage/seed_list.txt
+output.txt

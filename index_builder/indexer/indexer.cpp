@@ -38,7 +38,9 @@ void IndexChunkWriter::write(const Self::string &filepath) {
     const uint32_t num_links = static_cast<uint32_t>(link_data_list.size());
     fwrite(&num_links, sizeof(uint32_t), 1, f);
 
-    Fileoffset byte_offset = (num_links + 1) * sizeof(Fileoffset);
+    // links start at offset uint32_t (magic) + uint32_t (num_links) + N+1 byte offsets
+    Fileoffset byte_offset =
+        sizeof(uint32_t) + sizeof(uint32_t) + (num_links + 1) * sizeof(Fileoffset);
     for (const auto &data : link_data_list) {
         fwrite(&byte_offset, sizeof(Fileoffset), 1, f);
         byte_offset += data.encodingSize();
