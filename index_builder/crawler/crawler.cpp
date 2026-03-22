@@ -29,26 +29,27 @@ Self::string Crawler::crawl(const Self::string &link) {
             fprintf(stderr, "getaddrinfo error: %s\n", gai_strerror(addr_info.status));
             return "";
         }
-        auto conn_socket = SocketWrapper(is_ssl);
 
-        if (conn_socket.fd == -1) {
+        try {
+            auto conn_socket = SocketWrapper(is_ssl);
+            conn_socket.connectToAddrInfo(addr_info.head_addr, url.Host);
+            // Send a GET message.
+            auto response = buildGetHTTPReq(url.Host, url.Path);
+            if (!conn_socket.sendData(response)) {
+                return "";
+            }
+
+            // Read from the socket until there's no more data, copying it to
+            // stdout.
+            buffer = conn_socket.recvData(redirect_link);
+            redirects_followed++;
+
+        } catch (const std::runtime_error &e) {
+            std::cerr << e.what();
             return "";
         }
-        // Connect the socket to the host address, and connect it to SSL
-        if (!conn_socket.connectToAddrInfo(addr_info.head_addr, url.Host)) {
-            return "";
-        }
 
-        // Send a GET message.
-        auto response = buildGetHTTPReq(url.Host, url.Path);
-        if (!conn_socket.sendData(response)) {
-            return "";
-        }
-
-        // Read from the socket until there's no more data, copying it to
-        // stdout.
-        buffer = conn_socket.recvData(redirect_link);
-        redirects_followed++;
+        
     }
 
     return buffer;

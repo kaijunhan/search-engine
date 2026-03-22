@@ -3,8 +3,8 @@
 set -e
 
 BUILD_DIR="build"
-FOLDER="/home/kit/desktop/work/sem8/eecs498/search-engine/storage/working/"
-SEED="/home/kit/desktop/work/sem8/eecs498/search-engine/storage/seed_list.txt"
+FOLDER="./storage/working/"
+SEED="./storage/seed_list.txt"
 NUMBER=100
 CHUNKS=2
 MACHINE=0

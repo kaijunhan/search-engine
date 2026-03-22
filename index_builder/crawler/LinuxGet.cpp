@@ -7,11 +7,13 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include <zlib.h>
+#include <errno.h>
+#include <stdexcept>
 
-constexpr uint32_t TIMEOUT_SEC = 0;
-constexpr uint32_t TIMEOUT_USEC = 5e+6;
+constexpr uint32_t TIMEOUT_SEC = 1;
+constexpr uint32_t TIMEOUT_USEC = 0;
 
-timeval timeout = {TIMEOUT_SEC, TIMEOUT_USEC};
+timeval timeout = {.tv_sec = TIMEOUT_SEC, .tv_usec = TIMEOUT_USEC};
 
 AddrInfoWrapper::AddrInfoWrapper(const char *host, const char *port) {
     memset(&hints, 0, sizeof(addrinfo));
@@ -112,14 +114,17 @@ ParsedUrl::~ParsedUrl() { delete[] pathBuffer; }
 
 void SocketWrapper::socket_init() {
     fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if(fd < 0) {
+        throw std::runtime_error("socket() call did not complete.\n");
+    }
     // set timeout on recv
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
+    if(setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) < 0) {
+        throw std::runtime_error("setsockopt() call did not complete\n");
+    }
     if (is_ssl) {
         ssl_ctx = SSL_CTX_new(TLS_method());
         ssl = SSL_new(ssl_ctx);
-        if (fd != -1) {
-            SSL_set_fd(ssl, fd);
-        }
+        SSL_set_fd(ssl, fd);
     }
 }
 
