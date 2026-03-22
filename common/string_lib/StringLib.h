@@ -142,8 +142,8 @@ namespace Self {
         // MODIFIES: *this
         // EFFECTS: Appends c to the string
         void pushBack(char c) {
-            if (_size + 1 > _capacity) {
-                grow(_capacity * 2);
+            if (_capacity < _size + 2) { // 1 for <c>, 1 for '\0'
+                grow(_capacity == 0 ? 2 : _capacity * 2);
             }
             arr[_size++] = c;
             arr[_size] = '\0';
