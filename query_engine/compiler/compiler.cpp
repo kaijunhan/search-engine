@@ -54,7 +54,7 @@ ISR* BaseConstraint::Compile(const DictionaryView& dict){
     for (Tuple* node = left; node != nullptr; node = node->next){
         v.pushBack(node->Compile(dict));
     }
-    return new AndISR(v);
+    return new AndISR(v, dict);
 }
 
 Self::string BaseConstraint::debugString(size_t indent){

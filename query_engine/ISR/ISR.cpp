@@ -60,7 +60,7 @@ PostView* OrISR::next(){
     return match;
 }
 
-PostView* OrISR::getCurrent(){
+PostView* OrISR::getCurrent() const{
     if (!valid){
         return nullptr;
     }
@@ -143,7 +143,7 @@ PhraseView* PhraseISR::next(){
     return seek(nearestStartLocation + 1);
 }
 
-PhraseView* PhraseISR::getCurrent(){
+PhraseView* PhraseISR::getCurrent() const{
     if (!valid){
         return nullptr;
     }
@@ -254,7 +254,7 @@ PostView* AndISR::seek(WordPosition num) {
 //     }
 // }
 
-PostView* AndISR::getCurrent() { 
+PostView* AndISR::getCurrent() const { 
     if (!valid){
         return nullptr;
     }
@@ -281,6 +281,16 @@ WordISR *DictionaryView::openISR(const char *token) const {
     }
 
     return new WordISR(view);
+}
+
+EndDocISR *DictionaryView::openEndDocISR() const {
+    const char * endDocTok = new char[1]{(char)TokenType::EndOfDoc};
+    PostingListView *view = PostingListView::readPostingList(endDocTok, *this);
+    if (!view) {
+        return nullptr;
+    }
+    delete[] endDocTok;
+    return new EndDocISR(view);
 }
 
 WordView *WordPostingListView::seek(WordPosition num) {
