@@ -1,8 +1,13 @@
 #pragma once
 
 #include "StringLib.h"
+#include <cstdint>
 
 class Crawler {
+
+  private:
+    const static uint32_t redirect_limit = 5;
+
   public:
     /**
      * @REQUIRES: input is a valid URL to be crawled

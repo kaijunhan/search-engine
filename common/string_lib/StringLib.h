@@ -1,8 +1,7 @@
 #pragma once
 
 #include <cassert>
-#include <cstddef> // for size_t
-#include <cstdint>
+#include <cstddef>  // for size_t
 #include <iostream> // for ostream
 #include <string>
 
@@ -128,10 +127,10 @@ namespace Self {
         void operator+=(const string &other) {
             auto new_size = _size + other._size;
             if (_capacity < new_size + 1) {
-                grow(std::max(_size, other._size) * 2);
+                grow(new_size + 1);
             }
 
-            for (auto i = 0; i < other._size; ++i) {
+            for (size_t i = 0; i < other._size; ++i) {
                 arr[_size + i] = other.arr[i];
             }
             arr[new_size] = '\0';
@@ -143,9 +142,8 @@ namespace Self {
         // MODIFIES: *this
         // EFFECTS: Appends c to the string
         void pushBack(char c) {
-            if (_size == _capacity) {
-                // resize array
-                grow(_capacity * 2);
+            if (_capacity < _size + 2) { // 1 for <c>, 1 for '\0'
+                grow(_capacity == 0 ? 2 : _capacity * 2);
             }
             arr[_size++] = c;
             arr[_size] = '\0';
@@ -410,7 +408,7 @@ namespace Self {
         }
 
         void resize(size_t new_size, char c = '\0') {
-            if (new_size > _capacity) {
+            if (new_size + 1 > _capacity) {
                 reserve(new_size + 1);
             }
             if (new_size > _size) {
@@ -422,19 +420,7 @@ namespace Self {
             arr[_size] = '\0';
         }
 
-        uint64_t hash() const {
-            const uint8_t *data = reinterpret_cast<const uint8_t *>(arr);
-            uint64_t h = 525201411107845655ULL;
-            for (size_t i = 0; i < _size; ++i) {
-                h ^= data[i];
-                h *= 0x5851f42d4c957f2dULL;
-                h ^= h >> 33;
-            }
-            h ^= h >> 33;
-            h *= 0xff51afd7ed558ccdULL;
-            h ^= h >> 33;
-            return h;
-        }
+        void clear() { resize(0); }
 
       private:
         size_t _size;
@@ -447,6 +433,7 @@ namespace Self {
             for (auto i = 0; i < _size; ++i) {
                 new_arr[i] = arr[i];
             }
+            new_arr[_size] = '\0';
             delete[] arr;
             arr = new_arr;
         }
@@ -485,6 +472,31 @@ namespace Self {
         char buf[32];
         snprintf(buf, sizeof(buf), "%f", n);
         return string(buf);
+    }
+
+    inline std::istream &operator>>(std::istream &is, Self::string &s) {
+        s.clear();
+        char c;
+        // skip leading whitespace
+        while (is.get(c) && std::isspace(c)) {
+        }
+        if (is.fail()) {
+            return is;
+        }
+        s.pushBack(c);
+        while (is.get(c) && !std::isspace(c)) {
+            s.pushBack(c);
+        }
+        return is;
+    }
+
+    inline std::istream &getline(std::istream &is, Self::string &s, char delim = '\n') {
+        s.clear();
+        char c;
+        while (is.get(c) && c != delim) {
+            s.pushBack(c);
+        }
+        return is;
     }
 
 } // namespace Self

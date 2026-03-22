@@ -7,6 +7,12 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <sys/time.h>
+
+
+
+
+
 
 Self::string buildGetHTTPReq(const char *host, const char *path);
 
@@ -45,7 +51,7 @@ class SocketWrapper {
     int recv_wrapper(void *dest, size_t n);
     int send_wrapper(const void *dest, size_t n);
 
-    void read_until_header_end(Self::string &buffer);
+    int read_until_header_end(Self::string &buffer);
 
   public:
     int fd;

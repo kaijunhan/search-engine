@@ -647,6 +647,141 @@ void testPopBackToZeroLifetime() {
     std::cout << "testPopBackToZeroLifetime passed\n";
 }
 
+void testResizeGrow() {
+    Self::vector<int> v;
+    v.pushBack(1);
+    v.pushBack(2);
+    v.resize(5);
+    assert(v.size() == 5);
+    assert(v[0] == 1);
+    assert(v[1] == 2);
+    assert(v[2] == 0);
+    assert(v[3] == 0);
+    assert(v[4] == 0);
+    std::cout << "testResizeGrow passed\n";
+}
+
+void testResizeShrink() {
+    Self::vector<int> v;
+    for (int i = 0; i < 5; ++i)
+        v.pushBack(i);
+    v.resize(3);
+    assert(v.size() == 3);
+    assert(v[0] == 0);
+    assert(v[1] == 1);
+    assert(v[2] == 2);
+    std::cout << "testResizeShrink passed\n";
+}
+
+void testResizeToZero() {
+    Self::vector<int> v;
+    for (int i = 0; i < 5; ++i)
+        v.pushBack(i);
+    v.resize(0);
+    assert(v.size() == 0);
+    assert(v.empty());
+    std::cout << "testResizeToZero passed\n";
+}
+
+void testResizeSame() {
+    Self::vector<int> v;
+    v.pushBack(42);
+    v.resize(1);
+    assert(v.size() == 1);
+    assert(v[0] == 42);
+    std::cout << "testResizeSame passed\n";
+}
+
+void testResizeWithFillValue() {
+    Self::vector<int> v;
+    v.pushBack(1);
+    v.resize(5, 99);
+    assert(v.size() == 5);
+    assert(v[0] == 1);
+    assert(v[1] == 99);
+    assert(v[2] == 99);
+    assert(v[3] == 99);
+    assert(v[4] == 99);
+    std::cout << "testResizeWithFillValue passed\n";
+}
+
+void testResizeShrinkLifetime() {
+    LifetimeTracker::alive = 0;
+    {
+        Self::vector<LifetimeTracker> v;
+        for (int i = 0; i < 10; ++i)
+            v.pushBack(LifetimeTracker(i));
+        assert(LifetimeTracker::alive == 10);
+        v.resize(3);
+        assert(LifetimeTracker::alive == 3); // 7 destroyed
+        assert(v.size() == 3);
+        assert(v[0].id == 0);
+        assert(v[1].id == 1);
+        assert(v[2].id == 2);
+    }
+    assert(LifetimeTracker::alive == 0);
+    std::cout << "testResizeShrinkLifetime passed\n";
+}
+
+void testResizeGrowLifetime() {
+    LifetimeTracker::alive = 0;
+    {
+        Self::vector<LifetimeTracker> v;
+        for (int i = 0; i < 3; ++i)
+            v.pushBack(LifetimeTracker(i));
+        assert(LifetimeTracker::alive == 3);
+        v.resize(8);
+        assert(LifetimeTracker::alive == 8); // 5 new default constructed
+        assert(v.size() == 8);
+    }
+    assert(LifetimeTracker::alive == 0);
+    std::cout << "testResizeGrowLifetime passed\n";
+}
+
+void testResizeToZeroLifetime() {
+    LifetimeTracker::alive = 0;
+    {
+        Self::vector<LifetimeTracker> v;
+        for (int i = 0; i < 5; ++i)
+            v.pushBack(LifetimeTracker(i));
+        assert(LifetimeTracker::alive == 5);
+        v.resize(0);
+        assert(LifetimeTracker::alive == 0);
+        assert(v.empty());
+    }
+    assert(LifetimeTracker::alive == 0);
+    std::cout << "testResizeToZeroLifetime passed\n";
+}
+
+void testResizeBeyondCapacity() {
+    Self::vector<int> v;
+    v.reserve(3);
+    v.pushBack(1);
+    v.pushBack(2);
+    // resize beyond capacity — must reallocate
+    v.resize(100, 7);
+    assert(v.size() == 100);
+    assert(v[0] == 1);
+    assert(v[1] == 2);
+    for (int i = 2; i < 100; ++i) {
+        assert(v[i] == 7);
+    }
+    std::cout << "testResizeBeyondCapacity passed\n";
+}
+
+void testResizeThenPushBack() {
+    Self::vector<int> v;
+    v.resize(5, 42);
+    assert(v.size() == 5);
+    v.pushBack(99);
+    assert(v.size() == 6);
+    assert(v[5] == 99);
+    for (int i = 0; i < 5; ++i) {
+        assert(v[i] == 42);
+    }
+    std::cout << "testResizeThenPushBack passed\n";
+}
+
 int main() {
     testDefaultConstructor();
     testResizeConstructor();
@@ -685,6 +820,17 @@ int main() {
     testInterleavedPushPopLifetime();
     testFillConstructorNonTrivial();
     testPopBackToZeroLifetime();
+
+    testResizeGrow();
+    testResizeShrink();
+    testResizeToZero();
+    testResizeSame();
+    testResizeWithFillValue();
+    testResizeShrinkLifetime();
+    testResizeGrowLifetime();
+    testResizeToZeroLifetime();
+    testResizeBeyondCapacity();
+    testResizeThenPushBack();
 
     std::cout << "\nAll tests passed!\n\n";
     return 0;

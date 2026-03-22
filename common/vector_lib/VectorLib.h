@@ -62,6 +62,10 @@ namespace Self {
         //    elements before having to reallocate
         void reserve(size_t newCapacity);
 
+        void resize(size_t size, T val = T());
+
+        void clear();
+
         // REQUIRES: Nothing
         // MODIFIES: Nothing
         // EFFECTS: Returns the number of elements in the vector
@@ -258,8 +262,34 @@ namespace Self {
             _data[i].~T(); // clean up any resources after moving them
         }
 
-        operator delete(_data);
+        operator delete[](_data);
         _data = newData;
+    }
+
+    template <typename T>
+    void vector<T>::resize(size_t size, T val) {
+        if (size <= _size) {
+            for (size_t i = size; i < _size; ++i) {
+                _data[i].~T();
+            }
+            _size = size;
+            return;
+        }
+        if (size > _capacity) {
+            // regrow needed
+            reserve(size);
+        }
+        for (; _size < size; ++_size) {
+            new (&_data[_size]) T(val);
+        }
+    }
+
+    template <typename T>
+    void vector<T>::clear() {
+        for (size_t i = 0; i < _size; ++i) {
+            _data[i].~T();
+        }
+        _size = 0;
     }
 
     // Size

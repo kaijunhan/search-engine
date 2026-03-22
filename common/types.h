@@ -116,10 +116,12 @@ class LinkData {
     }
 
     uint32_t encodingSize() const {
-        return link[4] == 's'
-                   ? static_cast<uint32_t>(sizeof(dist_from_seed) + link.size() - HTTPS_LEN)
-                   : static_cast<uint32_t>(sizeof(dist_from_seed) + link.size() - HTTP_LEN);
-        ;
+        const bool is_https = (link.size() > 4 && link[4] == 's');
+        const uint32_t prefix_len = is_https ? HTTPS_LEN : HTTP_LEN;
+        if (link.size() <= prefix_len) {
+            return 0; // malformed link
+        }
+        return static_cast<uint32_t>(sizeof(dist_from_seed) + link.size() - prefix_len);
     }
 
     LinkTierList getLinkTier() const { return LinkTierList::S_tier; } // TODO

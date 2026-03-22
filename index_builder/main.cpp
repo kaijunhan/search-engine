@@ -1,3 +1,4 @@
+#include "BloomFilter.h"
 #include "HtmlParser.h"
 #include "StringLib.h"
 #include "crawler.h"
@@ -6,6 +7,7 @@
 #include "lock.h"
 #include "types.h"
 #include <atomic>
+#include <cstdint>
 #include <cstdlib>
 #include <ctime>
 #include <cxxopts.hpp>
@@ -16,11 +18,10 @@ using namespace std;
 using namespace Self;
 
 constexpr uint64_t MAX_THREADS = 16;
-constexpr auto NUM_QUEUES = 60;
+constexpr auto num_queues = 60;
+constexpr size_t num_per_batch = 2000;
+constexpr double bloom_filter_fp_rate = 0.05;
 
-/**
- * Used to round-robin select links -> ideally prevents spamming a site
- */
 class SelectionQueues {
   public:
     struct Result {
@@ -31,16 +32,13 @@ class SelectionQueues {
     SelectionQueues() : queue_index(0) {}
 
     void insert(LinkData &&str) {
-        auto h = hash(str); // TODO: hash only domain and not full link
+        auto h = hash(str);
         Self::LockGuard guard(mutexes[h]);
         queues[h].push(std::move(str));
     }
 
-    /**
-     * @RETURNS: queue number and LinkData instance if present, else nullopt
-     */
     Result getNext() {
-        const auto curr_index = fetchIncrMod(queue_index, NUM_QUEUES);
+        const auto curr_index = fetchIncrMod(queue_index, num_queues);
         Self::LockGuard guard(mutexes[curr_index]);
         if (queues[curr_index].size() > 0) {
             return {curr_index, queues[curr_index].pull()};
@@ -50,22 +48,18 @@ class SelectionQueues {
 
   private:
     std::atomic<int> queue_index;
-    CircularBuffer<LinkData> queues[NUM_QUEUES];
-    Self::Mutex mutexes[NUM_QUEUES];
+    CircularBuffer<LinkData> queues[num_queues];
+    Self::Mutex mutexes[num_queues];
 
-    uint32_t hash(const LinkData &data) { return data.getLink().hash() % NUM_QUEUES; }
+    uint32_t hash(const LinkData &data) { return strHash(data.getLink()) % num_queues; }
 
     static int fetchIncrMod(std::atomic<int> &num, const int range) {
-        // Uses this example as a basis:
-        // https://en.cppreference.com/w/cpp/atomic/atomic/compare_exchange
-        auto old_val = num.load(std::memory_order_relaxed); // put current val into old_val
+        auto old_val = num.load(std::memory_order_relaxed);
         int new_val;
         do {
             new_val = (old_val + 1) % range;
-        } while (!num.compare_exchange_weak(
-            old_val, new_val, std::memory_order_release,
-            std::memory_order_relaxed)); // make new_val the new value, if it fails, then puts
-                                         // new_val into old_val and retry
+        } while (!num.compare_exchange_weak(old_val, new_val, std::memory_order_release,
+                                            std::memory_order_relaxed));
         return old_val;
     }
 };
@@ -76,45 +70,151 @@ struct Config {
     const int machine_id;
     const int total_num_machines;
     const uint64_t total_num_links;
-    const uint64_t num_links_per_chunk;
-    const uint64_t num_chunks;
-    const Self::string output_folder;
+    const uint32_t num_links_per_chunk;
+    const uint16_t num_chunks;
+    const Self::string working_folder;
+    const Self::string index_folder;
+    const Self::string filter_folder;
+    inline static const Self::string index_subfolder = "index";
+    inline static const Self::string bloom_filter_subfolder = "filter";
 
-    Self::string getChunkFilepath(uint32_t n) const {
-        char buf[16];
-        snprintf(buf, sizeof(buf), "%03u", n);
-        return output_folder + "/chunk" + buf + ".dat";
+    Config(int machine_id, int total_num_machines, uint64_t total_num_links,
+           uint32_t num_links_per_chunk, uint16_t num_chunks, const Self::string &working_folder)
+        : machine_id(machine_id), total_num_machines(total_num_machines),
+          total_num_links(total_num_links), num_links_per_chunk(num_links_per_chunk),
+          num_chunks(num_chunks), working_folder(working_folder),
+          index_folder(working_folder + "/" + index_subfolder),
+          filter_folder(working_folder + "/" + bloom_filter_subfolder) {
+        struct stat st;
+        if (stat(this->working_folder.cstr(), &st) != 0 || !S_ISDIR(st.st_mode)) {
+            throw std::runtime_error(
+                ("Working folder does not exist: " + this->working_folder).cstr());
+        }
+        const auto ensureDirExists = [](const Self::string &path) {
+            struct stat st;
+            if (stat(path.cstr(), &st) != 0) {
+                if (mkdir(path.cstr(), 0755) != 0) {
+                    throw std::runtime_error(("Failed to create folder: " + path).cstr());
+                }
+            } else if (!S_ISDIR(st.st_mode)) {
+                throw std::runtime_error(("Path exists but is not a directory: " + path).cstr());
+            }
+        };
+
+        ensureDirExists(index_folder);
+        ensureDirExists(filter_folder);
     }
 
     bool withinRange(int queue_index) const {
-        const auto range = NUM_QUEUES / total_num_machines;
+        const auto range = num_queues / total_num_machines;
         const auto index_start = machine_id * range;
         const auto index_end = index_start + range;
         return index_start <= queue_index && queue_index < index_end;
     }
+
+    Self::string getIndexChunkFilepath(uint16_t n) const {
+        char buf[8];
+        snprintf(buf, sizeof(buf), "%03u", n);
+        static const auto folder = working_folder + "/" + index_subfolder;
+        return folder + "/index_chunk" + buf + ".dat";
+    }
+
+    Self::string getBfCheckpointPath(uint16_t n) const {
+        char buf[8];
+        snprintf(buf, sizeof(buf), "%03u", n);
+        static const auto folder = working_folder + "/" + bloom_filter_subfolder;
+        return folder + "/bf_chunk" + buf + ".dat";
+    }
+};
+
+/**
+Owns all shared indexing state, used to checkpoint and correctly with index and bloom_filter
+*/
+struct CheckpointManager {
+    CheckpointManager(const Self::string &folder, const Config &cfg)
+        : num_links_crawling(MAX_THREADS), num_links_crawled(0), chunk_num(0),
+          main_bloom(cfg.total_num_links, bloom_filter_fp_rate),
+          curr_bloom(cfg.total_num_links, bloom_filter_fp_rate), indexer(), folder(folder),
+          config(cfg) {
+        // TODO: crash recovery init -> check all bloom filters and index chunks, init chunk number
+        // correctly, and main bloom filter correctly
+    }
+
+    /**
+     * @RETURNS: true if adding this page reaches quota (config.total_num_links), false otherwise
+     */
+    bool addParsedPage(HtmlParser &&parser, LinkData &&link_data) {
+        LockGuard indexer_guard(indexer_mutex);
+        {
+            LockGuard bloom_guard(bloom_mutex);
+            if (main_bloom.contains(link_data.getLink()) ||
+                curr_bloom.contains(link_data.getLink())) {
+                return false;
+            }
+            // NOTE: we only insert into bloom_filter here to maintain checkpoint states better,
+            // this comes at the cost of occasional duplicates in frontier store
+            curr_bloom.insert(link_data.getLink());
+        }
+        indexer.insert(std::move(parser), std::move(link_data));
+        num_links_crawling--;
+        num_links_crawled++;
+
+        if (num_links_crawled % config.num_links_per_chunk == 0) {
+            LockGuard bloom_guard(bloom_mutex);
+            cerr << "!!!\nSaving chunk: " << chunk_num << "...\n";
+            saveCheckpoint(config);
+            cerr << "Successfully saved chunk: " << chunk_num - 1 << "\n!!!\n";
+        }
+
+        if (num_links_crawled + num_links_crawling == config.total_num_links) {
+            return num_links_crawling == 0;
+        }
+        num_links_crawling++;
+        return false;
+    }
+
+  private:
+    Self::Mutex indexer_mutex;
+    Self::Mutex bloom_mutex;
+
+    uint64_t num_links_crawling;
+    uint64_t num_links_crawled;
+    uint16_t chunk_num;
+
+    Bloomfilter main_bloom; // accumulates all seen links
+    Bloomfilter curr_bloom; // accumulates links since last checkpoint
+    IndexChunkWriter indexer;
+    const Self::string folder;
+    const Config &config;
+
+    void saveCheckpoint(const Config &config) {
+        // indexer.write(config.getIndexChunkFilepath(chunk_num));
+        indexer = IndexChunkWriter(); // TODO: tmp, .write resets alrdy but waiting on testing with
+                                      // GenericHashBlob
+        curr_bloom.write(config.getBfCheckpointPath(chunk_num));
+        main_bloom.combine(curr_bloom);
+        curr_bloom.clear();
+        chunk_num++;
+    }
 };
 
 struct SharedState {
-    // these two are thread-safe across each tier
     FrontierStore &frontier_store;
     SelectionQueues selection_queues;
 
-    // these are all protected by signal_mutex
     Self::Mutex signal_mutex;
     MainThreadSignal signal;
     Self::CV signal_cv;
     Self::CV refill_done_cv;
 
-    // these are all protected by indexer_mutex
-    Mutex indexer_mutex;
-    IndexChunkWriter indexer;
-    uint32_t num_chunks_written;
-    uint64_t num_links_crawled;
-    uint64_t num_links_crawling;
+    Self::Mutex frontier_bloom_mutex;
+    Bloomfilter frontier_bloom_filter;
+
+    CheckpointManager checkpoint_manager;
 };
 
 struct ThreadArgs {
-    int tid; // in case we ever need
+    int tid;
     const Config config;
     SharedState &shared_state;
 };
@@ -126,125 +226,202 @@ void *worker_thread(void *arg) {
     Self::string link;
     uint8_t dist;
 
+    cerr << "[thread " << tid << "] started\n";
+
     while (true) {
         auto [q_num, data] = shared.selection_queues.getNext();
         if (!data.has_value()) {
+            cerr << "[thread " << tid << "] queue " << q_num << " empty, signaling refill\n";
             LockGuard signal_guard(shared.signal_mutex);
-            // check if refill signal has been sent -> only want to send 1 at a time
             if (shared.signal == MainThreadSignal::None) {
                 shared.signal = MainThreadSignal::Refill;
                 shared.signal_cv.signal();
             }
-            // wait for main to finish refilling before retry
             while (shared.signal != MainThreadSignal::None) {
                 shared.refill_done_cv.wait(shared.signal_mutex);
             }
+            cerr << "[thread " << tid << "] refill done, retrying\n";
             continue;
         }
 
         if (config.withinRange(q_num)) {
-            // belongs to this machine
             dist = data->getDist();
             link = data->getLink();
+            cerr << "[thread " << tid << "] crawling: [" << link << "] dist=" << (int)dist << "\n";
+
             auto crawl_result = crawler.crawl(link);
-            // If there is some error while crawling, then we don't do anything
             if (crawl_result.size() == 0) {
+                cerr << "[thread " << tid << "] crawl failed: [" << link << "]\n";
                 continue;
             }
-            // TODO: can consider running a separate worker thread that parses -> idea being that a
-            // network requests can go simultaneously with parsing
+
+            cerr << "[thread " << tid << "] crawl ok: [" << link
+                 << "] response_size=" << crawl_result.size() << "\n";
+
             HtmlParser parser(crawl_result.cstr(), crawl_result.size());
+            // TODO: determine if a parsed page is worth indexing
+            // ignore specific words (maybe a specific hashset blacklist)
+            // word freq? we ignore words with low frequency
+            // length of page
+            // TODO: add all these factors to the LinkData struct
+            cerr << "[thread " << tid << "] parsed " << parser.links.size() << " links from ["
+                 << link << "]\n";
+
+            int new_links = 0;
+            int bloom_hits = 0;
             for (const auto &link_to_explore : parser.links) {
+                {
+                    // NOTE: this is not needed, but reduces the number of duplicates in
+                    // frontier_store. Its ok if frontier_store has duplicates (might happen on
+                    // crash restarts)
+                    LockGuard guard(shared.frontier_bloom_mutex);
+                    if (shared.frontier_bloom_filter.contains(link_to_explore.URL)) {
+                        bloom_hits++;
+                        continue;
+                    }
+                    shared.frontier_bloom_filter.insert(link_to_explore.URL);
+                }
                 const auto link_data = LinkData(dist + 1, link_to_explore.URL);
                 shared.frontier_store.insert(link_data, link_data.getLinkTier());
+                new_links++;
             }
-            {
-                LockGuard indexer_guard(shared.indexer_mutex);
-                shared.indexer.insert(std::move(parser), std::move(data.value()));
-                shared.num_links_crawling--;
-                shared.num_links_crawled++;
-                if (shared.num_links_crawled % config.num_links_per_chunk == 0) {
-                    cout << "Writing Index Chunk " << shared.num_chunks_written;
-                    // shared.indexer.write(config.getChunkFilepath(shared.num_chunks_written++));
-                }
-                // other threads may still be crawling, so we break if sum == total
-                if (shared.num_links_crawled + shared.num_links_crawling ==
-                    config.total_num_links) {
-                    if (shared.num_links_crawling == 0) {
-                        LockGuard signal_guard(shared.signal_mutex);
-                        shared.signal = MainThreadSignal::Done;
-                        shared.signal_cv.signal();
-                    }
-                    break;
-                }
-                shared.num_links_crawling++;
+            cerr << "[thread " << tid << "] potential new_links=" << new_links
+                 << " bloom_hits=" << bloom_hits << "\n";
+
+            bool done =
+                shared.checkpoint_manager.addParsedPage(std::move(parser), std::move(data.value()));
+            if (done) {
+                LockGuard signal_guard(shared.signal_mutex);
+                shared.signal = MainThreadSignal::Done;
+                shared.signal_cv.signal();
+                break;
             }
         } else {
-            // TODO: send to other machines
+            cerr << "[thread " << tid << "] q_num=" << q_num << " not in range, skipping\n";
         }
     }
+
+    cerr << "[thread " << tid << "] exiting\n";
     return nullptr;
 }
 
+bool insertSeedListLinks(const Self::string &seed_list, FrontierStore &frontier_store,
+                         Bloomfilter &bloom_filter) {
+    cerr << "[main] opening seed file: " << seed_list << "\n";
+    int fd = open(seed_list.cstr(), O_RDONLY);
+    if (fd == -1) {
+        cerr << "Failed to open seed file: " << seed_list << "\n";
+        return false;
+    }
+
+    struct stat st;
+    fstat(fd, &st);
+    size_t filesize = st.st_size;
+    cerr << "[main] seed file size: " << filesize << " bytes\n";
+
+    char *data = static_cast<char *>(mmap(nullptr, filesize, PROT_READ, MAP_PRIVATE, fd, 0));
+    close(fd);
+
+    if (data == MAP_FAILED) {
+        cerr << "Failed to mmap seed file\n";
+        return false;
+    }
+
+    int count = 0;
+    const char *cur = data;
+    const char *end = data + filesize;
+    while (cur < end) {
+        while (cur < end && std::isspace(*cur))
+            ++cur;
+        const char *token_start = cur;
+        while (cur < end && !std::isspace(*cur))
+            ++cur;
+        if (cur > token_start) {
+            Self::string url(token_start, cur - token_start);
+            cerr << "[main] seed: [" << url << "]\n";
+            auto link_data = LinkData{0, url};
+            frontier_store.insert(link_data, LinkTierList::S_tier);
+            bloom_filter.insert(link_data.getLink());
+            count++;
+        }
+    }
+    munmap(data, filesize);
+    cerr << "[main] inserted " << count << " seed links\n";
+    return true;
+}
+
+bool fileExists(const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
 int main(int argc, char *argv[]) {
-    // Seeding randomness
     std::srand(std::time(0));
 
     cxxopts::Options options("IndexBuilder", "Builds the index for a search engine");
     // clang-format off
     options.add_options()
         ("h,help", "Print help")
-        ("f,folder", "Frontier Folder", cxxopts::value<std::string>())
-        ("o,output", "Output Folder", cxxopts::value<std::string>())
-        ("n,number", "Number of links per index chunk", cxxopts::value<uint64_t>())
-        ("c,chunks", "Number of index chunks to make", cxxopts::value<uint64_t>())
-        ("m,machine", "Machine number of this process", cxxopts::value<int>()) // assumes 0 - n-1 given n total machines running
+        ("f,folder", "Working folder", cxxopts::value<std::string>())
+        ("s,seed", "Seed list filepath", cxxopts::value<std::string>()->default_value(""))
+        ("n,number", "Number of links per index chunk", cxxopts::value<uint32_t>())
+        ("c,chunks", "Number of index chunks to make", cxxopts::value<uint16_t>())
+        ("m,machine", "Machine number of this process", cxxopts::value<int>())
         ("t,total", "Total number of machines running", cxxopts::value<int>())
     ;
     // clang-format on
     auto result = options.parse(argc, argv);
     if (result["help"].as<bool>()) {
-        std::cout << options.help() << std::endl;
+        cout << options.help() << endl;
         return 0;
     }
 
-    const auto folder = result["folder"].as<std::string>();
-    const auto output_folder = result["output"].as<std::string>();
-    const auto num_links_per_chunk = result["number"].as<uint64_t>();
-    const auto num_chunks = result["chunks"].as<uint64_t>();
+    const auto working_folder = result["folder"].as<std::string>();
+    const auto seed_list = result["seed"].as<std::string>();
+    const auto num_links_per_chunk = result["number"].as<uint32_t>();
+    const auto num_chunks = result["chunks"].as<uint16_t>();
     const auto machine_id = result["machine"].as<int>();
     const auto total_num_machines = result["total"].as<int>();
 
-    assert(NUM_QUEUES % total_num_machines == 0);
+    assert(num_queues % total_num_machines == 0);
 
-    // init variables
-    Config config = {
-        .machine_id = machine_id,
-        .total_num_machines = total_num_machines,
-        .total_num_links = num_links_per_chunk * num_chunks,
-        .num_links_per_chunk = num_links_per_chunk,
-        .num_chunks = num_chunks,
-        .output_folder = output_folder,
-    };
+    Config config(machine_id, total_num_machines, num_links_per_chunk * num_chunks,
+                  num_links_per_chunk, num_chunks, working_folder);
+
+    cerr << "[main] config: total_links=" << config.total_num_links
+         << " links_per_chunk=" << config.num_links_per_chunk << " chunks=" << config.num_chunks
+         << " machine=" << config.machine_id << " total_machines=" << config.total_num_machines
+         << "\n";
 
     SharedState state = {
-        .frontier_store = FrontierStore::make(folder),
+        .frontier_store = FrontierStore::make(working_folder),
         .selection_queues = SelectionQueues(),
         .signal_mutex = {},
         .signal = MainThreadSignal::None,
         .signal_cv = {},
         .refill_done_cv = {},
-        .indexer_mutex = {},
-        .indexer = IndexChunkWriter(),
-        .num_chunks_written = 0,
-        .num_links_crawled = 0,
-        .num_links_crawling = MAX_THREADS, // used as a barrier
+        .frontier_bloom_mutex = {},
+        .frontier_bloom_filter = Bloomfilter(config.total_num_links, bloom_filter_fp_rate),
+        .checkpoint_manager = {working_folder, config},
     };
 
-    // pipeline: frontier_store -> (main batches) -> selection_queues -> (worker threads crawl)
-    constexpr size_t num_per_batch = 2000; // arbitrarily chosen number
+    if (seed_list.empty() || !fileExists(seed_list.c_str())) {
+        cerr << "[main] no valid seed provided, resuming from existing frontier\n";
+    } else {
+        cerr << "[main] seed provided, populating frontier store\n";
+        if (!insertSeedListLinks(seed_list, state.frontier_store, state.frontier_bloom_filter)) {
+            cerr << "[main] failed to insert seed list, exiting...\n";
+            return 1;
+        }
+    }
+
+    cerr << "[main] frontier_store size: " << state.frontier_store.size() << "\n";
+
     const auto refill = [&]() {
-        auto batch = min(state.frontier_store.size(), num_per_batch); // process in batches
+        cerr << "[main] refilling from frontier_store (size=" << state.frontier_store.size()
+             << ")\n";
+        auto batch = min(state.frontier_store.size(), num_per_batch);
+        cerr << "[main] batch size=" << batch << "\n";
         for (uint64_t j = 0; j < batch; ++j) {
             auto data = state.frontier_store.get(generateTier());
             if (!data.has_value()) {
@@ -252,35 +429,44 @@ int main(int argc, char *argv[]) {
             }
             state.selection_queues.insert(std::move(data.value()));
         }
+        cerr << "[main] refill complete\n";
     };
 
-    refill(); // refill once before spawning threads
+    refill();
+    cerr << "[main] initial refill done, spawning " << MAX_THREADS << " threads\n";
+
     pthread_t worker_threads[MAX_THREADS];
-    Self::vector<ThreadArgs> thread_args; // can't use array since no default constructor
+    Self::vector<ThreadArgs> thread_args;
     thread_args.reserve(MAX_THREADS);
     for (uint8_t i = 0; i < MAX_THREADS; ++i) {
         thread_args.emplaceBack(i, config, state);
         pthread_create(worker_threads + i, NULL, worker_thread, &thread_args.back());
+        cerr << "[main] spawned thread " << (int)i << "\n";
     }
+
+    cerr << "[main] all threads spawned, entering wait loop\n";
 
     while (true) {
         Self::LockGuard guard(state.signal_mutex);
-        while (state.signal == MainThreadSignal::None) { // wait until workers need smtg
+        while (state.signal == MainThreadSignal::None) {
             state.signal_cv.wait(state.signal_mutex);
         }
-
         if (state.signal == MainThreadSignal::Done) {
+            cerr << "[main] received Done signal, exiting loop\n";
             break;
         }
-        // must be a refill signal otherwise
+        cerr << "[main] received Refill signal\n";
         refill();
         state.signal = MainThreadSignal::None;
         state.refill_done_cv.broadcast();
     }
 
+    cerr << "[main] joining threads\n";
     for (uint8_t i = 0; i < MAX_THREADS; ++i) {
         pthread_join(worker_threads[i], NULL);
+        cerr << "[main] joined thread " << (int)i << "\n";
     }
 
+    cerr << "[main] done\n";
     return 0;
 }

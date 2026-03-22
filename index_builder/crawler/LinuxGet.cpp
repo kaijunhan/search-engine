@@ -7,6 +7,13 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include <zlib.h>
+#include <errno.h>
+#include <stdexcept>
+
+constexpr uint32_t TIMEOUT_SEC = 1;
+constexpr uint32_t TIMEOUT_USEC = 0;
+
+timeval timeout = {.tv_sec = TIMEOUT_SEC, .tv_usec = TIMEOUT_USEC};
 
 AddrInfoWrapper::AddrInfoWrapper(const char *host, const char *port) {
     memset(&hints, 0, sizeof(addrinfo));
@@ -107,12 +114,17 @@ ParsedUrl::~ParsedUrl() { delete[] pathBuffer; }
 
 void SocketWrapper::socket_init() {
     fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if(fd < 0) {
+        throw std::runtime_error("socket() call did not complete.\n");
+    }
+    // set timeout on recv
+    if(setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) < 0) {
+        throw std::runtime_error("setsockopt() call did not complete\n");
+    }
     if (is_ssl) {
         ssl_ctx = SSL_CTX_new(TLS_method());
         ssl = SSL_new(ssl_ctx);
-        if (fd != -1) {
-            SSL_set_fd(ssl, fd);
-        }
+        SSL_set_fd(ssl, fd);
     }
 }
 
@@ -158,6 +170,8 @@ bool SocketWrapper::connectToAddrInfo(addrinfo *address, const char *hostname) {
         if (connect(fd, curr_addr->ai_addr, curr_addr->ai_addrlen) == 0) {
             if (!is_ssl || SSL_connect(ssl) > 0) {
                 return true;
+            } else {
+                throw std::runtime_error("SSL connection to server failed\n");
             }
         }
     }
@@ -181,14 +195,17 @@ bool SocketWrapper::sendData(const Self::string &data) {
     return true;
 }
 
-void SocketWrapper::read_until_header_end(Self::string &buffer) {
+int SocketWrapper::read_until_header_end(Self::string &buffer) {
     char buf;
     while (!(buffer.size() >= 4 &&
              (buffer[buffer.size() - 1] == '\n' && buffer[buffer.size() - 2] == '\r' &&
               buffer[buffer.size() - 3] == '\n' && buffer[buffer.size() - 4] == '\r'))) {
-        recv_wrapper(&buf, 1);
+        if (recv_wrapper(&buf, 1) < 0) {
+            return -1;
+        }
         buffer.pushBack(buf);
     }
+    return 0;
 }
 
 void to_lower(Self::string &str) {
@@ -282,13 +299,15 @@ Self::string SocketWrapper::recvData(Self::string &redirect_link) {
     Self::string content_buffer;
 
     char buf;
-    read_until_header_end(response_header);
+    if (read_until_header_end(response_header) < 0) {
+        return "";
+    }
 
     // If the response is not a 200 OK and not a redirect, then we cannot process
 
     if (response_header.find("200 OK") == Self::string::npos &&
         response_header.find("301 Moved Permanently") == Self::string::npos) {
-        return content_buffer;
+        return "";
     }
 
     if (response_header.find("301 Moved Permanently") != Self::string::npos) {
@@ -320,9 +339,14 @@ Self::string SocketWrapper::recvData(Self::string &redirect_link) {
         content_buffer.resize(content_length);
 
         int bytes_recv = 0;
+        int status = 0;
 
         do {
-            bytes_recv += recv_wrapper(content_buffer.data() + bytes_recv, content_length);
+            status = recv_wrapper(content_buffer.data() + bytes_recv, content_length - bytes_recv);
+            if (status < 0) {
+                return "";
+            }
+            bytes_recv += status;
         } while (bytes_recv < content_length);
 
         if (!content_encoding_result.empty()) {
@@ -343,7 +367,9 @@ Self::string SocketWrapper::recvData(Self::string &redirect_link) {
         to stop reading Do we even need to strip \r\n ???
         */
         if (encoding_type == "chunked") {
-            read_until_header_end(content_buffer);
+            if (read_until_header_end(content_buffer) < 0) {
+                return "";
+            }
         } else if (encoding_type == "gzip") {
             return gzip_decompress(content_buffer);
         }

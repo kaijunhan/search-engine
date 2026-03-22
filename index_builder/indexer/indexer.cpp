@@ -1,20 +1,16 @@
 #include "indexer.h"
-#include "Common.h"
 #include "GenericHashBlob.h"
-#include "HashBlob.h"
 #include "HashTable.h"
 #include "StringLib.h"
 #include "types.h"
 #include <cstdint>
 #include <cstdio>
 
-static const Self::ValueSerializer<PostingList>
-    PostingListSerializer(PostingList::PostingListBytesRequired, PostingList::WritePostingList);
-
 // might have to change this to convert to cstring for parsed object
 void IndexChunkWriter::insert(HtmlParser &&parsed_object, LinkData &&data) {
-    link_data_list.pushBack(data);
+    // we use 0-index for doc_num
     const DocumentNumber doc_num = static_cast<DocumentNumber>(link_data_list.size());
+    link_data_list.pushBack(data);
     // we order titles then regular words
     for (auto &title_word : parsed_object.titleWords) {
         // back decorate with Title token
@@ -24,11 +20,9 @@ void IndexChunkWriter::insert(HtmlParser &&parsed_object, LinkData &&data) {
     for (const auto &word : parsed_object.words) {
         inverted_word_index[word].insertPost(num_tokens++, doc_num);
     }
-    // add doc end
     static auto end_token = Self::string(1, static_cast<char>(TokenType::EndOfDoc));
-    inverted_word_index[end_token].insertPost(num_tokens, doc_num);
-
-    doc_ends.pushBack(num_tokens); // num_tokens is the position after the last word of this doc
+    inverted_word_index[end_token].insertPost(
+        num_tokens++, doc_num); // keep doc end as its own token for phrase ISR to work
 }
 
 void IndexChunkWriter::write(const Self::string &filepath) {
@@ -37,7 +31,8 @@ void IndexChunkWriter::write(const Self::string &filepath) {
         throw std::runtime_error(("Failed to open file: " + filepath).cstr());
     }
 
-    fwrite(&MAGIC_NUM, sizeof(uint32_t), 1, f);
+    const static uint32_t placeholder = 0;
+    fwrite(&placeholder, sizeof(uint32_t), 1, f);
 
     // write link info
     const uint32_t num_links = static_cast<uint32_t>(link_data_list.size());
@@ -56,13 +51,6 @@ void IndexChunkWriter::write(const Self::string &filepath) {
         fwrite(buf, 1, written, f);
     }
 
-    // --- Write document ends ---
-    const uint32_t num_docs = static_cast<uint32_t>(doc_ends.size());
-    fwrite(&num_docs, sizeof(uint32_t), 1, f);
-    if (num_docs > 0) {
-        fwrite(doc_ends.data(), sizeof(WordPosition), num_docs, f);
-    }
-
     // write dictionary info
     fwrite(&num_tokens, sizeof(std::size_t), 1, f);
     size_t unique_tokens = inverted_word_index.GetUniqueKeys();
@@ -74,9 +62,19 @@ void IndexChunkWriter::write(const Self::string &filepath) {
 
     inverted_word_index.Optimize();
 
-    // getting errors because our HashTable is using std::string for Key instead of the const char *
-    // that GenericHashFile expects Self::GenericHashFile dictionary_writer(filepath.c_str(),
-    // &inverted_word_index, PostingListSerializer, static_cast<size_t>(offset));
     Self::GenericHashFile dictionary_writer(filepath.cstr(), &inverted_word_index,
                                             PostingListSerializer, static_cast<size_t>(offset));
+
+    // make MAGIC_NUM the committing write
+    FILE *commit = fopen(filepath.cstr(), "r+b");
+    if (!commit) {
+        throw std::runtime_error(("Failed to open file for commit: " + filepath).cstr());
+    }
+    fwrite(&MAGIC_NUM, sizeof(uint32_t), 1, commit);
+    fclose(commit);
+
+    // reset for the next chunk
+    num_tokens = 0;
+    link_data_list.clear();
+    inverted_word_index.clear();
 }

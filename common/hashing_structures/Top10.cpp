@@ -4,11 +4,11 @@
 
 #include "Common.h"
 #include "HashTable.h"
+#include "StringLib.h"
 #include "Timer.h"
 #include "TopN.h"
 #include "VectorLib.h"
 #include <cstring>
-#include <string>
 
 using namespace std;
 using namespace Self;
@@ -60,7 +60,7 @@ int main(int argc, char **argv) {
     if (argc < 2)
         Usage();
 
-    Self::vector<string> words;
+    Self::vector<Self::string> words;
 
     int i = CollectWordsIn(argc, argv, words);
     if (++i < argc)

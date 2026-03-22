@@ -17,7 +17,9 @@ Self::string Crawler::crawl(const Self::string &link) {
 
     Self::string redirect_link = link;
 
-    while (!redirect_link.empty()) {
+    uint32_t redirects_followed = 0;
+
+    while (!redirect_link.empty() && redirects_followed < redirect_limit) {
 
         ParsedUrl url(redirect_link.cstr());
 
@@ -27,25 +29,30 @@ Self::string Crawler::crawl(const Self::string &link) {
             fprintf(stderr, "getaddrinfo error: %s\n", gai_strerror(addr_info.status));
             return "";
         }
-        auto conn_socket = SocketWrapper(is_ssl);
 
-        if (conn_socket.fd == -1) {
+        try {
+            auto conn_socket = SocketWrapper(is_ssl);
+            if(!conn_socket.connectToAddrInfo(addr_info.head_addr, url.Host)) {
+                return "";
+            }
+            
+            // Send a GET message.
+            auto response = buildGetHTTPReq(url.Host, url.Path);
+            if (!conn_socket.sendData(response)) {
+                return "";
+            }
+
+            // Read from the socket until there's no more data, copying it to
+            // stdout.
+            buffer = conn_socket.recvData(redirect_link);
+            redirects_followed++;
+
+        } catch (const std::runtime_error &e) {
+            std::cerr << e.what();
             return "";
         }
-        // Connect the socket to the host address, and connect it to SSL
-        if (!conn_socket.connectToAddrInfo(addr_info.head_addr, url.Host)) {
-            return "";
-        }
 
-        // Send a GET message.
-        auto response = buildGetHTTPReq(url.Host, url.Path);
-        if (!conn_socket.sendData(response)) {
-            return "";
-        }
-
-        // Read from the socket until there's no more data, copying it to
-        // stdout.
-        buffer = conn_socket.recvData(redirect_link);
+        
     }
 
     return buffer;
