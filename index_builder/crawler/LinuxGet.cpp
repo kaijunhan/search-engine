@@ -170,6 +170,8 @@ bool SocketWrapper::connectToAddrInfo(addrinfo *address, const char *hostname) {
         if (connect(fd, curr_addr->ai_addr, curr_addr->ai_addrlen) == 0) {
             if (!is_ssl || SSL_connect(ssl) > 0) {
                 return true;
+            } else {
+                throw std::runtime_error("SSL connection to server failed\n");
             }
         }
     }
