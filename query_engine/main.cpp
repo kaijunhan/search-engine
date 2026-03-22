@@ -13,6 +13,10 @@
 #include <sys/types.h>
 #include <unistd.h>
 
+using std::cerr;
+using std::to_string;
+using std::endl;
+
 Self::string query = "+(cat OR \"red fox\") AND -(dog || wolf) bird \"polar bear\"";
 
 #define MIME_SIZE 66
@@ -236,7 +240,7 @@ void *handle_request(void *talkSocket) {
 
     Self::string request_header;
     char buf;
-    string bufStr;
+    Self::string bufStr;
 
     while (!(request_header.size() >= 2 && (request_header[request_header.size() - 2] == '\r' &&
                                             request_header[request_header.size() - 1] == '\n'))) {

@@ -5,9 +5,17 @@
 #include "types.h"
 #include "utf8.h"
 #include <cstddef>
-#include <cstdint>
 #include "StringLib.h"
-#include "types.h"
+
+class PostView;
+class WordView;
+class PhraseView;
+class PostingListView;
+class WordPostingListView;
+class WordISR;
+class ISR;
+class EndDocISR;
+class LinkData;
 
 // struct WordAttributes {
 //     unsigned inURL : 1;
@@ -26,8 +34,6 @@
 //     WordAttributes Word;
 //     DocumentAttributes Document;
 // };
-
-class LinkData; // TODO: expose to cmake
 
 class PostView {
   public:
@@ -119,7 +125,7 @@ class WordPostingListView : public PostingListView {
 };
 
 class DocEndPostingListView : public PostingListView {
-  static PostingListView *readDocEndPostingList(const DictionaryView &dict){
+  static PostingListView *readDocEndPosstingList(const DictionaryView &dict){
     char endDoc[1] = {(char)TokenType::EndOfDoc};
     return readPostingList(endDoc, dict);
   }
