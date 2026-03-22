@@ -126,6 +126,15 @@ class LinkData {
 
     LinkTierList getLinkTier() const { return LinkTierList::S_tier; } // TODO
 
+    Self::string_view getHostname() const {
+        const uint32_t prefix_len = (link.size() > 4 && link[4] == 's') ? HTTPS_LEN : HTTP_LEN;
+        size_t host_end = link.find('/', prefix_len);
+        if (host_end == Self::string::npos) {
+            host_end = link.size();
+        }
+        return {link.cstr() + prefix_len, host_end - prefix_len};
+    }
+
     // we use accessors to keep class variables constant
     constexpr const uint8_t getDist() const { return dist_from_seed; }
     constexpr const Self::string &getLink() const { return link; }
