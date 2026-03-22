@@ -50,14 +50,13 @@ if [ ! -d "$FOLDER" ]; then
     mkdir -p "$FOLDER"
 fi
 
-if [ ! -d "$BUILD_DIR" ]; then
-    mkdir "$BUILD_DIR"
-fi
-
 # use abs path since relative paths may break
 FOLDER=$(realpath "$FOLDER")
 SEED=$(realpath "$SEED")
 BUILD_DIR=$(realpath "$BUILD_DIR")
+
+rm -rf "$BUILD_DIR"
+mkdir -p "$BUILD_DIR"
 
 cd "$BUILD_DIR"
 

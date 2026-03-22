@@ -23,10 +23,6 @@ mkdir -p "$DISK_QUEUE_RECOVERY_TMP"
 mkdir -p "$FRONTIER_STORE_TMP"
 mkdir -p "$BLOOM_FILTER_TMP"
 
-if [ ! -d "$BUILD_DIR" ]; then
-    mkdir "$BUILD_DIR"
-fi
-
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR"
 cd "$BUILD_DIR"

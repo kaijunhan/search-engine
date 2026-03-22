@@ -536,11 +536,11 @@ int main(int argc, char *argv[]) {
         cerr << "[main] joined thread " << (int)i << "\n";
     }
 
-    auto elapsed =
-        std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - start)
-            .count();
+    auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                       std::chrono::steady_clock::now() - start)
+                       .count();
 
-    cerr << "[main] done, took: " << elapsed << "s\n";
+    cerr << "[main] done, took: " << elapsed / 1000.0 << "s\n";
     state.checkpoint_manager.printStats(cerr);
 
     return 0;
