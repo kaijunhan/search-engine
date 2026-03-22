@@ -153,17 +153,89 @@ namespace Self {
             }
         }
 
-        ~HashTable() {
-
-            for (int i = 0; i < numberOfBuckets; i++) {
+        void clear() {
+            for (size_t i = 0; i < numberOfBuckets; i++) {
                 auto curr = buckets[i];
                 while (curr) {
                     auto temp = curr;
                     curr = curr->next;
                     delete temp;
                 }
+                buckets[i] = nullptr;
             }
+            uniqueKeys = 0;
+        }
+
+        ~HashTable() {
+            clear();
             delete[] buckets;
+        }
+
+        HashTable(const HashTable &other)
+            : numberOfBuckets(other.numberOfBuckets), uniqueKeys(other.uniqueKeys),
+              hash(other.hash), compareEqual(other.compareEqual) {
+            buckets = new Bucket<Key, Value> *[numberOfBuckets];
+            for (size_t i = 0; i < numberOfBuckets; ++i) {
+                buckets[i] = nullptr;
+                Bucket<Key, Value> *src = other.buckets[i];
+                Bucket<Key, Value> **dst = &buckets[i];
+                while (src != nullptr) {
+                    *dst = new Bucket<Key, Value>(src->tuple.key, src->hashValue, src->tuple.value);
+                    dst = &(*dst)->next;
+                    src = src->next;
+                }
+            }
+        }
+
+        HashTable &operator=(const HashTable &other) {
+            if (this == &other)
+                return *this;
+            clear();
+            delete[] buckets;
+
+            numberOfBuckets = other.numberOfBuckets;
+            uniqueKeys = other.uniqueKeys;
+            hash = other.hash;
+            compareEqual = other.compareEqual;
+
+            buckets = new Bucket<Key, Value> *[numberOfBuckets];
+            for (size_t i = 0; i < numberOfBuckets; ++i) {
+                buckets[i] = nullptr;
+                Bucket<Key, Value> *src = other.buckets[i];
+                Bucket<Key, Value> **dst = &buckets[i];
+                while (src != nullptr) {
+                    *dst = new Bucket<Key, Value>(src->tuple.key, src->hashValue, src->tuple.value);
+                    dst = &(*dst)->next;
+                    src = src->next;
+                }
+            }
+            return *this;
+        }
+
+        HashTable(HashTable &&other) noexcept
+            : numberOfBuckets(other.numberOfBuckets), uniqueKeys(other.uniqueKeys),
+              buckets(other.buckets), hash(other.hash), compareEqual(other.compareEqual) {
+            other.buckets = nullptr;
+            other.numberOfBuckets = 0;
+            other.uniqueKeys = 0;
+        }
+
+        HashTable &operator=(HashTable &&other) noexcept {
+            if (this == &other)
+                return *this;
+            clear();
+            delete[] buckets;
+
+            numberOfBuckets = other.numberOfBuckets;
+            uniqueKeys = other.uniqueKeys;
+            buckets = other.buckets;
+            hash = other.hash;
+            compareEqual = other.compareEqual;
+
+            other.buckets = nullptr;
+            other.numberOfBuckets = 0;
+            other.uniqueKeys = 0;
+            return *this;
         }
 
         class Iterator {
@@ -206,12 +278,13 @@ namespace Self {
                     currentBucket = currentBucket->next;
                 } else {
                     bucketIndex++;
-                    currentBucket = table->buckets[bucketIndex];
-                    while (currentBucket == nullptr && bucketIndex < table->numberOfBuckets) {
-                        bucketIndex++;
-                        if (bucketIndex < table->numberOfBuckets) {
+                    currentBucket = nullptr;
+                    while (bucketIndex < table->numberOfBuckets) {
+                        if (table->buckets[bucketIndex] != nullptr) {
                             currentBucket = table->buckets[bucketIndex];
+                            break;
                         }
+                        bucketIndex++;
                     }
                 }
                 return *this;
@@ -235,27 +308,23 @@ namespace Self {
         };
 
         Iterator begin() {
-
-            auto curr = this->buckets[0];
-            int idx = 0;
-            auto num_buckets = this->numberOfBuckets;
-            while (curr == nullptr && idx < num_buckets) {
-                curr = this->buckets[idx++];
+            for (size_t idx = 0; idx < numberOfBuckets; ++idx) {
+                if (buckets[idx] != nullptr) {
+                    return Iterator(this, idx, buckets[idx]);
+                }
             }
-            return Iterator(this, idx - 1, curr);
+            return end();
         }
 
         Iterator end() { return Iterator(this, numberOfBuckets, nullptr); }
 
         Iterator begin() const {
-
-            auto curr = this->buckets[0];
-            int idx = 0;
-            auto num_buckets = this->numberOfBuckets;
-            while (curr == nullptr && idx < num_buckets) {
-                curr = this->buckets[idx++];
+            for (size_t idx = 0; idx < numberOfBuckets; ++idx) {
+                if (buckets[idx] != nullptr) {
+                    return Iterator(this, idx, buckets[idx]);
+                }
             }
-            return Iterator(this, idx - 1, curr);
+            return end();
         }
 
         Iterator end() const { return Iterator(this, numberOfBuckets, nullptr); }

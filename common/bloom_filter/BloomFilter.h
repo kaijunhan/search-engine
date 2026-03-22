@@ -2,21 +2,44 @@
 
 #include "Common.h"
 #include "StringLib.h"
+#include "VectorLib.h"
 #include <cmath>
 #include <cstdint>
-#include <vector>
 
 class Bloomfilter {
   public:
     Bloomfilter(int num_objects, double false_positive_rate);
 
+    Bloomfilter(const Self::string &filepath);
+
     void insert(const Self::string &s);
 
     bool contains(const Self::string &s);
 
+    void combine(const Bloomfilter &other);
+
+    void clear();
+
+    /**
+     * Disk layout:
+     * uint32_t MAGIC_NUM
+     * uint32_t num_hash_func
+     * size_t _num_bits
+     * all the bits of data, packed into uint64_t
+     */
+    void write(const Self::string &filepath);
+
   private:
-    std::vector<bool> data; // use std since this gets optimized to a bitset
+    size_t _num_bits;
     uint32_t num_hash_func;
+    // we pack data into uint64_t and provide get/set functions
+    // each entry in data holds 64 entries
+    // provides more control and easier to read/write to disk
+    Self::vector<uint64_t> data;
+    void setBit(size_t bit) { data[bit >> 6] |= (1ULL << (bit & 0x3F)); }
+    bool getBit(size_t bit) const { return (data[bit >> 6] >> (bit & 0x3F)) & 1; }
+
+    inline static const uint32_t MAGIC_NUM = 0xABCD0123;
 
     inline size_t size_est(int num_obj, double false_positive_rate) {
         static double denom = pow(log(2), 2);
