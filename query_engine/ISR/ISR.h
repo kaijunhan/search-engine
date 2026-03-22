@@ -134,12 +134,13 @@ class DocEndPostingListView : public PostingListView {
 // ISR for each token has to be able to report its current location and attributes, and needs a next() and seek() function. We also want a getStartNumber() and getEndNumber() function to know the range of word numbers that this ISR covers, and a getNumOccurrences() function to know how many times this token occurs (for scoring/ranking)
 class ISR {
   public:
-    virtual PostView *getCurrent();
-    virtual PostView *next();
-    virtual PostView *seek(WordPosition num);
-    virtual WordPosition getStartLocation();
-    virtual WordPosition getEndLocation();
-    // virtual uint32_t getNumOccurrences();
+    virtual PostView *getCurrent() = 0;
+    virtual PostView *next() = 0;
+    virtual PostView *seek(WordPosition num) = 0;
+    virtual WordPosition getStartLocation() = 0;
+    virtual WordPosition getEndLocation() = 0;
+    // virtual uint32_t getNumOccurrences() = 0;
+    virtual ~ISR() = default;
 };
 
 class WordISR : public ISR {
@@ -194,7 +195,7 @@ class OrISR : public ISR {
     WordPosition getEndLocation() { return nearestEndLocation; }
     // seek past all ISRS to the first occurence just past the end of the current doc 
     //PostView *NextDocument() { return seek( DocumentEnd->GetEndLocation()+1); }
-    ~OrISR() {for (ISR * isr : terms){ delete isr; }}
+    ~OrISR();
   private:
     Self::vector<ISR*> terms;
     size_t nearestTermIndex;
@@ -208,6 +209,10 @@ class AndISR : public ISR {
     AndISR(Self::vector<ISR*>& terms_in): terms(terms_in) {}
     PostView *next() { return seek( nearestTerm + 1 );}
     PostView *seek(WordPosition num);
+    PostView *getCurrent();
+    WordPosition getStartLocation() { return nearestTerm; }
+    WordPosition getEndLocation() { return farthestTerm; }
+    ~AndISR();
   private:
     Self::vector<ISR*> terms;
     EndDocISR *documentEndISR;
@@ -223,11 +228,15 @@ class ContainerISR : public ISR {
     ISR *Excluded;
     uint32_t count_contained, count_excluded;
     ContainerISR(ISR* contained = nullptr, ISR* excluded = nullptr) : Contained(contained), Excluded(excluded) {}
-    // PostView *next();
-    // PostView *seek(WordPosition num);
+    PostView *next() {return nullptr;}
+    PostView *seek(WordPosition num) {return nullptr;}
+    PostView *getCurrent() {return nullptr;}
+    WordPosition getStartLocation() { return nearestTerm; }
+    WordPosition getEndLocation() { return farthestTerm; }
+    ~ContainerISR() = default;
   private:
-    WordView nearestTerm;
-    WordView farthestTerm;
+    WordPosition nearestTerm;
+    WordPosition farthestTerm;
 };
 
 class LinksView {

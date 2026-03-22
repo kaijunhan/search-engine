@@ -1,6 +1,12 @@
 #include "ISR.h"
 #include "GenericHashBlob.h"
 
+/*
+##########################################################
+|                       OrISR                            |
+##########################################################
+*/
+
 PostView* OrISR::seek(WordPosition num){
     PostView* match = nullptr;
     for (size_t i = 0; i < terms.size(); ++i){
@@ -60,6 +66,18 @@ PostView* OrISR::getCurrent(){
     }
     return terms[nearestTermIndex]->getCurrent();
 }
+
+OrISR::~OrISR() {
+    for (ISR * isr : terms){ 
+        delete isr; 
+    }
+}
+
+/*
+##########################################################
+|                       PhraseISR                        |
+##########################################################
+*/
 
 PhraseView* PhraseISR::seek(WordPosition num){
     if (!terms.size()){
@@ -139,75 +157,11 @@ PhraseISR::~PhraseISR() {
     delete currentPhraseView;
 }
 
-WordView *WordPostingListView::seek(WordPosition num) {
-    return nullptr;
-}
-
-WordISR *DictionaryView::openISR(const char *token) const {
-    PostingListView *view = PostingListView::readPostingList(token, *this);
-    if (!view) {
-        return nullptr;
-    }
-
-    return new WordISR(view);
-}
-
-size_t DictionaryView::getNumTokens() {
-    if (!blob) return 0;
-    // num_tokens is located 2 * sizeof(size_t) bytes before the blob
-    const char* blob_start = reinterpret_cast<const char*>(blob);
-    const size_t* num_tokens_ptr = reinterpret_cast<const size_t*>(blob_start - 2 * sizeof(size_t));
-    return *num_tokens_ptr;
-}
-
-size_t DictionaryView::getNumUniqueTokens() {
-    if (!blob) return 0;
-    // num_tokens is located 1 * sizeof(size_t) bytes before the blob
-    const char* blob_start = reinterpret_cast<const char*>(blob);
-    const size_t* num_tokens_ptr = reinterpret_cast<const size_t*>(blob_start - 1 * sizeof(size_t));
-    return *num_tokens_ptr;
-}
-
-size_t DictionaryView::getNumDocs() {
-    if (!blob) return 0;
-    // num_docs is located 3 * sizeof(size_t) bytes before the blob
-    const char* blob_start = reinterpret_cast<const char*>(blob);
-    const size_t* num_docs_ptr = reinterpret_cast<const size_t*>(blob_start - 3 * sizeof(size_t));
-    return *num_docs_ptr;
-}
-
-PostingListView* PostingListView::readPostingList(const char* token, const DictionaryView& dict) {
-    const Self::GenericHashBlob *blob = dict.getBlob();
-    if (!blob)
-        return nullptr;
-
-    const Self::GenericSerialTuple *tuple = blob->Find(token);
-    if (!tuple)
-        return nullptr;
-
-    const char *buffer = tuple->ValueDataPtr();
-
-    // Initialize a WordPostingListView with zero-copy pointers
-    PostingListView *view = new PostingListView();
-
-    // Read Header
-    std::memcpy(&view->header, buffer, sizeof(PostingList::DiskHeader));
-    buffer += sizeof(PostingList::DiskHeader);
-
-    // Points to SkipNodes
-    if (view->header.num_skip_nodes > 0) {
-        view->skip_nodes = reinterpret_cast<const PostingList::Index::SkipNode *>(buffer);
-        buffer += view->header.num_skip_nodes * sizeof(PostingList::Index::SkipNode);
-    }
-
-    // Points to start of UTF-8 Posts
-    // Posts follow the header and skip nodes immediately
-    if (view->header.num_posts > 0) {
-        view->posts_start = reinterpret_cast<const Utf8 *>(buffer);
-    }
-
-    return view;
-}
+/*
+##########################################################
+|                       AndISR                           |
+##########################################################
+*/
 
 PostView* AndISR::seek(WordPosition num) {
     // 1. Seek all the ISRs to the first occurrence beginning at the target location
@@ -300,14 +254,92 @@ PostView* AndISR::seek(WordPosition num) {
 //     }
 // }
 
-PostView* ISR::getCurrent() {
+PostView* AndISR::getCurrent() { 
+    if (!valid){
+        return nullptr;
+    }
+    return terms[nearestTermIndex]->getCurrent();
+}
+
+AndISR::~AndISR() {
+    for (ISR * isr : terms){ 
+        delete isr; 
+    }
+    delete documentEndISR;
+}
+
+/*
+##########################################################
+|                        WordISR                         |
+##########################################################
+*/
+
+WordISR *DictionaryView::openISR(const char *token) const {
+    PostingListView *view = PostingListView::readPostingList(token, *this);
+    if (!view) {
+        return nullptr;
+    }
+
+    return new WordISR(view);
+}
+
+WordView *WordPostingListView::seek(WordPosition num) {
     return nullptr;
 }
 
-PostView* ISR::next() {
-    return nullptr;
+size_t DictionaryView::getNumTokens() {
+    if (!blob) return 0;
+    // num_tokens is located 2 * sizeof(size_t) bytes before the blob
+    const char* blob_start = reinterpret_cast<const char*>(blob);
+    const size_t* num_tokens_ptr = reinterpret_cast<const size_t*>(blob_start - 2 * sizeof(size_t));
+    return *num_tokens_ptr;
 }
 
-PostView* ISR::seek(WordPosition num) {
-    return nullptr;
+size_t DictionaryView::getNumUniqueTokens() {
+    if (!blob) return 0;
+    // num_tokens is located 1 * sizeof(size_t) bytes before the blob
+    const char* blob_start = reinterpret_cast<const char*>(blob);
+    const size_t* num_tokens_ptr = reinterpret_cast<const size_t*>(blob_start - 1 * sizeof(size_t));
+    return *num_tokens_ptr;
+}
+
+size_t DictionaryView::getNumDocs() {
+    if (!blob) return 0;
+    // num_docs is located 3 * sizeof(size_t) bytes before the blob
+    const char* blob_start = reinterpret_cast<const char*>(blob);
+    const size_t* num_docs_ptr = reinterpret_cast<const size_t*>(blob_start - 3 * sizeof(size_t));
+    return *num_docs_ptr;
+}
+
+PostingListView* PostingListView::readPostingList(const char* token, const DictionaryView& dict) {
+    const Self::GenericHashBlob *blob = dict.getBlob();
+    if (!blob)
+        return nullptr;
+
+    const Self::GenericSerialTuple *tuple = blob->Find(token);
+    if (!tuple)
+        return nullptr;
+
+    const char *buffer = tuple->ValueDataPtr();
+
+    // Initialize a WordPostingListView with zero-copy pointers
+    PostingListView *view = new PostingListView();
+
+    // Read Header
+    std::memcpy(&view->header, buffer, sizeof(PostingList::DiskHeader));
+    buffer += sizeof(PostingList::DiskHeader);
+
+    // Points to SkipNodes
+    if (view->header.num_skip_nodes > 0) {
+        view->skip_nodes = reinterpret_cast<const PostingList::Index::SkipNode *>(buffer);
+        buffer += view->header.num_skip_nodes * sizeof(PostingList::Index::SkipNode);
+    }
+
+    // Points to start of UTF-8 Posts
+    // Posts follow the header and skip nodes immediately
+    if (view->header.num_posts > 0) {
+        view->posts_start = reinterpret_cast<const Utf8 *>(buffer);
+    }
+
+    return view;
 }
