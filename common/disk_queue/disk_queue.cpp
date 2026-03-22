@@ -30,11 +30,22 @@ DiskQueue::DiskQueue(const Self::string &path)
         return count;
     };
 
-    const auto initFromEmptyDir = [&]() {
-        if (getDirectoryEntryCount(data_folder) > 0) {
-            throw std::runtime_error(
-                ("Directory is not empty but has no metadata: " + data_folder).cstr());
+    const auto clearDirectory = [&](const Self::string &directory) {
+        DIR *dir = opendir(directory.cstr());
+        if (!dir)
+            return;
+        struct dirent *entry;
+        while ((entry = readdir(dir)) != nullptr) {
+            Self::string name(entry->d_name);
+            if (name == "." || name == "..")
+                continue;
+            std::remove((directory + "/" + name).cstr());
         }
+        closedir(dir);
+    };
+
+    const auto initFromEmptyDir = [&]() {
+        clearDirectory(data_folder);
         createFile(0);
         chunks.emplace();
         initMetadata(true); // creates and mmaps metadata
@@ -46,20 +57,14 @@ DiskQueue::DiskQueue(const Self::string &path)
     };
 
     if (stat(metadata_path.cstr(), &st) != 0) {
-        // empty dir case
+        // no meta file found, start fresh
         initFromEmptyDir();
         return;
     }
     // existing dir case
     initMetadata(false); // mmaps metadata
     if (metadata->magic != MAGIC_NUM) {
-        if (getDirectoryEntryCount(data_folder) != 1) { // metadata + other things present
-            throw std::runtime_error(
-                ("Unexpected magic number for " + metadata_path +
-                 " and not empty folder, expected: " + Self::to_string(MAGIC_NUM))
-                    .cstr());
-        }
-        // only metadata in this folder — delete it and start fresh
+        // corrupt metadata in this folder — delete it and start fresh
         munmap(metadata, sizeof(ChunkMetadata)); // unmap before deleting
         metadata = nullptr;
         if (std::remove(metadata_path.cstr()) != 0) {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "StringLib.h"
+#include <cstdint>
 
 class Crawler {
 

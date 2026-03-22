@@ -11,10 +11,7 @@
 constexpr uint32_t TIMEOUT_SEC = 0;
 constexpr uint32_t TIMEOUT_USEC = 5e+6;
 
-timeval timeout = {
-  TIMEOUT_SEC,
-  TIMEOUT_USEC
-};
+timeval timeout = {TIMEOUT_SEC, TIMEOUT_USEC};
 
 AddrInfoWrapper::AddrInfoWrapper(const char *host, const char *port) {
     memset(&hints, 0, sizeof(addrinfo));
@@ -115,7 +112,7 @@ ParsedUrl::~ParsedUrl() { delete[] pathBuffer; }
 
 void SocketWrapper::socket_init() {
     fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    //set timeout on recv
+    // set timeout on recv
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
     if (is_ssl) {
         ssl_ctx = SSL_CTX_new(TLS_method());
@@ -196,7 +193,7 @@ int SocketWrapper::read_until_header_end(Self::string &buffer) {
     while (!(buffer.size() >= 4 &&
              (buffer[buffer.size() - 1] == '\n' && buffer[buffer.size() - 2] == '\r' &&
               buffer[buffer.size() - 3] == '\n' && buffer[buffer.size() - 4] == '\r'))) {
-        if(recv_wrapper(&buf, 1) < 0) {
+        if (recv_wrapper(&buf, 1) < 0) {
             return -1;
         }
         buffer.pushBack(buf);
@@ -295,7 +292,7 @@ Self::string SocketWrapper::recvData(Self::string &redirect_link) {
     Self::string content_buffer;
 
     char buf;
-    if(read_until_header_end(response_header) < 0) {
+    if (read_until_header_end(response_header) < 0) {
         return "";
     }
 
@@ -338,8 +335,8 @@ Self::string SocketWrapper::recvData(Self::string &redirect_link) {
         int status = 0;
 
         do {
-            status = recv_wrapper(content_buffer.data() + bytes_recv, content_length);
-            if(status < 0) {
+            status = recv_wrapper(content_buffer.data() + bytes_recv, content_length - bytes_recv);
+            if (status < 0) {
                 return "";
             }
             bytes_recv += status;
@@ -363,8 +360,8 @@ Self::string SocketWrapper::recvData(Self::string &redirect_link) {
         to stop reading Do we even need to strip \r\n ???
         */
         if (encoding_type == "chunked") {
-            if(read_until_header_end(content_buffer) < 0) {
-                return -1;
+            if (read_until_header_end(content_buffer) < 0) {
+                return "";
             }
         } else if (encoding_type == "gzip") {
             return gzip_decompress(content_buffer);

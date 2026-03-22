@@ -4,7 +4,6 @@
 #include "cxxopts.hpp"
 #include "disk_queue.h"
 #include <cassert>
-#include <csignal>
 #include <dirent.h>
 #include <iostream>
 #include <string>

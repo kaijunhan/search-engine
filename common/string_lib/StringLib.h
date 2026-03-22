@@ -127,10 +127,10 @@ namespace Self {
         void operator+=(const string &other) {
             auto new_size = _size + other._size;
             if (_capacity < new_size + 1) {
-                grow(std::max(_size, other._size) * 2);
+                grow(new_size + 1);
             }
 
-            for (auto i = 0; i < other._size; ++i) {
+            for (size_t i = 0; i < other._size; ++i) {
                 arr[_size + i] = other.arr[i];
             }
             arr[new_size] = '\0';
@@ -142,8 +142,7 @@ namespace Self {
         // MODIFIES: *this
         // EFFECTS: Appends c to the string
         void pushBack(char c) {
-            if (_size == _capacity) {
-                // resize array
+            if (_size + 1 >= _capacity) {
                 grow(_capacity * 2);
             }
             arr[_size++] = c;
@@ -409,7 +408,7 @@ namespace Self {
         }
 
         void resize(size_t new_size, char c = '\0') {
-            if (new_size > _capacity) {
+            if (new_size + 1 > _capacity) {
                 reserve(new_size + 1);
             }
             if (new_size > _size) {
@@ -434,6 +433,7 @@ namespace Self {
             for (auto i = 0; i < _size; ++i) {
                 new_arr[i] = arr[i];
             }
+            new_arr[_size] = '\0';
             delete[] arr;
             arr = new_arr;
         }

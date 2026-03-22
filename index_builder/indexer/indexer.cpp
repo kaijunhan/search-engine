@@ -8,8 +8,9 @@
 
 // might have to change this to convert to cstring for parsed object
 void IndexChunkWriter::insert(HtmlParser &&parsed_object, LinkData &&data) {
-    link_data_list.pushBack(data);
+    // we use 0-index for doc_num
     const DocumentNumber doc_num = static_cast<DocumentNumber>(link_data_list.size());
+    link_data_list.pushBack(data);
     // we order titles then regular words
     for (auto &title_word : parsed_object.titleWords) {
         // back decorate with Title token
@@ -30,7 +31,8 @@ void IndexChunkWriter::write(const Self::string &filepath) {
         throw std::runtime_error(("Failed to open file: " + filepath).cstr());
     }
 
-    fwrite(&MAGIC_NUM, sizeof(uint32_t), 1, f);
+    const static uint32_t placeholder = 0;
+    fwrite(&placeholder, sizeof(uint32_t), 1, f);
 
     // write link info
     const uint32_t num_links = static_cast<uint32_t>(link_data_list.size());
@@ -62,4 +64,17 @@ void IndexChunkWriter::write(const Self::string &filepath) {
 
     Self::GenericHashFile dictionary_writer(filepath.cstr(), &inverted_word_index,
                                             PostingListSerializer, static_cast<size_t>(offset));
+
+    // make MAGIC_NUM the committing write
+    FILE *commit = fopen(filepath.cstr(), "r+b");
+    if (!commit) {
+        throw std::runtime_error(("Failed to open file for commit: " + filepath).cstr());
+    }
+    fwrite(&MAGIC_NUM, sizeof(uint32_t), 1, commit);
+    fclose(commit);
+
+    // reset for the next chunk
+    num_tokens = 0;
+    link_data_list.clear();
+    inverted_word_index.clear();
 }

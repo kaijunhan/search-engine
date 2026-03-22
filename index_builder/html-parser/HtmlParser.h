@@ -128,12 +128,12 @@ class HtmlParser {
     auto &curr_vec = in_title ? titleWords : words;                                                \
     if (prev_word_token == (start - 1) && !curr_vec.empty()) {                                     \
         curr_vec.back().append(start, p - start);                                                  \
-        if (in_link) {                                                                             \
+        if (in_link && url_detected) {                                                             \
             links.back().anchorText.back().append(start, p - start);                               \
         }                                                                                          \
     } else {                                                                                       \
         curr_vec.emplaceBack(start, p - start);                                                    \
-        if (in_link) {                                                                             \
+        if (in_link && url_detected) {                                                             \
             links.back().anchorText.emplaceBack(start, p - start);                                 \
         }                                                                                          \
     }                                                                                              \
@@ -306,7 +306,6 @@ class HtmlParser {
                     }
                     //<a href="google.com"> anchor text </a>
                     //<base href="google.com"/>
-                    url_detected = true;
                     if (curr_action == DesiredAction::Base) {
                         base = Self::string(token_start, link_end - token_start);
                     } else {
@@ -316,6 +315,7 @@ class HtmlParser {
                         We don't want to add the following empty link: <a href=""> something <a/>
                         */
                         if (token_start < link_end) {
+                            url_detected = true;
                             links.emplaceBack(Self::string(token_start, link_end - token_start));
                         }
                     }
