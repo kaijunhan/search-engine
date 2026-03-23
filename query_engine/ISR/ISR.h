@@ -45,9 +45,11 @@ class WordView : public PostView {
   public:
     WordPosition getStartLocation() const override { return pos; }
     WordPosition getEndLocation() const override { return pos; }
+    WordView(WordPosition n): pos(n) {}
+    void updatePost(WordPosition n) {pos = n;} 
 
   private:
-    uint32_t pos;
+    WordPosition pos;
 };
 
 class PhraseView : public PostView {
@@ -107,9 +109,7 @@ class WordPostingListView : public PostingListView {
         this->posts_start = input_view->posts_start;
     }
 
-    WordView* getCurrent() {
-      return word;
-    }
+    WordView* getCurrent() { return word; }
 
     /**
      * EFFECT: return ptr to first post with word number >= <num>

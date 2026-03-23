@@ -40,11 +40,6 @@ class PostingList {
     static char *WritePostingList(char *buffer, char *bufferEnd, const PostingList &pl);
 
     /**
-     * EFFECT: returns the post at the given word location
-     */
-    Post *seek(uint32_t word_location);
-
-    /**
      * EFFECT: add a new post and track newly seen docs
      */
     void insertPost(WordPosition pos, DocumentNumber curr_doc);

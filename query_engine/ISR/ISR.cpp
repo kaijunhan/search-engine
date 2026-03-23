@@ -284,16 +284,47 @@ WordISR *DictionaryView::openISR(const char *token) const {
 }
 
 EndDocISR *DictionaryView::openEndDocISR() const {
-    const char * endDocTok = new char[1]{(char)TokenType::EndOfDoc};
+    const char endDocTok[1] = { static_cast<char>(TokenType::EndOfDoc) };
     PostingListView *view = PostingListView::readPostingList(endDocTok, *this);
     if (!view) {
         return nullptr;
     }
-    delete[] endDocTok;
     return new EndDocISR(view);
 }
 
-WordView *WordPostingListView::seek(WordPosition num) {
+// TODO: verify this
+WordView *WordPostingListView::seek(WordPosition word_location) {
+    uint32_t start_index = 0;
+    uint32_t current_loc = 0;
+
+    // Binary search to find the largest skip node with location <= target location
+    size_t left = 0, right = header.num_skip_nodes;
+    while (left < right) {
+        size_t mid = left + (right - left) / 2;
+        if (skip_nodes[mid].word_location <= word_location) {
+            left = mid + 1;
+        } else {
+            right = mid;
+        }
+    }
+    size_t idx = (left == 0) ? 0 : left - 1;
+    start_index = skip_nodes[idx].offset / sizeof(Utf8);
+    current_loc = skip_nodes[idx].word_location;
+
+    // From start_index add up deltas
+    for (size_t i = start_index; i < header.num_posts; ++i) {
+        if (current_loc >= word_location) {
+            if (!word){
+                word = new WordView(current_loc);
+            } else {
+                word->updatePost(current_loc);
+            }
+            return word;
+        }
+        current_loc += static_cast<uint32_t>(posts_start[i]);
+    }
+
+    delete word;
     return nullptr;
 }
 
