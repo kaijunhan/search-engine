@@ -279,7 +279,7 @@ void *worker_thread(void *arg) {
 
             auto crawl_result = crawler.crawl(link);
             if (crawl_result.size() == 0) {
-                cerr << "[thread " << tid << "] crawl failed: [" << link << "]\n";
+                cerr << "[thread " << tid << "] crawl failed: [" << link << "] because " << crawler.failure_reason << "\n";
                 continue;
             }
 

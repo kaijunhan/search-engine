@@ -115,16 +115,29 @@ ParsedUrl::~ParsedUrl() { delete[] pathBuffer; }
 void SocketWrapper::socket_init() {
     fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if(fd < 0) {
-        throw std::runtime_error("socket() call did not complete.\n");
+        *failure_reason = "socket() call did not complete";
+        throw std::runtime_error("socket() call did not complete...\n");
     }
     // set timeout on recv
     if(setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) < 0) {
-        throw std::runtime_error("setsockopt() call did not complete\n");
+        *failure_reason = "setsockopt() call did not complete";
+        throw std::runtime_error("setsockopt() call did not complete...\n");
     }
     if (is_ssl) {
         ssl_ctx = SSL_CTX_new(TLS_method());
+        if(!ssl_ctx) {
+            *failure_reason = "Creation of new SSL_CTX object failed";
+            throw std::runtime_error("Creation of new SSL_CTX object failed...\n");
+        }
         ssl = SSL_new(ssl_ctx);
-        SSL_set_fd(ssl, fd);
+        if(!ssl) {
+            *failure_reason = "Creation of a new SSL structure failed";
+            throw std::runtime_error("Creation of a new SSL structure failed...\n");
+        }
+        if(!SSL_set_fd(ssl, fd)) {
+            *failure_reason = "file descriptor was not set as I/O facililty for TLS/SSL";
+            throw std::runtime_error("file descriptor was not set as I/O facililty for TLS/SSL...\n");
+        }
     }
 }
 
@@ -157,7 +170,7 @@ int SocketWrapper::send_wrapper(const void *dest, size_t n) {
 
 // FIXME: Got rid of initializer list, could this lead to performance overhead?
 // This just looks way cleaner if we use the functions that we have already defined.
-SocketWrapper::SocketWrapper(bool is_ssl_socket) : is_ssl(is_ssl_socket) { socket_init(); }
+SocketWrapper::SocketWrapper(bool is_ssl_socket, Self::string *reason) : is_ssl(is_ssl_socket), failure_reason(reason) { socket_init(); }
 
 SocketWrapper::~SocketWrapper() { socket_shutdown(); }
 
@@ -168,10 +181,13 @@ bool SocketWrapper::connectToAddrInfo(addrinfo *address, const char *hostname) {
 
     for (addrinfo *curr_addr = address; curr_addr != nullptr; curr_addr = curr_addr->ai_next) {
         if (connect(fd, curr_addr->ai_addr, curr_addr->ai_addrlen) == 0) {
-            if (!is_ssl || SSL_connect(ssl) > 0) {
-                return true;
-            } else {
-                throw std::runtime_error("SSL connection to server failed\n");
+            try {
+                if (!is_ssl || SSL_connect(ssl) > 0) {
+                    return true;
+                }
+            } catch (std::runtime_error &e) {
+                *failure_reason = "Error while trying to establish SSL connection";
+                throw e;
             }
         }
     }
@@ -233,7 +249,7 @@ Self::string get_header_value(const Self::string &response_header, Self::string 
     return response_header.substr(header_index, end_index - header_index);
 }
 
-Self::string gzip_decompress(Self::string &buff) {
+Self::string gzip_decompress(Self::string &buff, Self::string* failure_reason) {
 
     int ret;
     unsigned have;
@@ -248,6 +264,7 @@ Self::string gzip_decompress(Self::string &buff) {
 
     ret = inflateInit2(&strm, 16 + MAX_WBITS); // 16 + MAX_WBITS for gzip
     if (ret != Z_OK) {
+        *failure_reason = "Error while decompressing Gzip";
         return "";
     }
 
@@ -280,6 +297,7 @@ Self::string gzip_decompress(Self::string &buff) {
             case Z_DATA_ERROR:
             case Z_MEM_ERROR:
                 inflateEnd(&strm);
+                *failure_reason = "Memory Error while decompressing Gzip";
                 return "";
             }
 
@@ -300,6 +318,7 @@ Self::string SocketWrapper::recvData(Self::string &redirect_link) {
 
     char buf;
     if (read_until_header_end(response_header) < 0) {
+        *failure_reason = "Error while parsing header";
         return "";
     }
 
@@ -307,6 +326,7 @@ Self::string SocketWrapper::recvData(Self::string &redirect_link) {
 
     if (response_header.find("200 OK") == Self::string::npos &&
         response_header.find("301 Moved Permanently") == Self::string::npos) {
+        *failure_reason = "HTTP response was not \"OK\" or \"Moved Permanently\"";
         return "";
     }
 
@@ -328,10 +348,19 @@ Self::string SocketWrapper::recvData(Self::string &redirect_link) {
     Self::string con_length = "Content-Length: ";
     Self::string trans_encoding = "Transfer-Encoding: ";
     Self::string con_encoding = "Content-Encoding: ";
+    Self::string con_type = "Content-Type: ";
 
-    auto content_length_result = get_header_value(response_header, con_length);
-    auto transfer_encoding_result = get_header_value(response_header, trans_encoding);
-    auto content_encoding_result = get_header_value(response_header, con_encoding);
+
+    Self::string content_length_result = get_header_value(response_header, con_length);
+    Self::string transfer_encoding_result = get_header_value(response_header, trans_encoding);
+    Self::string content_encoding_result = get_header_value(response_header, con_encoding);
+    Self::string content_type_result = get_header_value(response_header, con_type);
+
+    //filter content by response type
+    if(content_type_result.substr(0, 9) != "text/html") {
+        *failure_reason = "Content-Type was not .HTML";
+        return "";
+    }
 
     if (!content_length_result.empty()) {
 
@@ -344,6 +373,7 @@ Self::string SocketWrapper::recvData(Self::string &redirect_link) {
         do {
             status = recv_wrapper(content_buffer.data() + bytes_recv, content_length - bytes_recv);
             if (status < 0) {
+                *failure_reason = "Error while parsing content body for standard transfer encoding";
                 return "";
             }
             bytes_recv += status;
@@ -353,7 +383,7 @@ Self::string SocketWrapper::recvData(Self::string &redirect_link) {
 
             Self::string encoding = content_encoding_result;
             if (encoding == "gzip") {
-                return gzip_decompress(content_buffer);
+                return gzip_decompress(content_buffer, failure_reason);
             }
         }
 
@@ -368,10 +398,11 @@ Self::string SocketWrapper::recvData(Self::string &redirect_link) {
         */
         if (encoding_type == "chunked") {
             if (read_until_header_end(content_buffer) < 0) {
+                *failure_reason = "Error while parsing content body for chunked transfer encoding";
                 return "";
             }
         } else if (encoding_type == "gzip") {
-            return gzip_decompress(content_buffer);
+            return gzip_decompress(content_buffer, failure_reason);
         }
     }
     return content_buffer;

@@ -14,10 +14,9 @@ Self::string Crawler::crawl(const Self::string &link) {
     bool is_ssl = link[4] == 's';
 
     Self::string buffer;
-
     Self::string redirect_link = link;
-
     uint32_t redirects_followed = 0;
+    failure_reason = "";
 
     while (!redirect_link.empty() && redirects_followed < redirect_limit) {
 
@@ -31,7 +30,7 @@ Self::string Crawler::crawl(const Self::string &link) {
         }
 
         try {
-            auto conn_socket = SocketWrapper(is_ssl);
+            auto conn_socket = SocketWrapper(is_ssl, &failure_reason);
             if(!conn_socket.connectToAddrInfo(addr_info.head_addr, url.Host)) {
                 return "";
             }
