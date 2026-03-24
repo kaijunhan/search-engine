@@ -6,7 +6,6 @@ add_executable(query main.cpp)
 target_link_libraries(query
     PUBLIC
         common
-        isr_lib
         compiler_lib
 )
 

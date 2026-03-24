@@ -1,6 +1,45 @@
 #include "ISR.h"
 #include "GenericHashBlob.h"
 
+WordPosition PostView::getStartLocation() const {
+    return 0;
+}
+
+WordPosition PostView::getEndLocation() const {
+    return 0;
+}
+
+PostView *PostingListView::seek(WordPosition) {
+    return nullptr;
+}
+
+unsigned EndDocISR::getDocumentLength() {
+    WordView *current = getCurrent();
+    if (!current) {
+        return 0;
+    }
+
+    WordPosition current_end = current->getStartLocation();
+    WordView *previous = seek(current_end);
+    if (previous && previous->getStartLocation() == current_end) {
+        previous = seek(current_end == 0 ? 0 : current_end - 1);
+    }
+
+    if (!previous) {
+        return static_cast<unsigned>(current_end + 1);
+    }
+
+    return static_cast<unsigned>(current_end - previous->getStartLocation());
+}
+
+unsigned EndDocISR::getTitleLength() {
+    return 0;
+}
+
+unsigned EndDocISR::getUrlLength() {
+    return 0;
+}
+
 /*
 ##########################################################
 |                       OrISR                            |

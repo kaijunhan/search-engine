@@ -137,6 +137,15 @@ namespace Self {
             _size = new_size;
         }
 
+        void operator+=(char c) { pushBack(c); }
+
+        void operator+=(const char *cstr) {
+            assert(cstr);
+            while (*cstr != '\0') {
+                pushBack(*cstr++);
+            }
+        }
+
         // Push Back
         // REQUIRES: Nothing
         // MODIFIES: *this
