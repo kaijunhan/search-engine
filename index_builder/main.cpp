@@ -12,8 +12,10 @@
 #include <cstdlib>
 #include <ctime>
 #include <cxxopts.hpp>
+#include <dirent.h>
 #include <iostream>
 #include <optional>
+#include <stdexcept>
 
 using namespace std;
 using namespace Self;
@@ -164,24 +166,105 @@ struct Config {
         snprintf(buf, sizeof(buf), "%03u", n);
         return filter_folder + "/bf_chunk" + buf + ".dat";
     }
+
+    static std::optional<uint16_t> getIndexChunkNum(const char *filename) {
+        unsigned n;
+        if (sscanf(filename, "index_chunk%u.dat", &n) == 1)
+            return static_cast<uint16_t>(n);
+        return std::nullopt;
+    }
+
+    static std::optional<uint16_t> getBfCheckpointNum(const char *filename) {
+        unsigned n;
+        if (sscanf(filename, "bf_chunk%u.dat", &n) == 1)
+            return static_cast<uint16_t>(n);
+        return std::nullopt;
+    }
 };
+
+bool fileExists(const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
 
 /**
 Owns all shared indexing state, used to checkpoint correctly with index and bloom_filter
 */
 struct CheckpointManager {
-    CheckpointManager(const Self::string &folder, const Config &cfg)
-        : num_links_crawling(MAX_THREADS), num_links_crawled(0), chunk_num(0),
-          main_bloom(cfg.total_num_links, bloom_filter_fp_rate),
+    CheckpointManager(const Self::string &folder, const Config &cfg, int num_threads)
+        : num_links_crawling(num_threads), num_links_crawled(0), chunk_num(0),
+          prev_run_chunk_num(0), main_bloom(cfg.total_num_links, bloom_filter_fp_rate),
           curr_bloom(cfg.total_num_links, bloom_filter_fp_rate), indexer(cfg.num_links_per_chunk),
           folder(folder), config(cfg) {
-        // TODO: crash recovery init -> check all bloom filters and index chunks, init chunk number
-        // correctly, and main bloom filter correctly
-        // chunk number will be the lower number of bloom filter and index chunks found
-        // e.g if index_chunk000.dat, index_chunk001.dat and bf_chunk000.dat is found, only chunk 0
-        // has been written
-        // main bloom filter contains [0, curr_chunk_num) and curr bloom filter contains
-        // curr_chunk_num link data
+        // Crash recovery init: find highest contiguous valid (index, bf) pair.
+        // both files must exist and have correct magic numbers
+        // we delete any files that dont satisfy this
+        // also inits main bloom filter as an aggregate of valid chunks
+        const auto isValidMagic = [](const char *path, uint32_t expected) -> bool {
+            FILE *f = fopen(path, "rb");
+            if (!f) {
+                return false;
+            }
+            uint32_t magic = 0;
+            fread(&magic, sizeof(uint32_t), 1, f);
+            fclose(f);
+            return magic == expected;
+        };
+
+        for (;; ++chunk_num) {
+            const auto index_path = config.getIndexChunkFilepath(chunk_num);
+            const auto bf_path = config.getBfCheckpointPath(chunk_num);
+            const bool index_exists = fileExists(index_path.cstr());
+            const bool bf_exists = fileExists(bf_path.cstr());
+
+            if (!index_exists && !bf_exists) {
+                break;
+            }
+            if (!index_exists) {
+                remove(bf_path.cstr());
+                break;
+            }
+            if (!bf_exists) {
+                remove(index_path.cstr());
+                break;
+            }
+            // both files exist at this point, we check if both valid
+            if (!isValidMagic(index_path.cstr(), IndexChunkWriter::MAGIC_NUM) ||
+                !isValidMagic(bf_path.cstr(), Bloomfilter::MAGIC_NUM)) {
+                remove(index_path.cstr());
+                remove(bf_path.cstr());
+                break;
+            }
+
+            Bloomfilter chunk_bf(bf_path);
+            main_bloom.combine(chunk_bf);
+        }
+
+        // delete any additional files if present
+        const auto deleteUntrackedFiles =
+            [&](const Self::string &folder, uint16_t curr_chunk,
+                std::function<std::optional<uint16_t>(const char *)> callback) {
+                DIR *dir = opendir(folder.cstr());
+                if (!dir) {
+                    throw std::runtime_error("No folder present\n");
+                }
+                struct dirent *entry;
+                while ((entry = readdir(dir)) != nullptr) {
+                    if (entry->d_type == DT_REG) {
+                        auto num = callback(entry->d_name);
+                        if (num.has_value() && num.value() < chunk_num) {
+                            continue;
+                        }
+                        auto path = folder + "/" + entry->d_name;
+                        remove(path.cstr());
+                    }
+                }
+                closedir(dir);
+            };
+
+        deleteUntrackedFiles(config.index_folder, chunk_num, config.getIndexChunkNum);
+        deleteUntrackedFiles(config.filter_folder, chunk_num, config.getBfCheckpointNum);
+        prev_run_chunk_num = chunk_num;
     }
 
     /**
@@ -231,7 +314,9 @@ struct CheckpointManager {
 
     void printStats(ostream &os) {
         LockGuard guard(indexer_mutex);
-        os << "[stats] links_crawled=" << num_links_crawled << " chunks_written=" << chunk_num
+        os << "[stats] links_crawled=" << num_links_crawled
+           << " chunks_written=" << chunk_num - prev_run_chunk_num
+           << " highest_chunk_number=" << chunk_num - 1
            << " intended_total_links=" << config.total_num_links
            << " progress=" << (num_links_crawled * 100 / config.total_num_links) << "%\n";
     }
@@ -243,6 +328,7 @@ struct CheckpointManager {
     uint64_t num_links_crawling;
     uint64_t num_links_crawled;
     uint16_t chunk_num;
+    uint16_t prev_run_chunk_num;
 
     Bloomfilter main_bloom; // accumulates all seen links (except current chunk)
     Bloomfilter curr_bloom; // accumulates links since last checkpoint
@@ -334,9 +420,7 @@ void *worker_thread(void *arg) {
             // - ignore specific words (maybe a specific hashset blacklist)
             // - word freq? we ignore words with low frequency
             // - length of page
-            // TODO: add all these factors to the DiscoveredLink struct for ranker, also include:
-            // - num title words
-            // - ...
+
             cerr << "[thread " << tid << "] parsed " << parser.links.size() << " links from ["
                  << link << "]\n";
             if (dist < max_seed_dist_depth) {
@@ -441,11 +525,6 @@ bool insertSeedListLinks(const Self::string &seed_list, FrontierStore &frontier_
     return true;
 }
 
-bool fileExists(const char *path) {
-    struct stat st;
-    return stat(path, &st) == 0 && S_ISREG(st.st_mode);
-}
-
 int main(int argc, char *argv[]) {
     signal(SIGPIPE, SIG_IGN);
     auto start = std::chrono::steady_clock::now();
@@ -486,6 +565,9 @@ int main(int argc, char *argv[]) {
          << " machine=" << config.machine_id << " total_machines=" << config.total_num_machines
          << "\n";
 
+    // handle rare case when we want a small index to test, we might create too many otherwise
+    const auto iters = std::min(MAX_THREADS, config.total_num_links);
+
     SharedState state = {
         .frontier_store = FrontierStore::make(working_folder),
         .selection_queues = SelectionQueues(),
@@ -495,7 +577,7 @@ int main(int argc, char *argv[]) {
         .refill_done_cv = {},
         .frontier_bloom_mutex = {},
         .frontier_bloom_filter = Bloomfilter(config.total_num_links, bloom_filter_fp_rate),
-        .checkpoint_manager = {working_folder, config},
+        .checkpoint_manager = {working_folder, config, static_cast<int>(iters)},
     };
 
     if (seed_list.empty() || !fileExists(seed_list.c_str())) {
@@ -537,7 +619,8 @@ int main(int argc, char *argv[]) {
     pthread_t worker_threads[MAX_THREADS];
     Self::vector<ThreadArgs> thread_args;
     thread_args.reserve(MAX_THREADS);
-    for (uint8_t i = 0; i < MAX_THREADS; ++i) {
+
+    for (uint8_t i = 0; i < iters; ++i) {
         thread_args.emplaceBack(i, config, state);
         pthread_create(worker_threads + i, NULL, worker_thread, &thread_args.back());
         cerr << "[main] spawned thread " << (int)i << "\n";
@@ -577,7 +660,7 @@ int main(int argc, char *argv[]) {
     }
 
     cerr << "[main] joining threads\n";
-    for (uint8_t i = 0; i < MAX_THREADS; ++i) {
+    for (uint8_t i = 0; i < iters; ++i) {
         pthread_join(worker_threads[i], NULL);
         cerr << "[main] joined thread " << (int)i << "\n";
     }

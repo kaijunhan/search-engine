@@ -5,7 +5,7 @@ set -e
 BUILD_DIR="build"
 FOLDER="./storage/working/"
 SEED="./storage/seed_list.txt"
-NUMBER=10000
+NUMBER=10
 CHUNKS=2
 MACHINE=0
 TOTAL=1
