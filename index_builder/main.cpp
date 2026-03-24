@@ -41,33 +41,35 @@ class SelectionQueues {
 
     void insert(DiscoveredLink &&str) {
         auto h = hash(str);
-        Self::LockGuard guard(mutexes[h]);
-        queues[h].push(std::move(str));
+        Self::LockGuard guard(buckets[h].mut);
+        buckets[h].queue.push(std::move(str));
     }
 
     Result getNext(int thread_id) {
         const int start = thread_id * thread_range;
         const int end = start + thread_range;
 
+        // try high affinity queues first
         for (int i = 0; i < thread_range; ++i) {
             const int target = fetchIncrMod(local_indices[thread_id].index, thread_range, start);
-            if (mutexes[target].tryLock()) {
-                Self::LockGuard guard(mutexes[target], Self::LockGuard::Adopt);
-                if (queues[target].size() > 0) {
-                    return {target, queues[target].pull()};
+            if (buckets[target].mut.tryLock()) {
+                Self::LockGuard guard(buckets[target].mut, Self::LockGuard::Adopt);
+                if (buckets[target].queue.size() > 0) {
+                    return {target, buckets[target].queue.pull()};
                 }
             }
         }
 
         // work steal since high affinity queues empty
-        // we steal from only immediate neighbors -> prevents too many threads stealing the same
-        // queue, hence hitting the domain hard
+        // we steal from only immediate neighbor -> prevents too many threads stealing from the
+        // same queue which hits a specific domain hard
+        // NOTE: a full sweep work steal was attempted but it caused a DOS on a site
         for (int i = 0; i < thread_range; ++i) {
             int target = (end + i) % num_queues;
-            if (mutexes[target].tryLock()) {
-                Self::LockGuard guard(mutexes[target], Self::LockGuard::Adopt);
-                if (queues[target].size() > 0) {
-                    return {target, queues[target].pull()};
+            if (buckets[target].mut.tryLock()) {
+                Self::LockGuard guard(buckets[target].mut, Self::LockGuard::Adopt);
+                if (buckets[target].queue.size() > 0) {
+                    return {target, buckets[target].queue.pull()};
                 }
             }
         }
@@ -80,8 +82,10 @@ class SelectionQueues {
         std::atomic<int> index;
     };
     PaddedAtomic local_indices[MAX_THREADS];
-    CircularBuffer<DiscoveredLink> queues[num_queues];
-    Self::Mutex mutexes[num_queues];
+    struct alignas(64) QueueBucket {
+        Self::Mutex mut;
+        CircularBuffer<DiscoveredLink> queue;
+    } buckets[num_queues];
     static constexpr int thread_range = num_queues / MAX_THREADS;
     static_assert(num_queues % MAX_THREADS == 0);
 
@@ -255,19 +259,23 @@ struct CheckpointManager {
     }
 };
 
+// we align sections of these to a cache line to minimize cache line bouncing
+// across different types
 struct SharedState {
     FrontierStore &frontier_store;
-    SelectionQueues selection_queues;
 
-    Self::Mutex signal_mutex;
+    SelectionQueues selection_queues;
+    static_assert(alignof(SelectionQueues) == 64);
+
+    alignas(64) Self::Mutex signal_mutex;
     MainThreadSignal signal;
     Self::CV signal_cv;
     Self::CV refill_done_cv;
 
-    Self::Mutex frontier_bloom_mutex;
+    alignas(64) Self::Mutex frontier_bloom_mutex;
     Bloomfilter frontier_bloom_filter;
 
-    CheckpointManager checkpoint_manager;
+    alignas(64) CheckpointManager checkpoint_manager;
 };
 
 struct ThreadArgs {

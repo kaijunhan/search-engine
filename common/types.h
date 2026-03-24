@@ -131,7 +131,7 @@ namespace LinkCodec {
 Struct to represent data and a link
 Encodes and decodes data + link to reduce size when writing/reading to buffer
 writes as: [ data ][ link ]
-[ data ]: LinkPayload (must have encode, decode, encodingSize, see concept above)
+[ data ]: LinkPayload (must have read, write, encodingSize, see concept above)
 [ link ]: url encoded by LinkCodec
 */
 template <typename T>
