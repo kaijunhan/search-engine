@@ -140,6 +140,13 @@ namespace Self {
 
         void operator+=(char c) { pushBack(c); }
 
+        void operator+=(const char *cstr) {
+            assert(cstr);
+            while (*cstr != '\0') {
+                pushBack(*cstr++);
+            }
+        }
+
         // Push Back
         // REQUIRES: Nothing
         // MODIFIES: *this
@@ -374,6 +381,15 @@ namespace Self {
         // substring of this object. REQUIRES: MODIFIES: EFFECTS:
         string substr(size_t pos, size_t len = npos) const {
             string result;
+            if (pos >= _size) {
+                return result;
+            }
+
+            size_t max_len = _size - pos;
+            if (len == npos || len > max_len) {
+                len = max_len;
+            }
+
             for (size_t i = pos; i < pos + len; ++i) {
                 result.pushBack(arr[i]);
             }
@@ -491,15 +507,6 @@ namespace Self {
         return is;
     }
 
-    inline std::istream &getline(std::istream &is, Self::string &s, char delim = '\n') {
-        s.clear();
-        char c;
-        while (is.get(c) && c != delim) {
-            s.pushBack(c);
-        }
-        return is;
-    }
-
     class string_view {
       public:
         static const size_t npos = -1;
@@ -550,6 +557,15 @@ namespace Self {
 
     inline std::ostream &operator<<(std::ostream &os, const string_view &s) {
         return os.write(s.data(), static_cast<std::streamsize>(s.size()));
+    }
+
+    inline std::istream &getline(std::istream &is, Self::string &s, char delim = '\n') {
+        s.clear();
+        char c;
+        while (is.get(c) && c != delim) {
+            s.pushBack(c);
+        }
+        return is;
     }
 
 } // namespace Self
