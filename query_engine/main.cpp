@@ -295,10 +295,12 @@ void *handle_request(void *talkSocket) {
                 // Self::string query =
                 //     UnencodeUrlEncoding(value.substr(0, value.find_first_of("\r\n")));
 
-                Self::string query = UnencodeUrlEncoding(value.substr(0));
+                Self::string query = UnencodeUrlEncoding(value.substr(0)); 
 
                 // Parse query string with compiler parser.
                 QueryParser parser(query);
+
+                //TODO: Use the parsed query to search for relevant documents and return results in JSON format
 
                 Self::string response;
                 size_t size = 0;
