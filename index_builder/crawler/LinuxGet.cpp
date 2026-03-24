@@ -203,7 +203,7 @@ bool SocketWrapper::sendData(const Self::string &data) {
         if (sent == -1) {
             if (errno == EINTR)
                 continue;
-
+            *failure_reason = "Error while trying to send HTTP request";
             return false;
         }
         total += sent;
@@ -244,7 +244,7 @@ Self::string get_header_value(const Self::string &response_header, Self::string 
     }
 
     header_index += search_string.size();
-    size_t end_index = response_header.find_first_of(" \r\n", header_index);
+    size_t end_index = response_header.find_first_of("\r\n", header_index);
 
     return response_header.substr(header_index, end_index - header_index);
 }
@@ -340,7 +340,6 @@ Self::string SocketWrapper::recvData(Self::string &redirect_link) {
 
         return content_buffer;
     }
-
     // WE MUST HAVE A 200 OK RESPONSE SO WE RESET REDIRECT_LINK
     redirect_link = "";
 
@@ -382,13 +381,12 @@ Self::string SocketWrapper::recvData(Self::string &redirect_link) {
         if (!content_encoding_result.empty()) {
 
             Self::string encoding = content_encoding_result;
-            if (encoding == "gzip") {
+            if (encoding.find("gzip") != Self::string::npos) {
                 return gzip_decompress(content_buffer, failure_reason);
             }
         }
 
     } else if (!transfer_encoding_result.empty()) {
-
         Self::string encoding_type = transfer_encoding_result;
 
         /*
@@ -396,12 +394,12 @@ Self::string SocketWrapper::recvData(Self::string &redirect_link) {
         The last chunk is just an empty chunk, which means, that when we encounter /r/n/r/n we know
         to stop reading Do we even need to strip \r\n ???
         */
-        if (encoding_type == "chunked") {
+        if (encoding_type.find("chunked") != Self::string::npos) {
             if (read_until_header_end(content_buffer) < 0) {
                 *failure_reason = "Error while parsing content body for chunked transfer encoding";
                 return "";
             }
-        } else if (encoding_type == "gzip") {
+        } else if (encoding_type.find("gzip") != Self::string::npos) {
             return gzip_decompress(content_buffer, failure_reason);
         }
     }

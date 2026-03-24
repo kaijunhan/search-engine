@@ -62,7 +62,7 @@ cd "$BUILD_DIR"
 
 cmake -DCMAKE_BUILD_TYPE=Debug ..
 
-make
+make index
 
 # Builds the index for a search engine
 # Usage:
