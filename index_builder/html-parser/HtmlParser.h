@@ -3,6 +3,7 @@
 #include "HtmlTags.h"
 #include "StringLib.h"
 #include "VectorLib.h"
+#include "types.h"
 #include <iostream>
 
 // This is a simple HTML parser class.  Given a text buffer containing
@@ -77,6 +78,7 @@ class Link {
 
 class HtmlParser {
   public:
+    size_t original_html_size;
     Self::vector<Self::string> words, titleWords;
     Self::vector<Link> links;
     Self::string base;
@@ -343,7 +345,8 @@ class HtmlParser {
 
     //<p> <a>
 
-    HtmlParser(const char *buffer, size_t length) // YOUR CODE HERE
+    HtmlParser(const char *buffer, size_t length)
+        : original_html_size(length) // YOUR CODE HERE
     {
         if (length == 0) {
             return;

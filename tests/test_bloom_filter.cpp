@@ -5,13 +5,13 @@
 #include "StringLib.h"
 #include "cxxopts.hpp"
 #include <cassert>
+#include <csignal>
 #include <dirent.h>
 #include <iostream>
 #include <string>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#include <csignal>
 
 using namespace std;
 

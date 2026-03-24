@@ -34,6 +34,8 @@ make
 cd ..
 
 "$TEST_DIR"/test_string
+"$TEST_DIR"/test_types
+"$TEST_DIR"/test_indexer
 "$TEST_DIR"/test_vector
 "$TEST_DIR"/test_hashtable
 "$TEST_DIR"/test_circular_buffer

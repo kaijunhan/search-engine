@@ -7,6 +7,7 @@
 #include "lock.h"
 #include "types.h"
 #include <atomic>
+#include <csignal>
 #include <cstdint>
 #include <cstdlib>
 #include <ctime>
@@ -17,7 +18,7 @@
 using namespace std;
 using namespace Self;
 
-constexpr uint64_t MAX_THREADS = 16;
+constexpr uint64_t MAX_THREADS = 64;
 constexpr uint8_t max_seed_dist_depth = 255; // TODO: adjust to a better seed dist
 constexpr auto num_queues = 60;
 constexpr size_t num_per_batch = 2000;
@@ -29,12 +30,12 @@ class SelectionQueues {
   public:
     struct Result {
         int index;
-        std::optional<LinkData> data;
+        std::optional<DiscoveredLink> data;
     };
 
     SelectionQueues() : queue_index(0) {}
 
-    void insert(LinkData &&str) {
+    void insert(DiscoveredLink &&str) {
         auto h = hash(str);
         Self::LockGuard guard(mutexes[h]);
         queues[h].push(std::move(str));
@@ -53,10 +54,10 @@ class SelectionQueues {
 
   private:
     std::atomic<int> queue_index;
-    CircularBuffer<LinkData> queues[num_queues];
+    CircularBuffer<DiscoveredLink> queues[num_queues];
     Self::Mutex mutexes[num_queues];
 
-    uint32_t hash(const LinkData &data) { return strHash(data.getHostname()) % num_queues; }
+    uint32_t hash(const DiscoveredLink &data) { return strHash(data.getHostname()) % num_queues; }
 
     static int fetchIncrMod(std::atomic<int> &num, const int range) {
         auto old_val = num.load(std::memory_order_relaxed);
@@ -138,8 +139,8 @@ struct CheckpointManager {
     CheckpointManager(const Self::string &folder, const Config &cfg)
         : num_links_crawling(MAX_THREADS), num_links_crawled(0), chunk_num(0),
           main_bloom(cfg.total_num_links, bloom_filter_fp_rate),
-          curr_bloom(cfg.total_num_links, bloom_filter_fp_rate), indexer(), folder(folder),
-          config(cfg) {
+          curr_bloom(cfg.total_num_links, bloom_filter_fp_rate), indexer(cfg.num_links_per_chunk),
+          folder(folder), config(cfg) {
         // TODO: crash recovery init -> check all bloom filters and index chunks, init chunk number
         // correctly, and main bloom filter correctly
         // chunk number will be the lower number of bloom filter and index chunks found
@@ -152,19 +153,21 @@ struct CheckpointManager {
     /**
      * @RETURNS: Action worker thread needs to take -> continue crawling, done, or done+signal
      */
-    WorkerAction addParsedPage(HtmlParser &&parser, LinkData &&link_data) {
+    WorkerAction addParsedPage(HtmlParser &&parser, DiscoveredLink &&link_data) {
         LockGuard indexer_guard(indexer_mutex);
         {
             LockGuard bloom_guard(bloom_mutex);
-            if (main_bloom.contains(link_data.getLink()) ||
-                curr_bloom.contains(link_data.getLink())) {
+            if (main_bloom.contains(link_data.link) || curr_bloom.contains(link_data.link)) {
                 return WorkerAction::Continue;
             }
             // NOTE: we only insert into bloom_filter here to maintain checkpoint states better,
             // this comes at the cost of occasional duplicates in frontier store
-            curr_bloom.insert(link_data.getLink());
+            curr_bloom.insert(link_data.link);
         }
-        indexer.insert(std::move(parser), std::move(link_data));
+        auto success = indexer.insert(std::move(parser), std::move(link_data));
+        if (!success) {
+            return WorkerAction::Continue;
+        }
         num_links_crawling--;
         num_links_crawled++;
 
@@ -273,13 +276,14 @@ void *worker_thread(void *arg) {
         }
 
         if (config.withinRange(q_num)) {
-            dist = data->getDist();
-            link = data->getLink();
+            dist = data->data.dist_from_seed;
+            link = data->link;
             cerr << "[thread " << tid << "] crawling: [" << link << "] dist=" << (int)dist << "\n";
 
             auto crawl_result = crawler.crawl(link);
             if (crawl_result.size() == 0) {
-                cerr << "[thread " << tid << "] crawl failed: [" << link << "] because " << crawler.failure_reason << "\n";
+                cerr << "[thread " << tid << "] crawl failed: [" << link << "] because "
+                     << crawler.failure_reason << "\n";
                 continue;
             }
 
@@ -291,7 +295,7 @@ void *worker_thread(void *arg) {
             // - ignore specific words (maybe a specific hashset blacklist)
             // - word freq? we ignore words with low frequency
             // - length of page
-            // TODO: add all these factors to the LinkData struct for ranker, also include:
+            // TODO: add all these factors to the DiscoveredLink struct for ranker, also include:
             // - num title words
             // - ...
             cerr << "[thread " << tid << "] parsed " << parser.links.size() << " links from ["
@@ -311,7 +315,8 @@ void *worker_thread(void *arg) {
                         }
                         shared.frontier_bloom_filter.insert(link_to_explore.URL);
                     }
-                    const auto link_data = LinkData(dist + 1, link_to_explore.URL);
+                    const auto link_data =
+                        DiscoveredLink({static_cast<uint8_t>(dist + 1)}, link_to_explore.URL);
                     shared.frontier_store.insert(link_data, link_data.getLinkTier());
                     new_links++;
                 }
@@ -386,9 +391,9 @@ bool insertSeedListLinks(const Self::string &seed_list, FrontierStore &frontier_
         if (cur > token_start) {
             Self::string url(token_start, cur - token_start);
             cerr << "[main] seed: [" << url << "]\n";
-            auto link_data = LinkData{0, url};
+            auto link_data = DiscoveredLink{0, url};
             frontier_store.insert(link_data, LinkTierList::S_tier);
-            bloom_filter.insert(link_data.getLink());
+            bloom_filter.insert(link_data.link);
             count++;
         }
     }
@@ -403,6 +408,7 @@ bool fileExists(const char *path) {
 }
 
 int main(int argc, char *argv[]) {
+    signal(SIGPIPE, SIG_IGN);
     auto start = std::chrono::steady_clock::now();
     std::srand(std::time(0));
 
@@ -474,8 +480,9 @@ int main(int argc, char *argv[]) {
             return false; // nothing in frontier store
         }
         for (uint64_t j = 0; j < batch; ++j) {
-            auto data = state.frontier_store.get(
-                generateTier()); // TODO: this might be inefficient if there are not enough links
+            auto data =
+                state.frontier_store.get(generateRandomTier()); // TODO: this might be inefficient
+                                                                // if there are not enough links
             if (!data.has_value()) {
                 continue;
             }

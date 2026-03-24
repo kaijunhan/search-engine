@@ -3,12 +3,16 @@
 #include "string_lib/StringLib.h"
 #include <cassert>
 #include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <ostream>
 
 using WordPosition = std::size_t;
 using Fileoffset = std::size_t;
 using DocumentNumber = uint32_t;
+
+constexpr uint16_t HTTPS_LEN = 8; // https:// (8)
+constexpr uint16_t HTTP_LEN = 7;  // http:// (7)
 
 enum class TokenType : char {
     Url = '#',
@@ -19,8 +23,8 @@ enum class TokenType : char {
 
 enum class LinkTierList : int { S_tier = 0, A_tier, B_tier, C_tier, D_tier, Valid_Count, Discard };
 
-inline LinkTierList generateTier() {
-    uint32_t number = rand() % 100;
+inline LinkTierList generateRandomTier() {
+    uint16_t number = rand() % 100;
     /*
     Adjust probabilities as needed
     Current probabilities are:
@@ -71,82 +75,215 @@ inline std::ostream &operator<<(std::ostream &os, const LinkTierList &tier) {
     return os;
 }
 
-/**
-Class to represent static score data and links
-Encodes and decodes link to reduce size when writing/reading to buffer
-writes as: [ data ][ link ]
-[ data ]: any static score related data like distance from seed list
-[ link ]: <s><stripped url>
-*/
-class LinkData {
-  public:
-    LinkData(uint8_t dist, const Self::string &url) : dist_from_seed(dist), link(url) {};
-    LinkData(uint8_t dist, Self::string &&url) : dist_from_seed(dist), link(url) {};
+template <typename T>
+concept Data = requires(T p, const char *buf, char *out, const char *end) {
+    { T::read(buf) } -> std::same_as<T>;
+    { p.write(out, end) } -> std::same_as<uint16_t>;
+    { p.encodingSize() } -> std::same_as<uint16_t>;
+};
 
-    /**
-    Read encoded LinkData from buffer
-    */
-    LinkData(const char *buffer, uint32_t size) : dist_from_seed(0), link() {
-        assert(buffer && size > 0);
-        dist_from_seed = *buffer++;
-        size--;
-        link.reserve(8 + size);
-        link = "https://"; // always treat as https
-        link.append(buffer, size);
+/**
+ * Single source of truth for URL encoding/decoding to a buffer
+ */
+namespace LinkCodec {
+    inline uint16_t write(const Self::string &link, char *buf, const char *end) {
+        const uint16_t prefix = (link.size() > 4 && link[4] == 's') ? HTTPS_LEN : HTTP_LEN;
+        const uint16_t len = static_cast<uint16_t>(link.size() - prefix);
+        if (buf + len > end)
+            return 0;
+        std::copy(link.begin() + prefix, link.end(), buf);
+        return len;
+    }
+
+    inline Self::string read(const char *buf, uint16_t size) {
+        Self::string result;
+        result.reserve(HTTPS_LEN + size);
+        result += "https://";
+        result.append(buf, size);
+        return result;
+    }
+
+    inline Self::string_view view(const char *buf, uint16_t size) { return {buf, size}; }
+
+    inline uint16_t encodingSize(const Self::string &link) {
+        const uint16_t prefix = (link.size() > 4 && link[4] == 's') ? HTTPS_LEN : HTTP_LEN;
+        return link.size() > prefix ? static_cast<uint16_t>(link.size() - prefix) : 0;
+    }
+
+    // Hostname from full link (e.g. "https://example.com/path" -> "example.com")
+    inline Self::string_view hostname(const Self::string &link) {
+        const uint16_t prefix = (link.size() > 4 && link[4] == 's') ? HTTPS_LEN : HTTP_LEN;
+        size_t end = link.find('/', prefix);
+        if (end == Self::string::npos)
+            end = link.size();
+        return {link.cstr() + prefix, end - prefix};
+    }
+
+    // Hostname from stripped view (e.g. "example.com/path" -> "example.com")
+    inline Self::string_view hostname(const Self::string_view &stripped) {
+        size_t slash = stripped.find('/');
+        return {stripped.data(), slash == Self::string_view::npos ? stripped.size() : slash};
+    }
+
+} // namespace LinkCodec
+
+/**
+Struct to represent data and a link
+Encodes and decodes data + link to reduce size when writing/reading to buffer
+writes as: [ data ][ link ]
+[ data ]: LinkPayload (must have encode, decode, encodingSize, see concept above)
+[ link ]: url encoded by LinkCodec
+*/
+template <typename T>
+    requires Data<T>
+struct LinkData {
+    T data;
+    Self::string link;
+
+    static LinkData read(const char *buffer, const char *end) {
+        assert(buffer && end && buffer < end);
+        T data = T::read(buffer);
+        const uint16_t data_size = data.encodingSize();
+        // read stored link_len so we don't include padding bytes in the link
+        uint16_t link_len;
+        memcpy(&link_len, buffer + data_size, sizeof(uint16_t));
+        assert(buffer + data_size + sizeof(uint16_t) + link_len <= end);
+        return LinkData{std::move(data),
+                        LinkCodec::read(buffer + data_size + sizeof(uint16_t), link_len)};
     }
 
     /**
-     * Write encoded LinkData into buffer if possible and return total size in bytes written
+     * Write encoded data into buffer if possible and return total size in bytes written.
+     * Format: [ T data ][ uint16_t link_len ][ char[link_len] ][ pad to alignof(T) ]
+     * Padding ensures the next T is always aligned
      */
-    uint32_t write(char *buffer, const char *end) const {
+    uint16_t write(char *buffer, const char *end) const {
         assert(buffer && end);
-        const bool is_https = (link[4] == 's');
-        const uint32_t prefix_len = is_https ? HTTPS_LEN : HTTP_LEN;
-        const uint32_t size_to_write =
-            static_cast<uint32_t>(sizeof(dist_from_seed) + link.size() - prefix_len);
-
+        const uint16_t size_to_write = encodingSize();
         if (buffer + size_to_write > end) {
             return 0;
         }
-
-        *buffer++ = dist_from_seed;
-
-        std::copy(link.begin() + prefix_len, link.end(), buffer);
+        uint16_t offset = data.write(buffer, end);
+        if (offset == 0) {
+            return 0;
+        }
+        const uint16_t link_size = LinkCodec::encodingSize(link);
+        memcpy(buffer + offset, &link_size, sizeof(uint16_t));
+        offset += sizeof(uint16_t);
+        offset += LinkCodec::write(link, buffer + offset, end);
+        // add zero padding bytes (size_to_write already accounts for alignment)
+        memset(buffer + offset, 0, size_to_write - offset);
         return size_to_write;
     }
 
-    uint32_t encodingSize() const {
-        const bool is_https = (link.size() > 4 && link[4] == 's');
-        const uint32_t prefix_len = is_https ? HTTPS_LEN : HTTP_LEN;
-        if (link.size() <= prefix_len) {
-            return 0; // malformed link
+    uint16_t encodingSize() const {
+        const uint16_t link_size = LinkCodec::encodingSize(link);
+        if (link_size == 0) {
+            return 0; // malformed
         }
-        return static_cast<uint32_t>(sizeof(dist_from_seed) + link.size() - prefix_len);
+        const uint16_t unpadded = data.encodingSize() + sizeof(uint16_t) + link_size;
+        const uint16_t align_minus1 = alignof(T) - 1;
+        return (unpadded + align_minus1) & ~(align_minus1);
     }
 
-    LinkTierList getLinkTier() const { return LinkTierList::S_tier; } // TODO
+    LinkTierList getLinkTier() const { return generateRandomTier(); } // TODO
 
-    Self::string_view getHostname() const {
-        const uint32_t prefix_len = (link.size() > 4 && link[4] == 's') ? HTTPS_LEN : HTTP_LEN;
-        size_t host_end = link.find('/', prefix_len);
-        if (host_end == Self::string::npos) {
-            host_end = link.size();
-        }
-        return {link.cstr() + prefix_len, host_end - prefix_len};
-    }
+    Self::string_view getHostname() const { return LinkCodec::hostname(link); }
 
-    // we use accessors to keep class variables constant
-    constexpr const uint8_t getDist() const { return dist_from_seed; }
-    constexpr const Self::string &getLink() const { return link; }
-
-    friend std::ostream &operator<<(std::ostream &os, const LinkData &data) {
-        os << "Distance: " << static_cast<int>(data.dist_from_seed) << ", Link: " << data.link;
+    friend std::ostream &operator<<(std::ostream &os, const LinkData &record) {
+        os << record.data << ", Link: " << record.link;
         return os;
     }
-
-  private:
-    uint8_t dist_from_seed;
-    Self::string link;
-    static constexpr uint32_t HTTPS_LEN = 8; // https:// (8)
-    static constexpr uint32_t HTTP_LEN = 7;  // http:// (7)
 };
+
+/**
+ * Non-owning view into an existing encoded buffer
+ * Assumes that buffer outlives this type
+ */
+template <typename T>
+    requires Data<T>
+struct LinkDataView {
+    const T *data;
+    Self::string_view link; // LinkCodec::view of url
+
+    LinkDataView(const char *buffer, const char *end) : data(reinterpret_cast<const T *>(buffer)) {
+        assert(buffer && end);
+        const uint16_t data_size = data->encodingSize();
+        uint16_t link_len;
+        memcpy(&link_len, buffer + data_size, sizeof(uint16_t));
+        assert(buffer + data_size + sizeof(uint16_t) + link_len <= end);
+        link = LinkCodec::view(buffer + data_size + sizeof(uint16_t), link_len);
+    }
+
+    Self::string_view getHostname() const { return LinkCodec::hostname(link); }
+
+    Self::string getLink() const {
+        return LinkCodec::read(link.data(), static_cast<uint16_t>(link.size()));
+    }
+
+    friend std::ostream &operator<<(std::ostream &os, const LinkDataView &v) {
+        os << *v.data << ", Link: " << v.link;
+        return os;
+    }
+};
+
+struct PreCrawlData {
+    uint8_t dist_from_seed;
+
+    static PreCrawlData read(const char *buf) { return {static_cast<uint8_t>(*buf)}; }
+
+    uint16_t write(char *buf, const char *end) const {
+        if (buf + 1 > end) {
+            return 0;
+        }
+        *buf = dist_from_seed;
+        return sizeof(dist_from_seed);
+    }
+
+    uint16_t encodingSize() const { return sizeof(dist_from_seed); }
+
+    friend std::ostream &operator<<(std::ostream &os, const PreCrawlData &p) {
+        os << "Distance: " << static_cast<int>(p.dist_from_seed);
+        return os;
+    }
+};
+
+struct StaticRankingData {
+    uint8_t dist_from_seed;
+    bool has_robots_file;  // robots.txt => better maintained domain => probably also gets crawlers
+    bool has_sitemap_file; // same logic with robots.txt
+    uint16_t title_words_len;            // too short or too long => bad
+    uint16_t num_special_chars_in_title; // !!!! is clickbait but 1 or 2 commas is ok
+    float HTML_to_words_ratio;           // higher means more spam, less info
+    float unique_to_total_words_ratio;   // low => repeated words => bad
+    // TODO: add more, target about 10-15 total?
+    // inappropriate words, number of incoming links?
+
+    static StaticRankingData read(const char *buf) {
+        StaticRankingData data;
+        memcpy(&data, buf, sizeof(StaticRankingData));
+        return data;
+    }
+
+    uint16_t write(char *buf, const char *end) const {
+        if (buf + sizeof(StaticRankingData) > end) {
+            return 0;
+        }
+        memcpy(buf, this, sizeof(StaticRankingData));
+        return sizeof(StaticRankingData);
+    }
+
+    uint16_t encodingSize() const { return sizeof(StaticRankingData); }
+
+    friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {
+        os << "dist=" << static_cast<int>(p.dist_from_seed) << ", has_robots=" << p.has_robots_file
+           << ", has_sitemap=" << p.has_sitemap_file << ", title_words_len=" << p.title_words_len
+           << ", num_special_chars_in_title=" << p.num_special_chars_in_title
+           << ", HTML_to_words_ratio=" << p.HTML_to_words_ratio
+           << ", unique_to_total_words_ratio=" << p.unique_to_total_words_ratio;
+        return os;
+    }
+};
+
+using DiscoveredLink = LinkData<PreCrawlData>;
+using IndexedLink = LinkData<StaticRankingData>;

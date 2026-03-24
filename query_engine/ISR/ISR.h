@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GenericHashBlob.h"
+#include "StringLib.h"
 #include "index_types.h"
 #include "types.h"
 #include "utf8.h"
@@ -24,8 +25,6 @@
 //     WordAttributes Word;
 //     DocumentAttributes Document;
 // };
-
-class LinkData; // TODO: expose to cmake
 
 class PostView {
   public:
@@ -146,7 +145,7 @@ class LinksView {
   public:
     LinksView(const uint8_t *ptr);
     uint32_t getNumUrls();
-    LinkData getUrl(uint32_t index);
+    Self::string_view getUrl(uint32_t index);
 };
 
 /**

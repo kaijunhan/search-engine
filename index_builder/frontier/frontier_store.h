@@ -18,16 +18,16 @@ class FrontierStore {
     static FrontierStore &make(const Self::string &folder);
 
     /**
-     * Insert LinkData into tier
+     * Insert DiscoveredLink into tier
      * REQUIRES: tier is valid
      */
-    void insert(const LinkData &data, const LinkTierList tier);
+    void insert(const DiscoveredLink &data, const LinkTierList tier);
 
     /**
-     * Returns a LinkData if present, else nullopt
+     * Returns a DiscoveredLink if present, else nullopt
      * REQUIRES: tier is valid
      */
-    std::optional<LinkData> get(const LinkTierList tier);
+    std::optional<DiscoveredLink> get(const LinkTierList tier);
 
     inline size_t size(const LinkTierList tier) { return queues[static_cast<int>(tier)]->size(); }
     inline size_t size() { return _size.load(std::memory_order_relaxed); } //

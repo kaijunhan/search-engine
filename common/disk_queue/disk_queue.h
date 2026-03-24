@@ -32,8 +32,8 @@ class DiskQueue {
     DiskQueue(const DiskQueue &other) = delete;
     DiskQueue operator=(const DiskQueue &other) = delete;
 
-    void push(const LinkData &data);
-    LinkData pop();
+    void push(const DiscoveredLink &data);
+    DiscoveredLink pop();
     size_t size() { return _size; }
     constexpr bool empty() { return _size == 0; };
 

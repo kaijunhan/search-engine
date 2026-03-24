@@ -4,13 +4,13 @@
 #include "cxxopts.hpp"
 #include "disk_queue.h"
 #include <cassert>
+#include <csignal>
 #include <dirent.h>
 #include <iostream>
 #include <string>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#include <csignal>
 
 using namespace std;
 
@@ -76,7 +76,7 @@ void testCrashDuringFirstInit(const string &base, int iterations) {
         runAndMaybeKill(
             [&]() {
                 DiskQueue q(folder);
-                q.push(LinkData(1, "https://init.com"));
+                q.push(DiscoveredLink({1}, "https://init.com"));
             },
             0, 2);
 
@@ -86,7 +86,7 @@ void testCrashDuringFirstInit(const string &base, int iterations) {
             assert(q.size() <= 1);
             while (!q.empty()) {
                 auto link = q.pop();
-                assert(link.getLink().size() > 0);
+                assert(link.link.size() > 0);
             }
             cerr << "  iter=" << iter << " ok\n";
         } catch (const exception &e) {
@@ -109,7 +109,7 @@ void testCrashDuringPush(const string &base, int iterations) {
             DiskQueue q(folder);
             before = q.size();
             for (int i = 0; i < 20; ++i) {
-                q.push(LinkData(1, "https://clean.com"));
+                q.push(DiscoveredLink({1}, "https://clean.com"));
             }
         }
 
@@ -118,7 +118,7 @@ void testCrashDuringPush(const string &base, int iterations) {
                 DiskQueue q(folder);
                 // push enough to span many chunks and take a while
                 for (int i = 0; i < 50000; ++i) {
-                    q.push(LinkData(1, "https://crash" + to_string(i) + ".com"));
+                    q.push(DiscoveredLink({1}, "https://crash" + to_string(i) + ".com"));
                 }
             },
             0, 10); // wider kill window
@@ -131,7 +131,7 @@ void testCrashDuringPush(const string &base, int iterations) {
             int count = 0;
             while (!q.empty()) {
                 auto link = q.pop();
-                assert(link.getLink().size() > 0);
+                assert(link.link.size() > 0);
                 ++count;
             }
             assert((size_t)count == after);
@@ -159,8 +159,8 @@ void testCrashDuringPop(const string &base, int iterations) {
         {
             DiskQueue q(folder);
             for (int i = 0; i < N; ++i) {
-                q.push(
-                    LinkData(static_cast<uint8_t>(i % 256), "https://pop" + to_string(i) + ".com"));
+                q.push(DiscoveredLink({static_cast<uint8_t>(i % 256)},
+                                      "https://pop" + to_string(i) + ".com"));
             }
             assert(q.size() == N);
         }
@@ -183,7 +183,7 @@ void testCrashDuringPop(const string &base, int iterations) {
             int count = 0;
             while (!q.empty()) {
                 auto link = q.pop();
-                assert(link.getLink().size() > 0);
+                assert(link.link.size() > 0);
                 ++count;
             }
             assert((size_t)count == remaining);
@@ -211,7 +211,7 @@ void testCrashAtChunkBoundary(const string &base, int iterations) {
         {
             DiskQueue q(folder);
             for (int i = 0; i < entries_to_fill - 10; ++i) {
-                q.push(LinkData(1, "https://boundary.com"));
+                q.push(DiscoveredLink({1}, "https://boundary.com"));
             }
         }
 
@@ -220,7 +220,7 @@ void testCrashAtChunkBoundary(const string &base, int iterations) {
                 DiskQueue q(folder);
                 // push enough to cross chunk boundary multiple times
                 for (int i = 0; i < 500; ++i) {
-                    q.push(LinkData(1, "https://newchunk" + to_string(i) + ".com"));
+                    q.push(DiscoveredLink({1}, "https://newchunk" + to_string(i) + ".com"));
                 }
             },
             0, 3);
@@ -233,7 +233,7 @@ void testCrashAtChunkBoundary(const string &base, int iterations) {
             int count = 0;
             while (!q.empty()) {
                 auto link = q.pop();
-                assert(link.getLink().size() > 0);
+                assert(link.link.size() > 0);
                 ++count;
             }
             assert((size_t)count == size);
@@ -259,7 +259,7 @@ void testCrashDuringChunkDeletion(const string &base, int iterations) {
         {
             DiskQueue q(folder);
             for (int i = 0; i < push_per_iter; ++i) {
-                q.push(LinkData(1, "https://delete" + to_string(i) + ".com"));
+                q.push(DiscoveredLink({1}, "https://delete" + to_string(i) + ".com"));
             }
             cerr << "  iter=" << iter << " pre-crash size=" << q.size() << "\n";
         }
@@ -284,7 +284,7 @@ void testCrashDuringChunkDeletion(const string &base, int iterations) {
             int checked = 0;
             while (!q.empty() && checked < 100) {
                 auto link = q.pop();
-                assert(link.getLink().size() > 0);
+                assert(link.link.size() > 0);
                 ++checked;
             }
 
@@ -308,7 +308,7 @@ void testCrashDuringMixedOps(const string &base, int iterations) {
             [&]() {
                 DiskQueue q(folder);
                 for (int i = 0; i < 1000; ++i) {
-                    q.push(LinkData(1, "https://mixed" + to_string(i) + ".com"));
+                    q.push(DiscoveredLink({1}, "https://mixed" + to_string(i) + ".com"));
                     if (i % 3 == 0 && !q.empty()) {
                         q.pop();
                     }
@@ -322,7 +322,7 @@ void testCrashDuringMixedOps(const string &base, int iterations) {
             int count = 0;
             while (!q.empty()) {
                 auto link = q.pop();
-                assert(link.getLink().size() > 0);
+                assert(link.link.size() > 0);
                 ++count;
             }
             assert((size_t)count == size);

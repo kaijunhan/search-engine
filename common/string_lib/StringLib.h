@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <cstddef>  // for size_t
+#include <cstring>  // for memcpy
 #include <iostream> // for ostream
 #include <string>
 
@@ -136,6 +137,8 @@ namespace Self {
             arr[new_size] = '\0';
             _size = new_size;
         }
+
+        void operator+=(char c) { pushBack(c); }
 
         // Push Back
         // REQUIRES: Nothing
@@ -430,9 +433,7 @@ namespace Self {
         void grow(size_t new_capacity) {
             _capacity = new_capacity;
             char *new_arr = new char[_capacity];
-            for (auto i = 0; i < _size; ++i) {
-                new_arr[i] = arr[i];
-            }
+            memcpy(new_arr, arr, _size);
             new_arr[_size] = '\0';
             delete[] arr;
             arr = new_arr;
@@ -501,6 +502,8 @@ namespace Self {
 
     class string_view {
       public:
+        static const size_t npos = -1;
+
         string_view() : _data(nullptr), _size(0) {}
         string_view(const char *data, size_t size) : _data(data), _size(size) {}
         string_view(const char *cstr) : _data(cstr), _size(0) {
@@ -531,6 +534,14 @@ namespace Self {
             return true;
         }
         bool operator!=(const string_view &other) const { return !(*this == other); }
+
+        size_t find(char c, size_t pos = 0) const {
+            for (size_t i = pos; i < _size; ++i) {
+                if (_data[i] == c)
+                    return i;
+            }
+            return npos;
+        }
 
       private:
         const char *_data;

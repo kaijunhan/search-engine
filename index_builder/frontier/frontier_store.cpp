@@ -48,14 +48,14 @@ FrontierStore::FrontierStore(const Self::string &path) : _size(0), folder(path) 
     }
 }
 
-void FrontierStore::insert(const LinkData &data, const LinkTierList tier) {
+void FrontierStore::insert(const DiscoveredLink &data, const LinkTierList tier) {
     const auto index = static_cast<int>(tier);
     Self::LockGuard guard(mutexes[index]);
     queues[index]->push(data);
     _size++;
 }
 
-std::optional<LinkData> FrontierStore::get(const LinkTierList tier) {
+std::optional<DiscoveredLink> FrontierStore::get(const LinkTierList tier) {
     const auto index = static_cast<int>(tier);
     Self::LockGuard guard(mutexes[index]);
     if (queues[index]->empty()) {
