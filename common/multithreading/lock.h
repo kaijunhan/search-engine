@@ -40,7 +40,9 @@ namespace Self {
 
     class LockGuard {
       public:
+        enum AdoptTag : bool { Adopt };
         LockGuard(Mutex &mut) : m(mut) { lock(); }
+        LockGuard(Mutex &mut, AdoptTag) : m(mut) {}
         ~LockGuard() { unlock(); }
 
         LockGuard(const LockGuard &) = delete;

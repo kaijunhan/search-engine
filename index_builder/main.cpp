@@ -18,10 +18,10 @@
 using namespace std;
 using namespace Self;
 
-constexpr uint64_t MAX_THREADS = 64;
+constexpr uint64_t MAX_THREADS = 32;
 constexpr uint8_t max_seed_dist_depth = 255; // TODO: adjust to a better seed dist
-constexpr auto num_queues = 60;
-constexpr size_t num_per_batch = 2000;
+constexpr auto num_queues = 512;
+constexpr size_t num_per_batch = 8192;
 constexpr double bloom_filter_fp_rate = 0.05;
 constexpr int max_refill_retries = 3;
 constexpr int retry_delay_ms = 5000;
@@ -33,7 +33,11 @@ class SelectionQueues {
         std::optional<DiscoveredLink> data;
     };
 
-    SelectionQueues() : queue_index(0) {}
+    SelectionQueues() {
+        for (int i = 0; i < MAX_THREADS; ++i) {
+            local_indices[i].index.store(i * thread_range, std::memory_order_relaxed);
+        }
+    }
 
     void insert(DiscoveredLink &&str) {
         auto h = hash(str);
@@ -41,29 +45,55 @@ class SelectionQueues {
         queues[h].push(std::move(str));
     }
 
-    Result getNext() {
-        for (int i = 0; i < num_queues; ++i) {
-            const auto curr_index = fetchIncrMod(queue_index, num_queues);
-            Self::LockGuard guard(mutexes[curr_index]);
-            if (queues[curr_index].size() > 0) {
-                return {curr_index, queues[curr_index].pull()};
+    Result getNext(int thread_id) {
+        const int start = thread_id * thread_range;
+        const int end = start + thread_range;
+
+        for (int i = 0; i < thread_range; ++i) {
+            const int target = fetchIncrMod(local_indices[thread_id].index, thread_range, start);
+            if (mutexes[target].tryLock()) {
+                Self::LockGuard guard(mutexes[target], Self::LockGuard::Adopt);
+                if (queues[target].size() > 0) {
+                    return {target, queues[target].pull()};
+                }
             }
         }
+
+        // work steal since high affinity queues empty
+        // we steal from only immediate neighbors -> prevents too many threads stealing the same
+        // queue, hence hitting the domain hard
+        for (int i = 0; i < thread_range; ++i) {
+            int target = (end + i) % num_queues;
+            if (mutexes[target].tryLock()) {
+                Self::LockGuard guard(mutexes[target], Self::LockGuard::Adopt);
+                if (queues[target].size() > 0) {
+                    return {target, queues[target].pull()};
+                }
+            }
+        }
+
         return {-1, std::nullopt};
     }
 
   private:
-    std::atomic<int> queue_index;
+    struct alignas(64) PaddedAtomic {
+        std::atomic<int> index;
+    };
+    PaddedAtomic local_indices[MAX_THREADS];
     CircularBuffer<DiscoveredLink> queues[num_queues];
     Self::Mutex mutexes[num_queues];
+    static constexpr int thread_range = num_queues / MAX_THREADS;
+    static_assert(num_queues % MAX_THREADS == 0);
 
     uint32_t hash(const DiscoveredLink &data) { return strHash(data.getHostname()) % num_queues; }
 
-    static int fetchIncrMod(std::atomic<int> &num, const int range) {
+    static int fetchIncrMod(std::atomic<int> &num, const int range, const int offset) {
         auto old_val = num.load(std::memory_order_relaxed);
         int new_val;
         do {
-            new_val = (old_val + 1) % range;
+            // Cycle within [offset, offset + range)
+            int relative = (old_val - offset);
+            new_val = offset + ((relative + 1) % range);
         } while (!num.compare_exchange_weak(old_val, new_val, std::memory_order_release,
                                             std::memory_order_relaxed));
         return old_val;
@@ -174,7 +204,8 @@ struct CheckpointManager {
         if (num_links_crawled % config.num_links_per_chunk == 0) {
             LockGuard bloom_guard(bloom_mutex);
             cerr << "!!!\nSaving chunk: " << chunk_num << "...\n";
-            saveCheckpoint(config);
+            saveCheckpoint(config); // TODO: consider using 2 separate instances -> allow 1 to write
+                                    // and 1 to continue
             cerr << "Successfully saved chunk: " << chunk_num - 1 << "\n!!!\n";
         }
 
@@ -255,7 +286,7 @@ void *worker_thread(void *arg) {
     cerr << "[thread " << tid << "] started\n";
 
     while (true) {
-        auto [q_num, data] = shared.selection_queues.getNext();
+        auto [q_num, data] = shared.selection_queues.getNext(tid);
         if (!data.has_value()) {
             LockGuard signal_guard(shared.signal_mutex);
             if (shared.signal == MainThreadSignal::None) {

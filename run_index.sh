@@ -5,7 +5,7 @@ set -e
 BUILD_DIR="build"
 FOLDER="./storage/working/"
 SEED="./storage/seed_list.txt"
-NUMBER=100
+NUMBER=10000
 CHUNKS=2
 MACHINE=0
 TOTAL=1
@@ -60,7 +60,7 @@ mkdir -p "$BUILD_DIR"
 
 cd "$BUILD_DIR"
 
-cmake -DCMAKE_BUILD_TYPE=Debug ..
+cmake -DCMAKE_BUILD_TYPE=Release ..
 
 make index
 
