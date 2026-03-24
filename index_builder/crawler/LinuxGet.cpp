@@ -12,6 +12,7 @@
 
 constexpr uint32_t TIMEOUT_SEC = 1;
 constexpr uint32_t TIMEOUT_USEC = 0;
+constexpr uint32_t MAX_BYTES_ALLOWED = 5000000;
 
 timeval timeout = {.tv_sec = TIMEOUT_SEC, .tv_usec = TIMEOUT_USEC};
 
@@ -221,9 +222,14 @@ int SocketWrapper::read_until_header_end(Self::string &buffer) {
              (buffer[buffer.size() - 1] == '\n' && buffer[buffer.size() - 2] == '\r' &&
               buffer[buffer.size() - 3] == '\n' && buffer[buffer.size() - 4] == '\r'))) {
         if (recv_wrapper(&buf, 1) < 0) {
+            *failure_reason = "Error while receiving bytes for the \"header\" OR \"chunked\" data";
             return -1;
         }
         buffer.pushBack(buf);
+        if(buffer.size() >= MAX_BYTES_ALLOWED) {
+            *failure_reason = "Content Length exceeds MAX_BYTES_ALLOWED";
+            return -1;
+        }
     }
     return 0;
 }
@@ -313,6 +319,11 @@ Self::string gzip_decompress(Self::string &buff, Self::string *failure_reason) {
 
     inflateEnd(&strm);
 
+    if(decompressed.size() >= MAX_BYTES_ALLOWED) {
+        *failure_reason = "size of unzipped file exceed MAX_BYTES_ALLOWED";
+        return "";
+    }
+
     return decompressed;
 }
 
@@ -322,7 +333,6 @@ Self::string SocketWrapper::recvData(Self::string &redirect_link) {
 
     char buf;
     if (read_until_header_end(response_header) < 0) {
-        *failure_reason = "Error while parsing header";
         return "";
     }
 
@@ -366,7 +376,11 @@ Self::string SocketWrapper::recvData(Self::string &redirect_link) {
 
     if (!content_length_result.empty()) {
 
-        int content_length = std::atoi(content_length_result.cstr());
+        uint32_t content_length = std::atoi(content_length_result.cstr());
+        if(content_length >= MAX_BYTES_ALLOWED) {
+            *failure_reason = "Content-Length exceeds MAX_BYTES_ALLOWED";
+            return "";
+        }
         content_buffer.resize(content_length);
 
         int bytes_recv = 0;
@@ -399,7 +413,6 @@ Self::string SocketWrapper::recvData(Self::string &redirect_link) {
         */
         if (encoding_type.find("chunked") != Self::string::npos) {
             if (read_until_header_end(content_buffer) < 0) {
-                *failure_reason = "Error while parsing content body for chunked transfer encoding";
                 return "";
             }
         } else if (encoding_type.find("gzip") != Self::string::npos) {
