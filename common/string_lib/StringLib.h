@@ -371,6 +371,15 @@ namespace Self {
         // substring of this object. REQUIRES: MODIFIES: EFFECTS:
         string substr(size_t pos, size_t len = npos) const {
             string result;
+            if (pos >= _size) {
+                return result;
+            }
+
+            size_t max_len = _size - pos;
+            if (len == npos || len > max_len) {
+                len = max_len;
+            }
+
             for (size_t i = pos; i < pos + len; ++i) {
                 result.pushBack(arr[i]);
             }
