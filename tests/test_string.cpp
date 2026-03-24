@@ -365,6 +365,17 @@ void testSubstrSingleChar() {
     std::cout << "testSubstrSingleChar passed\n";
 }
 
+void testSubstrDefaultLenFromMiddle() {
+    Self::string s("alpha beta gamma");
+    size_t first_space = s.find(' ');
+    assert(first_space != Self::string::npos);
+
+    Self::string remainder = s.substr(first_space + 1);
+    assert(remainder == "beta gamma");
+    assert(remainder.size() == 10);
+    std::cout << "testSubstrDefaultLenFromMiddle passed\n";
+}
+
 // -----------------------------------------------------------------------
 // Iterator Tests
 // -----------------------------------------------------------------------
@@ -568,6 +579,7 @@ int main() {
     testSubstr();
     testSubstrFromStart();
     testSubstrSingleChar();
+    testSubstrDefaultLenFromMiddle();
 
     // Iterators
     testIterators();
