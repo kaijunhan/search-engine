@@ -12,7 +12,7 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
-#include "parser.h"
+#include "QueryCompiler.h"
 
 using std::cerr;
 using std::to_string;
@@ -297,8 +297,11 @@ void *handle_request(void *talkSocket) {
 
                 Self::string query = UnencodeUrlEncoding(value.substr(0)); 
 
+                //TODO: load dictionary view
+                DictionaryView dict;
+                
                 // Parse query string with compiler parser.
-                QueryParser parser(query);
+                ISR* root_isr = QueryCompiler::compileISR(query, dict);
 
                 //TODO: Use the parsed query to search for relevant documents and return results in JSON format
 

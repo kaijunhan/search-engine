@@ -1,11 +1,9 @@
-#include "tokenstream.h"
-#include "compiler.h"
+#include "TokenStream.h"
+#include "Node.h"
 
-class QueryParser {
+class QueryCompiler {
 private:
    TokenStream stream;
-
-public:
    Constraint *FindConstraint();
    bool FindOrOp();
    BaseConstraint *FindBaseConstraint();
@@ -17,5 +15,9 @@ public:
    bool FindUnaryOp(UnaryOpType& type);
    bool FindNotOp();
 
-   QueryParser(const Self::string& query);
+public:
+   QueryCompiler(const Self::string& query);
+   static Self::string stringAST(const Self::string& query);
+   static Constraint* compileAST(const Self::string& query);
+   static ISR* compileISR(const Self::string& query, const DictionaryView& dict);
 };

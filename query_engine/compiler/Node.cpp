@@ -1,7 +1,7 @@
-#include "compiler.h"
+#include "Node.h"
 #include "VectorLib.h"
 
-void TupleList::append(Tuple* t){
+void NodeList::append(Node* t){
     if (!t){
         return;
     }
@@ -28,10 +28,10 @@ Self::string indentation(size_t indent){
     return s;
 }
 
-ISR* Constraint::Compile(const DictionaryView& dict){
+ISR* Constraint::genISR(const DictionaryView& dict){
     Self::vector<ISR*> v;
-    for (Tuple* node = left; node != nullptr; node = node->next){
-        v.pushBack(node->Compile(dict));
+    for (Node* node = left; node != nullptr; node = node->next){
+        v.pushBack(node->genISR(dict));
     }
     return new OrISR(v);
 }
@@ -43,16 +43,16 @@ Self::string Constraint::debugString(size_t indent){
     
     Self::string s = indentation(indent);
     s += "OR\n";
-    for (Tuple* node = left; node!=nullptr; node = node->next){
+    for (Node* node = left; node!=nullptr; node = node->next){
         s += node->debugString(indent + 1);
     }
     return s;
 }
 
-ISR* BaseConstraint::Compile(const DictionaryView& dict){
+ISR* BaseConstraint::genISR(const DictionaryView& dict){
     Self::vector<ISR*> v;
-    for (Tuple* node = left; node != nullptr; node = node->next){
-        v.pushBack(node->Compile(dict));
+    for (Node* node = left; node != nullptr; node = node->next){
+        v.pushBack(node->genISR(dict));
     }
     return new AndISR(v, dict);
 }
@@ -64,20 +64,20 @@ Self::string BaseConstraint::debugString(size_t indent){
 
     Self::string s = indentation(indent);
     s += "AND\n";
-    for (Tuple* node = left; node!=nullptr; node = node->next){
+    for (Node* node = left; node!=nullptr; node = node->next){
         s += node->debugString(indent + 1);
     }
     return s;
 }
 
-ISR* SimpleConstraint::Compile(const DictionaryView& dict){
+ISR* SimpleConstraint::genISR(const DictionaryView& dict){
     // TODO: Check if this matches what -, +, and NOT should do
     if (type == MinusType || type == NotType){
-        return new ContainerISR(nullptr, content->Compile(dict));
+        return new ContainerISR(nullptr, content->genISR(dict));
     } else if (type == PlusType){
-        return new ContainerISR(content->Compile(dict), nullptr);
+        return new ContainerISR(content->genISR(dict), nullptr);
     }
-    return content->Compile(dict);
+    return content->genISR(dict);
 }
 
 Self::string SimpleConstraint::debugString(size_t indent){
@@ -99,10 +99,10 @@ Self::string SimpleConstraint::debugString(size_t indent){
     return s;
 }
 
-ISR* Phrase::Compile(const DictionaryView& dict){
+ISR* Phrase::genISR(const DictionaryView& dict){
     Self::vector<ISR*> v;
-    for (Tuple* node = left; node != nullptr; node = node->next){
-        v.pushBack(node->Compile(dict));
+    for (Node* node = left; node != nullptr; node = node->next){
+        v.pushBack(node->genISR(dict));
     }
     return new PhraseISR(v);
 }
@@ -114,13 +114,13 @@ Self::string Phrase::debugString(size_t indent){
 
     Self::string s = indentation(indent);
     s += "Phrase\n";
-    for (Tuple* node = left; node!=nullptr; node = node->next){
+    for (Node* node = left; node!=nullptr; node = node->next){
         s += node->debugString(indent+1);
     }
     return s;
 }
 
-ISR* SearchWord::Compile(const DictionaryView& dict){
+ISR* SearchWord::genISR(const DictionaryView& dict){
     return dict.openISR(text.cstr());
 }
 
@@ -131,8 +131,8 @@ Self::string SearchWord::debugString(size_t indent){
     return s;
 }
 
-ISR* NestedConstraint::Compile(const DictionaryView& dict){
-    return content->Compile(dict);
+ISR* NestedConstraint::genISR(const DictionaryView& dict){
+    return content->genISR(dict);
 }
 
 Self::string NestedConstraint::debugString(size_t indent){
@@ -142,10 +142,10 @@ Self::string NestedConstraint::debugString(size_t indent){
     return s;
 }
 
-TupleList::~TupleList(){
-    Tuple* node = left;
+NodeList::~NodeList(){
+    Node* node = left;
     while (node != nullptr){
-        Tuple* next = node->next;
+        Node* next = node->next;
         delete node;
         node = next;
     }

@@ -1,5 +1,5 @@
 #include "tokenstream.h"
-#include "compiler.h"
+#include "Node.h"
 #include <assert.h>
 #include <algorithm>
 

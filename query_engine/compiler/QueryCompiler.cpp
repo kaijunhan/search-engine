@@ -1,20 +1,20 @@
-#include "parser.h"
+#include "QueryCompiler.h"
 
-bool QueryParser::FindOrOp() {
+bool QueryCompiler::FindOrOp() {
     if (!stream.Match(TokenOR)) {
         return false;
     }
     return true;
 }
 
-bool QueryParser::FindAndOp() {
+bool QueryCompiler::FindAndOp() {
     if (!stream.Match(TokenAND)) {
         return false;
     }
     return true;
 }
 
-Constraint* QueryParser::FindConstraint() {
+Constraint* QueryCompiler::FindConstraint() {
     BaseConstraint *t = FindBaseConstraint();
     if (!t) {
         return nullptr;
@@ -32,7 +32,7 @@ Constraint* QueryParser::FindConstraint() {
     return node;
 }
 
-bool QueryParser::FindUnaryOp(UnaryOpType& type){
+bool QueryCompiler::FindUnaryOp(UnaryOpType& type){
     if (stream.Match(TokenPlus)){
         type = PlusType;
         return true;
@@ -48,7 +48,7 @@ bool QueryParser::FindUnaryOp(UnaryOpType& type){
     return false;
 }
 
-SimpleConstraint* QueryParser::FindSimpleConstraint() {
+SimpleConstraint* QueryCompiler::FindSimpleConstraint() {
     SimpleConstraint* node = new SimpleConstraint;
 
     Phrase *t = FindPhrase();
@@ -85,7 +85,7 @@ SimpleConstraint* QueryParser::FindSimpleConstraint() {
     return nullptr;
 }
 
-BaseConstraint* QueryParser::FindBaseConstraint() {
+BaseConstraint* QueryCompiler::FindBaseConstraint() {
     SimpleConstraint *t = FindSimpleConstraint();
     if (!t) {
         return nullptr;
@@ -107,7 +107,7 @@ BaseConstraint* QueryParser::FindBaseConstraint() {
     return node;
 }
 
-Phrase* QueryParser::FindPhrase() {
+Phrase* QueryCompiler::FindPhrase() {
     if (!stream.Match(TokenDoubleQuote)){
         return nullptr;
     }
@@ -125,7 +125,7 @@ Phrase* QueryParser::FindPhrase() {
     return phrase;
 }
 
-NestedConstraint* QueryParser::FindNestedConstraint() {
+NestedConstraint* QueryCompiler::FindNestedConstraint() {
     if (!stream.Match(TokenLeftParenthesis)){
         return nullptr;
     }
@@ -146,7 +146,7 @@ NestedConstraint* QueryParser::FindNestedConstraint() {
     return node;
 }
 
-SearchWord* QueryParser::FindSearchWord() {
+SearchWord* QueryCompiler::FindSearchWord() {
     SearchWord* word = new SearchWord;
     if (!stream.TryToTakeWord(word->text)){
         delete word;
@@ -155,4 +155,22 @@ SearchWord* QueryParser::FindSearchWord() {
     return word;
 }
 
-QueryParser::QueryParser(const Self::string& query) : stream(query) {}
+QueryCompiler::QueryCompiler(const Self::string& query) : stream(query) {}
+
+Constraint* QueryCompiler::compileAST(const Self::string& query){
+    return QueryCompiler(query).FindConstraint();
+}
+
+Self::string QueryCompiler::stringAST(const Self::string& query){
+    Constraint* root = compileAST(query);
+    Self::string s = root->debugString();
+    delete root;
+    return s;
+}
+
+ISR* QueryCompiler::compileISR(const Self::string& query, const DictionaryView& dict){
+    Constraint* root = compileAST(query);
+    ISR* isr = root->genISR(dict);
+    delete root;
+    return isr;
+}

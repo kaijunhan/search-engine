@@ -37,8 +37,8 @@ class LinkData;
 
 class PostView {
   public:
-    virtual WordPosition getStartLocation() const;
-    virtual WordPosition getEndLocation() const;
+    virtual WordPosition getStartLocation() const = 0;
+    virtual WordPosition getEndLocation() const = 0;
 };
 
 class WordView : public PostView {
@@ -87,50 +87,31 @@ class DictionaryView {
 
 class PostingListView {
   public:
-    virtual PostView *seek(WordPosition num);
-
-    /*
-    EFFECT: reads the posting list for the given token from the dictionary view and returns a zero-copy view into the posting list. Returns nullptr if token is not found.
-    */
-    static PostingListView *readPostingList(const char *token, const DictionaryView &dict);
-
-    // Zero-copy view members
-    PostingList::DiskHeader header;
-    const PostingList::Index::SkipNode *skip_nodes = nullptr;
-    const Utf8 *posts_start = nullptr;
-};
-
-class WordPostingListView : public PostingListView {
-  public:
-    WordPostingListView(PostingListView *input_view) {
-        // Copy the base view's data into this view
-        this->header = input_view->header;
-        this->skip_nodes = input_view->skip_nodes;
-        this->posts_start = input_view->posts_start;
-    }
-
-    WordView* getCurrent() { return word; }
-
     /**
      * EFFECT: return ptr to first post with word number >= <num>
      */
-    WordView *seek(WordPosition num) override;
+    WordView *seek(WordPosition num);
+
+    WordView* getCurrent() { return word; }
 
     WordView* next() { return seek(getStartLocation() + 1); }
 
     WordPosition getStartLocation() { return word->getStartLocation(); }
     WordPosition getEndLocation() { return word->getEndLocation(); }
 
+    /*
+    EFFECT: reads the posting list for the given token from the dictionary view and returns a zero-copy view into the posting list. Returns nullptr if token is not found.
+    */
+    static PostingListView *readPostingList(const char *token, const DictionaryView &dict);
+
   private:
     WordView* word = nullptr;
-};
 
-// class DocEndPostingListView : public PostingListView {
-//   static PostingListView *readDocEndPostingList(const DictionaryView &dict){
-//     char endDoc[1] = {(char)TokenType::EndOfDoc};
-//     return readPostingList(endDoc, dict);
-//   }
-// };
+    // Zero-copy view members
+    PostingList::DiskHeader header;
+    const PostingList::Index::SkipNode *skip_nodes = nullptr;
+    const Utf8 *posts_start = nullptr;
+};
 
 // ISR for each token has to be able to report its current location and attributes, and needs a next() and seek() function. We also want a getStartNumber() and getEndNumber() function to know the range of word numbers that this ISR covers, and a getNumOccurrences() function to know how many times this token occurs (for scoring/ranking)
 class ISR {
@@ -146,7 +127,7 @@ class ISR {
 
 class WordISR : public ISR {
   public:
-    WordISR(PostingListView *input_view) : posting_list(dynamic_cast<WordPostingListView*>(input_view)) {}
+    WordISR(PostingListView *input_view) : posting_list(input_view) {}
     // uint32_t getDocumentCount();
 
     WordView *getCurrent() const override { return posting_list->getCurrent(); }
@@ -157,7 +138,7 @@ class WordISR : public ISR {
 
   protected:
     // WordView curr_word;
-    WordPostingListView* posting_list;
+    PostingListView* posting_list;
 };
 
 class EndDocISR : public WordISR {

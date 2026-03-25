@@ -1,18 +1,6 @@
 #include "ISR.h"
 #include "GenericHashBlob.h"
 
-WordPosition PostView::getStartLocation() const {
-    return 0;
-}
-
-WordPosition PostView::getEndLocation() const {
-    return 0;
-}
-
-PostView *PostingListView::seek(WordPosition) {
-    return nullptr;
-}
-
 unsigned EndDocISR::getDocumentLength() {
     WordView *current = getCurrent();
     if (!current) {
@@ -332,7 +320,7 @@ EndDocISR *DictionaryView::openEndDocISR() const {
 }
 
 // TODO: verify this
-WordView *WordPostingListView::seek(WordPosition word_location) {
+WordView *PostingListView::seek(WordPosition word_location) {
     uint32_t start_index = 0;
     uint32_t current_loc = 0;
 
@@ -347,7 +335,7 @@ WordView *WordPostingListView::seek(WordPosition word_location) {
         }
     }
     size_t idx = (left == 0) ? 0 : left - 1;
-    start_index = skip_nodes[idx].offset / sizeof(Utf8);
+    start_index = skip_nodes[idx].offset / sizeof(uint32_t);
     current_loc = skip_nodes[idx].word_location;
 
     // From start_index add up deltas
@@ -360,6 +348,7 @@ WordView *WordPostingListView::seek(WordPosition word_location) {
             }
             return word;
         }
+        // This part is def wrong, TODO: fix
         current_loc += static_cast<uint32_t>(posts_start[i]);
     }
 
