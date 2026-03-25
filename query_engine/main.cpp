@@ -1,3 +1,5 @@
+#include "ISR.h"
+#include "QueryCompiler.h"
 #include "StringLib.h"
 #include "VectorLib.h"
 #include <cassert>
@@ -12,11 +14,10 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
-#include "QueryCompiler.h"
 
 using std::cerr;
-using std::to_string;
 using std::endl;
+using std::to_string;
 
 Self::string query = "+(cat OR \"red fox\") AND -(dog || wolf) bird \"polar bear\"";
 
@@ -27,8 +28,6 @@ struct SearchQuery {
     Self::string key;
     Self::string value;
 };
-
-
 
 char *RootDirectory;
 
@@ -270,8 +269,9 @@ void *handle_request(void *talkSocket) {
         size_t end = search_query.find_first_of(" &\r\n");
         item.value = search_query.substr(search_query.find('=') + 1, end);
         query_items.emplaceBack(item);
-        
-        if (end == Self::string::npos) break;
+
+        if (end == Self::string::npos)
+            break;
 
         search_query = search_query.substr(end + 1);
         key_delimiter = search_query.find('=');
@@ -280,7 +280,7 @@ void *handle_request(void *talkSocket) {
     if (action == "GET" && SafePath(path.cstr())) {
 
         for (size_t i = 0; i < query_items.size(); ++i) {
-            //TODO: Do we need to check other parts of the search query?
+            // TODO: Do we need to check other parts of the search query?
             if (query_items[i].key == "q") {
 
                 Self::string value(std::move(query_items[i].value));
@@ -295,15 +295,16 @@ void *handle_request(void *talkSocket) {
                 // Self::string query =
                 //     UnencodeUrlEncoding(value.substr(0, value.find_first_of("\r\n")));
 
-                Self::string query = UnencodeUrlEncoding(value.substr(0)); 
+                Self::string query = UnencodeUrlEncoding(value.substr(0));
 
-                //TODO: load dictionary view
+                // TODO: load dictionary view
                 DictionaryView dict;
-                
-                // Parse query string with compiler parser.
-                ISR* root_isr = QueryCompiler::compileISR(query, dict);
 
-                //TODO: Use the parsed query to search for relevant documents and return results in JSON format
+                // Parse query string with compiler parser.
+                ISR *root_isr = QueryCompiler::compileISR(query, dict);
+
+                // TODO: Use the parsed query to search for relevant documents and return results in
+                // JSON format
 
                 Self::string response;
                 size_t size = 0;

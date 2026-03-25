@@ -20,13 +20,9 @@ unsigned EndDocISR::getDocumentLength() {
     return static_cast<unsigned>(current_end - previous->getStartLocation());
 }
 
-unsigned EndDocISR::getTitleLength() {
-    return 0;
-}
+unsigned EndDocISR::getTitleLength() { return 0; }
 
-unsigned EndDocISR::getUrlLength() {
-    return 0;
-}
+unsigned EndDocISR::getUrlLength() { return 0; }
 
 /*
 ##########################################################
@@ -34,11 +30,11 @@ unsigned EndDocISR::getUrlLength() {
 ##########################################################
 */
 
-PostView* OrISR::seek(WordPosition num){
-    PostView* match = nullptr;
-    for (size_t i = 0; i < terms.size(); ++i){
-        PostView* option = terms[i]->seek(num);
-        if (option && (!match || option->getStartLocation() < match->getStartLocation()) ){
+PostView *OrISR::seek(WordPosition num) {
+    PostView *match = nullptr;
+    for (size_t i = 0; i < terms.size(); ++i) {
+        PostView *option = terms[i]->seek(num);
+        if (option && (!match || option->getStartLocation() < match->getStartLocation())) {
             match = option;
             nearestTermIndex = i;
             valid = true;
@@ -47,7 +43,7 @@ PostView* OrISR::seek(WordPosition num){
         }
     }
 
-    if (!match){
+    if (!match) {
         valid = false;
         nearestStartLocation = 0;
         nearestEndLocation = 0;
@@ -56,13 +52,13 @@ PostView* OrISR::seek(WordPosition num){
     return match;
 }
 
-PostView* OrISR::next(){
-    if (!valid){
+PostView *OrISR::next() {
+    if (!valid) {
         return nullptr;
     }
 
-    PostView* match = terms[nearestTermIndex]->next();
-    if (match){
+    PostView *match = terms[nearestTermIndex]->next();
+    if (match) {
         nearestStartLocation = match->getStartLocation();
         nearestEndLocation = match->getEndLocation();
         valid = true;
@@ -70,13 +66,13 @@ PostView* OrISR::next(){
         valid = false;
     }
 
-    for (size_t i = 0; i < terms.size(); ++i){
-        if (i == nearestTermIndex){
+    for (size_t i = 0; i < terms.size(); ++i) {
+        if (i == nearestTermIndex) {
             continue;
         }
 
-        PostView* option = terms[i]->getCurrent();
-        if (option && (!match || option->getStartLocation() < match->getStartLocation()) ){
+        PostView *option = terms[i]->getCurrent();
+        if (option && (!match || option->getStartLocation() < match->getStartLocation())) {
             match = option;
             nearestTermIndex = i;
             valid = true;
@@ -87,16 +83,16 @@ PostView* OrISR::next(){
     return match;
 }
 
-PostView* OrISR::getCurrent() const{
-    if (!valid){
+PostView *OrISR::getCurrent() const {
+    if (!valid) {
         return nullptr;
     }
     return terms[nearestTermIndex]->getCurrent();
 }
 
 OrISR::~OrISR() {
-    for (ISR * isr : terms){ 
-        delete isr; 
+    for (ISR *isr : terms) {
+        delete isr;
     }
 }
 
@@ -106,14 +102,14 @@ OrISR::~OrISR() {
 ##########################################################
 */
 
-PhraseView* PhraseISR::seek(WordPosition num){
-    if (!terms.size()){
+PhraseView *PhraseISR::seek(WordPosition num) {
+    if (!terms.size()) {
         valid = false;
         return nullptr;
     }
 
-    for (size_t i = 0; i < terms.size(); ++i){
-        if (!(terms[i]->seek(num))){
+    for (size_t i = 0; i < terms.size(); ++i) {
+        if (!(terms[i]->seek(num))) {
             // If any ISR reaches end, there is no match
             valid = false;
             return nullptr;
@@ -121,39 +117,36 @@ PhraseView* PhraseISR::seek(WordPosition num){
     }
     // Guaranteed that all terms[i] and endISR are not nullptr here
 
-    while (true){
+    while (true) {
         size_t furthestIndex = 0;
-        for (size_t i = 0; i < terms.size(); ++i){
-            if (terms[i]->getStartLocation() > terms[furthestIndex]->getStartLocation()){
+        for (size_t i = 0; i < terms.size(); ++i) {
+            if (terms[i]->getStartLocation() > terms[furthestIndex]->getStartLocation()) {
                 furthestIndex = i;
             }
         }
 
         bool correctPhrase = true;
-        for (size_t i = 0; i < terms.size(); ++i){
-            ssize_t expectedPos = (ssize_t)terms[furthestIndex]->getStartLocation() 
-                                + (ssize_t)i 
-                                - (ssize_t)furthestIndex;
-            if (expectedPos < 0 || !(terms[i]->seek(expectedPos))){
+        for (size_t i = 0; i < terms.size(); ++i) {
+            ssize_t expectedPos = (ssize_t)terms[furthestIndex]->getStartLocation() + (ssize_t)i -
+                                  (ssize_t)furthestIndex;
+            if (expectedPos < 0 || !(terms[i]->seek(expectedPos))) {
                 // If any ISR reaches end, there is no match
                 valid = false;
                 return nullptr;
             }
-            if ((ssize_t)terms[i]->getStartLocation() != expectedPos){
+            if ((ssize_t)terms[i]->getStartLocation() != expectedPos) {
                 correctPhrase = false;
                 break;
             }
         }
 
-        if (correctPhrase){
+        if (correctPhrase) {
             valid = true;
-            if (currentPhraseView){
+            if (currentPhraseView) {
                 delete currentPhraseView;
             }
-            currentPhraseView = new PhraseView(
-                terms[0]->getStartLocation(), 
-                terms.back()->getEndLocation()
-            );
+            currentPhraseView =
+                new PhraseView(terms[0]->getStartLocation(), terms.back()->getEndLocation());
             nearestStartLocation = terms[0]->getStartLocation();
             nearestEndLocation = terms.back()->getEndLocation();
             return currentPhraseView;
@@ -163,24 +156,24 @@ PhraseView* PhraseISR::seek(WordPosition num){
     return nullptr;
 }
 
-PhraseView* PhraseISR::next(){
-    if (!valid){
+PhraseView *PhraseISR::next() {
+    if (!valid) {
         return nullptr;
     }
     return seek(nearestStartLocation + 1);
 }
 
-PhraseView* PhraseISR::getCurrent() const{
-    if (!valid){
+PhraseView *PhraseISR::getCurrent() const {
+    if (!valid) {
         return nullptr;
     }
     return currentPhraseView;
 }
 
 PhraseISR::~PhraseISR() {
-    for (ISR * isr : terms){ 
-        delete isr; 
-    } 
+    for (ISR *isr : terms) {
+        delete isr;
+    }
     delete currentPhraseView;
 }
 
@@ -190,9 +183,9 @@ PhraseISR::~PhraseISR() {
 ##########################################################
 */
 
-PostView* AndISR::seek(WordPosition num) {
+PostView *AndISR::seek(WordPosition num) {
     // 1. Seek all the ISRs to the first occurrence beginning at the target location
-    std::vector<PostView*> posts(terms.size());
+    Self::vector<PostView *> posts(terms.size());
     for (size_t i = 0; i < terms.size(); ++i) {
         posts[i] = terms[i]->seek(num);
         if (!posts[i]) {
@@ -202,17 +195,22 @@ PostView* AndISR::seek(WordPosition num) {
     }
 
     while (true) {
-        // 2. Move the document end ISR to just past the furthest word, then calculate the document begin location
+        // 2. Move the document end ISR to just past the furthest word, then calculate the document
+        // begin location
         for (size_t i = 1; i < posts.size(); ++i) {
             if (posts[i]->getStartLocation() > farthestTerm) {
                 farthestTerm = posts[i]->getStartLocation();
             }
         }
-        PostView* docEndPost = documentEndISR->seek(farthestTerm + 1);
-        if (!docEndPost) return nullptr;
+        PostView *docEndPost = documentEndISR->seek(farthestTerm + 1);
+        if (!docEndPost)
+            return nullptr;
 
         WordPosition docEnd = docEndPost->getStartLocation();
-        WordPosition docBegin = docEnd - documentEndISR->getDocumentLength(); // Assuming GetDocumentLength() gives the length of the document in terms of word positions
+        WordPosition docBegin =
+            docEnd -
+            documentEndISR->getDocumentLength(); // Assuming GetDocumentLength() gives the length of
+                                                 // the document in terms of word positions
 
         // 3. Seek all the other terms to past the document begin
         bool anyPastEnd = false;
@@ -229,7 +227,8 @@ PostView* AndISR::seek(WordPosition num) {
                 anyPastEnd = true;
             }
         }
-        if (anyPastEnd) continue;
+        if (anyPastEnd)
+            continue;
 
         return posts[0];
     }
@@ -249,11 +248,11 @@ PostView* AndISR::seek(WordPosition num) {
 //     }
 
 //     while (true) {
-//         //2. Move the document end ISR to just past the furthest word, then calculate the document begin location.
-//         WordPosition docBegin = documentEndISR->getStartLocation() + 1; // document begin is one past the previous document end?
+//         //2. Move the document end ISR to just past the furthest word, then calculate the
+//         document begin location. WordPosition docBegin = documentEndISR->getStartLocation() + 1;
+//         // document begin is one past the previous document end?
 //         documentEndISR->seek(farthestTerm + 1);
 //         WordPosition docEnd = documentEndISR->getStartLocation();
-        
 
 //         // 3. Seek all the other terms to past the document begin.
 //         bool allAligned = true;
@@ -274,23 +273,23 @@ PostView* AndISR::seek(WordPosition num) {
 //         if (allAligned) {
 //             valid = true;
 //             nearestTerm = docBegin;
-//             farthestTerm = terms[0]->getEndLocation(); 
-//             nearestTermIndex = 0; 
+//             farthestTerm = terms[0]->getEndLocation();
+//             nearestTermIndex = 0;
 //             return terms[0]->getCurrent();
 //         }
 //     }
 // }
 
-PostView* AndISR::getCurrent() const { 
-    if (!valid){
+PostView *AndISR::getCurrent() const {
+    if (!valid) {
         return nullptr;
     }
     return terms[nearestTermIndex]->getCurrent();
 }
 
 AndISR::~AndISR() {
-    for (ISR * isr : terms){ 
-        delete isr; 
+    for (ISR *isr : terms) {
+        delete isr;
     }
     delete documentEndISR;
 }
@@ -311,7 +310,7 @@ WordISR *DictionaryView::openISR(const char *token) const {
 }
 
 EndDocISR *DictionaryView::openEndDocISR() const {
-    const char endDocTok[1] = { static_cast<char>(TokenType::EndOfDoc) };
+    const char endDocTok[1] = {static_cast<char>(TokenType::EndOfDoc)};
     PostingListView *view = PostingListView::readPostingList(endDocTok, *this);
     if (!view) {
         return nullptr;
@@ -341,7 +340,7 @@ WordView *PostingListView::seek(WordPosition word_location) {
     // From start_index add up deltas
     for (size_t i = start_index; i < header.num_posts; ++i) {
         if (current_loc >= word_location) {
-            if (!word){
+            if (!word) {
                 word = new WordView(current_loc);
             } else {
                 word->updatePost(current_loc);
@@ -357,30 +356,35 @@ WordView *PostingListView::seek(WordPosition word_location) {
 }
 
 size_t DictionaryView::getNumTokens() {
-    if (!blob) return 0;
+    if (!blob)
+        return 0;
     // num_tokens is located 2 * sizeof(size_t) bytes before the blob
-    const char* blob_start = reinterpret_cast<const char*>(blob);
-    const size_t* num_tokens_ptr = reinterpret_cast<const size_t*>(blob_start - 2 * sizeof(size_t));
+    const char *blob_start = reinterpret_cast<const char *>(blob);
+    const size_t *num_tokens_ptr =
+        reinterpret_cast<const size_t *>(blob_start - 2 * sizeof(size_t));
     return *num_tokens_ptr;
 }
 
 size_t DictionaryView::getNumUniqueTokens() {
-    if (!blob) return 0;
+    if (!blob)
+        return 0;
     // num_tokens is located 1 * sizeof(size_t) bytes before the blob
-    const char* blob_start = reinterpret_cast<const char*>(blob);
-    const size_t* num_tokens_ptr = reinterpret_cast<const size_t*>(blob_start - 1 * sizeof(size_t));
+    const char *blob_start = reinterpret_cast<const char *>(blob);
+    const size_t *num_tokens_ptr =
+        reinterpret_cast<const size_t *>(blob_start - 1 * sizeof(size_t));
     return *num_tokens_ptr;
 }
 
 size_t DictionaryView::getNumDocs() {
-    if (!blob) return 0;
+    if (!blob)
+        return 0;
     // num_docs is located 3 * sizeof(size_t) bytes before the blob
-    const char* blob_start = reinterpret_cast<const char*>(blob);
-    const size_t* num_docs_ptr = reinterpret_cast<const size_t*>(blob_start - 3 * sizeof(size_t));
+    const char *blob_start = reinterpret_cast<const char *>(blob);
+    const size_t *num_docs_ptr = reinterpret_cast<const size_t *>(blob_start - 3 * sizeof(size_t));
     return *num_docs_ptr;
 }
 
-PostingListView* PostingListView::readPostingList(const char* token, const DictionaryView& dict) {
+PostingListView *PostingListView::readPostingList(const char *token, const DictionaryView &dict) {
     const Self::GenericHashBlob *blob = dict.getBlob();
     if (!blob)
         return nullptr;

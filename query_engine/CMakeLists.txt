@@ -7,6 +7,7 @@ target_link_libraries(query
     PUBLIC
         common
         compiler_lib
+        isr_lib
 )
 
 set_target_properties(query PROPERTIES
