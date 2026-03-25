@@ -11,9 +11,9 @@ enum UnaryOpType {
 class Node {
 public:
    Node* next = nullptr;
-   virtual ISR* genISR(const DictionaryView& dict) = 0;
+   virtual ISR* genISR(const DictionaryView& dict) const = 0;
    virtual ~Node() = default;
-   virtual Self::string debugString(size_t indent = 0) = 0;
+   virtual Self::string debugString(size_t indent = 0) const = 0;
 };
 
 class NodeList : public Node {
@@ -21,47 +21,47 @@ public:
    Node* left = nullptr;
    Node* right = nullptr;
    void append(Node* t);
-   ~NodeList();
+   ~NodeList() override;
 };
 
 class Constraint : public NodeList {
 public:
-   ISR* genISR(const DictionaryView& dict);
-   Self::string debugString(size_t indent = 0);
+   ISR* genISR(const DictionaryView& dict) const override;
+   Self::string debugString(size_t indent = 0) const override;
 };
 
 class BaseConstraint : public NodeList {
 public:
-   ISR* genISR(const DictionaryView& dict);
-   Self::string debugString(size_t indent = 0);
+   ISR* genISR(const DictionaryView& dict) const override;
+   Self::string debugString(size_t indent = 0) const override;
 };
 
 class SimpleConstraint : public Node {
 public:
    UnaryOpType type = NotUnary;
    Node* content = nullptr;
-   ISR* genISR(const DictionaryView& dict);
-   Self::string debugString(size_t indent = 0);
+   ISR* genISR(const DictionaryView& dict) const override;
+   Self::string debugString(size_t indent = 0) const override;
    ~SimpleConstraint();
 };
 
 class Phrase : public NodeList {
 public:
-   ISR* genISR(const DictionaryView& dict);
-   Self::string debugString(size_t indent = 0);
+   ISR* genISR(const DictionaryView& dict) const override;
+   Self::string debugString(size_t indent = 0) const override;
 };
 
 class SearchWord : public Node {
 public:
    Self::string text;
-   ISR* genISR(const DictionaryView& dict);
-   Self::string debugString(size_t indent = 0);
+   ISR* genISR(const DictionaryView& dict) const override;
+   Self::string debugString(size_t indent = 0) const override;
 };
 
 class NestedConstraint : public Node {
 public:
    Constraint* content = nullptr;
-   ISR* genISR(const DictionaryView& dict);
-   Self::string debugString(size_t indent = 0);
+   ISR* genISR(const DictionaryView& dict) const override;
+   Self::string debugString(size_t indent = 0) const override;
    ~NestedConstraint();
 };

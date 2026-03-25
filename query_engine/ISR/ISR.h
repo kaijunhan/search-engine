@@ -154,6 +154,7 @@ class EndDocISR : public WordISR {
     unsigned getDocumentLength();
     unsigned getTitleLength();
     unsigned getUrlLength();
+    WordPosition getDocumentStart();
 };
 
 class PhraseISR : public ISR {

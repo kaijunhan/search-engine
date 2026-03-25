@@ -20,6 +20,11 @@ unsigned EndDocISR::getDocumentLength() {
     return static_cast<unsigned>(current_end - previous->getStartLocation());
 }
 
+WordPosition EndDocISR::getDocumentStart(){
+    // TODO
+    return 0;
+}
+
 unsigned EndDocISR::getTitleLength() { return 0; }
 
 unsigned EndDocISR::getUrlLength() { return 0; }
