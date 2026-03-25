@@ -1,8 +1,9 @@
 #include "Node.h"
-#include "tokenstream.h"
+#include "TokenStream.h"
 
 class QueryCompiler {
   private:
+    QueryCompiler(const Self::string &query);
     TokenStream stream;
     Constraint *FindConstraint();
     bool FindOrOp();
@@ -16,8 +17,12 @@ class QueryCompiler {
     bool FindNotOp();
 
   public:
-    QueryCompiler(const Self::string &query);
+    // Returns a string representation of the compiled AST for debugging purposes
     static Self::string stringAST(const Self::string &query);
+
+    // Compiles query into AST and returns pointer to root node
     static Constraint *compileAST(const Self::string &query);
+
+    // Compiles query into AST, creates an ISR tree for that using a particular DictionaryView, and returns a pointer to root ISR 
     static ISR *compileISR(const Self::string &query, const DictionaryView &dict);
 };

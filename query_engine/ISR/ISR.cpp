@@ -30,11 +30,12 @@ unsigned EndDocISR::getUrlLength() { return 0; }
 ##########################################################
 */
 
-PostView *OrISR::seek(WordPosition num) {
-    PostView *match = nullptr;
-    for (size_t i = 0; i < terms.size(); ++i) {
-        PostView *option = terms[i]->seek(num);
-        if (option && (!match || option->getStartLocation() < match->getStartLocation())) {
+//TODO: De-dupe
+PostView* OrISR::seek(WordPosition num){
+    PostView* match = nullptr;
+    for (size_t i = 0; i < terms.size(); ++i){
+        PostView* option = terms[i]->seek(num);
+        if (option && (!match || option->getStartLocation() < match->getStartLocation()) ){
             match = option;
             nearestTermIndex = i;
             valid = true;
@@ -150,6 +151,9 @@ PhraseView *PhraseISR::seek(WordPosition num) {
             nearestStartLocation = terms[0]->getStartLocation();
             nearestEndLocation = terms.back()->getEndLocation();
             return currentPhraseView;
+        } else {
+            // Avoids infinite loop
+            terms[furthestIndex]->seek(terms[furthestIndex]->getStartLocation() + 1);
         }
     }
 
@@ -352,6 +356,7 @@ WordView *PostingListView::seek(WordPosition word_location) {
     }
 
     delete word;
+    word = nullptr;
     return nullptr;
 }
 
