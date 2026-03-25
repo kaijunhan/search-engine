@@ -163,6 +163,9 @@ Constraint* QueryCompiler::compileAST(const Self::string& query){
 
 Self::string QueryCompiler::stringAST(const Self::string& query){
     Constraint* root = compileAST(query);
+    if (!root){
+        return "Error: Failed to parse.";
+    }
     Self::string s = root->debugString();
     delete root;
     return s;
@@ -170,6 +173,9 @@ Self::string QueryCompiler::stringAST(const Self::string& query){
 
 ISR* QueryCompiler::compileISR(const Self::string& query, const DictionaryView& dict){
     Constraint* root = compileAST(query);
+    if (!root){
+        return nullptr;
+    }
     ISR* isr = root->genISR(dict);
     delete root;
     return isr;
