@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <cstddef>  // for size_t
+#include <cstring>  // for memcpy
 #include <iostream> // for ostream
 #include <string>
 
@@ -448,9 +449,7 @@ namespace Self {
         void grow(size_t new_capacity) {
             _capacity = new_capacity;
             char *new_arr = new char[_capacity];
-            for (auto i = 0; i < _size; ++i) {
-                new_arr[i] = arr[i];
-            }
+            memcpy(new_arr, arr, _size);
             new_arr[_size] = '\0';
             delete[] arr;
             arr = new_arr;
@@ -506,6 +505,58 @@ namespace Self {
             s.pushBack(c);
         }
         return is;
+    }
+
+    class string_view {
+      public:
+        static const size_t npos = -1;
+
+        string_view() : _data(nullptr), _size(0) {}
+        string_view(const char *data, size_t size) : _data(data), _size(size) {}
+        string_view(const char *cstr) : _data(cstr), _size(0) {
+            while (cstr[_size]) {
+                ++_size;
+            }
+        }
+        string_view(const string &s) : _data(s.cstr()), _size(s.size()) {}
+
+        const char *data() const { return _data; }
+        size_t size() const { return _size; }
+        bool empty() const { return _size == 0; }
+
+        const char *begin() const { return _data; }
+        const char *end() const { return _data + _size; }
+
+        char operator[](size_t i) const { return _data[i]; }
+
+        bool operator==(const string_view &other) const {
+            if (_size != other._size) {
+                return false;
+            }
+            for (size_t i = 0; i < _size; ++i) {
+                if (_data[i] != other._data[i]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        bool operator!=(const string_view &other) const { return !(*this == other); }
+
+        size_t find(char c, size_t pos = 0) const {
+            for (size_t i = pos; i < _size; ++i) {
+                if (_data[i] == c)
+                    return i;
+            }
+            return npos;
+        }
+
+      private:
+        const char *_data;
+        size_t _size;
+    };
+
+    inline std::ostream &operator<<(std::ostream &os, const string_view &s) {
+        return os.write(s.data(), static_cast<std::streamsize>(s.size()));
     }
 
     inline std::istream &getline(std::istream &is, Self::string &s, char delim = '\n') {

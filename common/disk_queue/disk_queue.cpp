@@ -123,7 +123,7 @@ DiskQueue::~DiskQueue() {
     }
 }
 
-void DiskQueue::push(const LinkData &data) {
+void DiskQueue::push(const DiscoveredLink &data) {
     assert(chunks.size() > 0);
     char *end_chunk = getOrInitRelativeChunk(chunks.size() - 1);
     auto *end_chunk_header = reinterpret_cast<SingleChunkMetadata *>(end_chunk);
@@ -147,7 +147,7 @@ void DiskQueue::push(const LinkData &data) {
     end_chunk_header->data.write(end_offset + total, end_chunk_header->data.second() + 1);
 }
 
-LinkData DiskQueue::pop() {
+DiscoveredLink DiskQueue::pop() {
     assert(metadata->num_created > metadata->num_deleted);
     char *start_chunk = getOrInitRelativeChunk(0);
     auto *start_chunk_header = reinterpret_cast<SingleChunkMetadata *>(start_chunk);
@@ -169,7 +169,8 @@ LinkData DiskQueue::pop() {
     const char *start = start_chunk + start_offset;
     uint32_t entry_size;
     memcpy(&entry_size, start, sizeof(uint32_t));
-    auto res = LinkData(start + sizeof(uint32_t), entry_size);
+    start += sizeof(uint32_t);
+    auto res = DiscoveredLink::read(start, start + entry_size);
     --_size;
 
     // committing write

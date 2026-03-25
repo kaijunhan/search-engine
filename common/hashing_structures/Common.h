@@ -14,6 +14,7 @@
 // YOUR CODE HERE
 uint64_t strHash(const char *key);
 uint64_t strHash(const Self::string &key);
+uint64_t strHash(const Self::string_view key);
 
 bool CompareEqual(const char *word1, const char *word2);
 bool CompareEqual(const Self::string &word1, const Self::string &word2);

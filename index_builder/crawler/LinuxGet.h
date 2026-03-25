@@ -5,14 +5,9 @@
 #include <netdb.h>
 #include <openssl/ssl.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/types.h>
 #include <unistd.h>
-#include <sys/time.h>
-
-
-
-
-
 
 Self::string buildGetHTTPReq(const char *host, const char *path);
 
@@ -45,6 +40,7 @@ class AddrInfoWrapper {
 class SocketWrapper {
 
   private:
+    Self::string *failure_reason;
     void socket_init();
     void socket_shutdown();
 
@@ -59,7 +55,7 @@ class SocketWrapper {
     SSL_CTX *ssl_ctx;
     SSL *ssl;
 
-    SocketWrapper(bool is_ssl_socket);
+    SocketWrapper(bool is_ssl_socket, Self::string *reason);
     ~SocketWrapper();
 
     bool connectToAddrInfo(addrinfo *address, const char *hostname);

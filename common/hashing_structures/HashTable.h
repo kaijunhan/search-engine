@@ -166,6 +166,8 @@ namespace Self {
             uniqueKeys = 0;
         }
 
+        size_t size() const { return uniqueKeys; }
+
         ~HashTable() {
             clear();
             delete[] buckets;

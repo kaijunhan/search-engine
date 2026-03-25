@@ -23,10 +23,6 @@ mkdir -p "$DISK_QUEUE_RECOVERY_TMP"
 mkdir -p "$FRONTIER_STORE_TMP"
 mkdir -p "$BLOOM_FILTER_TMP"
 
-if [ ! -d "$BUILD_DIR" ]; then
-    mkdir "$BUILD_DIR"
-fi
-
 rm -rf "$BUILD_DIR"
 mkdir -p "$BUILD_DIR"
 cd "$BUILD_DIR"
@@ -38,6 +34,8 @@ make
 cd ..
 
 "$TEST_DIR"/test_string
+"$TEST_DIR"/test_types
+"$TEST_DIR"/test_indexer
 "$TEST_DIR"/test_vector
 "$TEST_DIR"/test_hashtable
 "$TEST_DIR"/test_circular_buffer

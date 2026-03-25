@@ -5,7 +5,7 @@ set -e
 BUILD_DIR="build"
 FOLDER="./storage/working/"
 SEED="./storage/seed_list.txt"
-NUMBER=100
+NUMBER=10
 CHUNKS=2
 MACHINE=0
 TOTAL=1
@@ -50,20 +50,19 @@ if [ ! -d "$FOLDER" ]; then
     mkdir -p "$FOLDER"
 fi
 
-if [ ! -d "$BUILD_DIR" ]; then
-    mkdir "$BUILD_DIR"
-fi
-
 # use abs path since relative paths may break
 FOLDER=$(realpath "$FOLDER")
 SEED=$(realpath "$SEED")
 BUILD_DIR=$(realpath "$BUILD_DIR")
 
+rm -rf "$BUILD_DIR"
+mkdir -p "$BUILD_DIR"
+
 cd "$BUILD_DIR"
 
-cmake -DCMAKE_BUILD_TYPE=Debug ..
+cmake -DCMAKE_BUILD_TYPE=Release ..
 
-make
+make index
 
 # Builds the index for a search engine
 # Usage:

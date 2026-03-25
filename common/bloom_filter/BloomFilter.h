@@ -8,6 +8,8 @@
 
 class Bloomfilter {
   public:
+    inline static const uint32_t MAGIC_NUM = 0xABCD0123;
+
     Bloomfilter(int num_objects, double false_positive_rate);
 
     Bloomfilter(const Self::string &filepath);
@@ -38,8 +40,6 @@ class Bloomfilter {
     Self::vector<uint64_t> data;
     void setBit(size_t bit) { data[bit >> 6] |= (1ULL << (bit & 0x3F)); }
     bool getBit(size_t bit) const { return (data[bit >> 6] >> (bit & 0x3F)) & 1; }
-
-    inline static const uint32_t MAGIC_NUM = 0xABCD0123;
 
     inline size_t size_est(int num_obj, double false_positive_rate) {
         static double denom = pow(log(2), 2);

@@ -1,9 +1,9 @@
 #pragma once
 
+#include "GenericHashBlob.h"
 #include "VectorLib.h"
 #include "types.h"
 #include <cstdint>
-#include "GenericHashBlob.h"
 
 struct Post {
     uint32_t delta; // NOTE: use uint32_t for smaller size -> might overflow if word is rare
@@ -36,6 +36,15 @@ class PostingList {
 
     /**
      * EFFECT: writes representation of this posting list to buffer
+     * PostingList Disk Layout
+     * struct DiskHeader {
+     *   uint32_t num_doc_occurrences;
+     *   DocumentNumber prev_doc;
+     *   uint32_t num_skip_nodes;
+     *   uint32_t num_posts;
+     *  }
+     *  list of skipnodes
+     *  list of posts
      */
     static char *WritePostingList(char *buffer, char *bufferEnd, const PostingList &pl);
 
@@ -54,15 +63,3 @@ class PostingList {
 
 inline const Self::ValueSerializer<PostingList>
     PostingListSerializer(PostingList::PostingListBytesRequired, PostingList::WritePostingList);
-
-/**
-PostingList Disk Layout
-struct DiskHeader {
-  uint32_t num_doc_occurrences;
-  DocumentNumber prev_doc;
-  uint32_t num_skip_nodes;
-  uint32_t num_posts;
-}
-list of skipnodes
-list of posts
-*/

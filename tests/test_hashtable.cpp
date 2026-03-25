@@ -454,6 +454,116 @@ void testMoveAssignmentClearOldData() {
     std::cout << "testMoveAssignmentClearOldData passed\n";
 }
 
+void testSizeEmpty() {
+    HashTable<int, int> t(intEqual, intHash, 16);
+    assert(t.size() == 0);
+    std::cout << "testSizeEmpty passed\n";
+}
+
+void testSizeAfterInsert() {
+    HashTable<int, int> t(intEqual, intHash, 16);
+    for (int i = 0; i < 10; ++i)
+        t.Find(i, i * 10);
+    assert(t.size() == 10);
+    std::cout << "testSizeAfterInsert passed\n";
+}
+
+void testSizeNoDuplicates() {
+    HashTable<int, int> t(intEqual, intHash, 16);
+    for (int i = 0; i < 10; ++i)
+        t.Find(i, i);
+    // insert same keys again — size should not change
+    for (int i = 0; i < 10; ++i)
+        t.Find(i, i * 99);
+    assert(t.size() == 10);
+    std::cout << "testSizeNoDuplicates passed\n";
+}
+
+void testSizeAfterClear() {
+    HashTable<int, int> t(intEqual, intHash, 16);
+    for (int i = 0; i < 10; ++i)
+        t.Find(i, i);
+    assert(t.size() == 10);
+    t.clear();
+    assert(t.size() == 0);
+    std::cout << "testSizeAfterClear passed\n";
+}
+
+void testSizeAfterClearThenInsert() {
+    HashTable<int, int> t(intEqual, intHash, 16);
+    for (int i = 0; i < 10; ++i)
+        t.Find(i, i);
+    t.clear();
+    for (int i = 0; i < 5; ++i)
+        t.Find(i, i);
+    assert(t.size() == 5);
+    std::cout << "testSizeAfterClearThenInsert passed\n";
+}
+
+void testSizeAfterOptimize() {
+    HashTable<int, int> t(intEqual, intHash, 4);
+    for (int i = 0; i < 100; ++i)
+        t.Find(i, i);
+    assert(t.size() == 100);
+    t.Optimize();
+    assert(t.size() == 100); // size unchanged after optimize
+    std::cout << "testSizeAfterOptimize passed\n";
+}
+
+void testSizeMatchesGetUniqueKeys() {
+    HashTable<int, int> t(intEqual, intHash, 16);
+    for (int i = 0; i < 50; ++i)
+        t.Find(i, i);
+    assert(t.size() == t.GetUniqueKeys());
+    std::cout << "testSizeMatchesGetUniqueKeys passed\n";
+}
+
+void testSizeAfterMoveConstructor() {
+    HashTable<int, int> t(intEqual, intHash, 16);
+    for (int i = 0; i < 10; ++i)
+        t.Find(i, i);
+    HashTable<int, int> moved(std::move(t));
+    assert(moved.size() == 10);
+    assert(t.size() == 0);
+    std::cout << "testSizeAfterMoveConstructor passed\n";
+}
+
+void testSizeAfterMoveAssignment() {
+    HashTable<int, int> t(intEqual, intHash, 16);
+    for (int i = 0; i < 10; ++i)
+        t.Find(i, i);
+    HashTable<int, int> other(intEqual, intHash, 8);
+    for (int i = 0; i < 5; ++i)
+        other.Find(i, i);
+    other = std::move(t);
+    assert(other.size() == 10); // has t's data
+    assert(t.size() == 0);      // t is empty
+    std::cout << "testSizeAfterMoveAssignment passed\n";
+}
+
+void testSizeAfterCopyConstructor() {
+    HashTable<int, int> t(intEqual, intHash, 16);
+    for (int i = 0; i < 10; ++i)
+        t.Find(i, i);
+    HashTable<int, int> copy(t);
+    assert(copy.size() == 10);
+    assert(t.size() == 10); // original unchanged
+    std::cout << "testSizeAfterCopyConstructor passed\n";
+}
+
+void testSizeAfterCopyAssignment() {
+    HashTable<int, int> t(intEqual, intHash, 16);
+    for (int i = 0; i < 10; ++i)
+        t.Find(i, i);
+    HashTable<int, int> other(intEqual, intHash, 8);
+    for (int i = 0; i < 5; ++i)
+        other.Find(i, i);
+    other = t;
+    assert(other.size() == 10); // has t's data
+    assert(t.size() == 10);     // original unchanged
+    std::cout << "testSizeAfterCopyAssignment passed\n";
+}
+
 int main() {
     testFindInsert();
     testFindExisting();
@@ -491,6 +601,18 @@ int main() {
     testSelfMoveAssignment();
     testMoveAssignmentThenInsert();
     testMoveAssignmentClearOldData();
+
+    testSizeEmpty();
+    testSizeAfterInsert();
+    testSizeNoDuplicates();
+    testSizeAfterClear();
+    testSizeAfterClearThenInsert();
+    testSizeAfterOptimize();
+    testSizeMatchesGetUniqueKeys();
+    testSizeAfterMoveConstructor();
+    testSizeAfterMoveAssignment();
+    testSizeAfterCopyConstructor();
+    testSizeAfterCopyAssignment();
 
     std::cout << "\nAll HashTable tests passed!\n\n";
     return 0;
