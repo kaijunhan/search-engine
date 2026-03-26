@@ -42,5 +42,5 @@ IndexedLinkView LinksView::getUrl(uint32_t index) {return IndexedLinkView(nullpt
 // TODO: IndexChunkView -> memory map from filepath, check MAGIC_NUM, init LinksView &
 // DictionaryView
 IndexChunkView::IndexChunkView(const Self::string &filepath) : links(LinksView(nullptr)), dictionary(DictionaryView(nullptr)) {}
-const LinksView &IndexChunkView::getLinksView() { return links; }
-const DictionaryView &IndexChunkView::getDictionaryView() { return dictionary; }
+LinksView &IndexChunkView::getLinksView() { return links; }
+DictionaryView &IndexChunkView::getDictionaryView() { return dictionary; }

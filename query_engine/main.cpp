@@ -282,7 +282,6 @@ void *worker_thread(void *arg) {
     if (!task) return nullptr;
 
     IndexChunkView indexChunk(task->chunk_path);
-    DictionaryView dict = indexChunk.getDictionaryView();
 
     Constraint *root_ast = QueryCompiler::compileAST(task->query);
     if (!root_ast) {
@@ -290,8 +289,10 @@ void *worker_thread(void *arg) {
         return nullptr;
     }
 
-    //TODO: find matching documents w/ constraint solver
-    ConstraintSolver constraint_solver(root_ast, dict);
+    ConstraintSolver constraint_solver(root_ast, std::move(indexChunk));
+    while (std::optional<IndexedLinkView> matching_document = constraint_solver.getNextDocument()){
+        //TODO: do something with matching documents
+    }
 
     task->success = true;
     return nullptr;

@@ -58,8 +58,8 @@ Used to interface with index chunk
 class IndexChunkView {
   public:
     IndexChunkView(const Self::string &filepath);
-    const LinksView &getLinksView();
-    const DictionaryView &getDictionaryView();
+    LinksView &getLinksView();
+    DictionaryView &getDictionaryView();
 
   private:
     LinksView links;
