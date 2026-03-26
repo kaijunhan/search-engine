@@ -1,7 +1,7 @@
-#include "ISR.h"
 #include "QueryCompiler.h"
 #include "StringLib.h"
 #include "VectorLib.h"
+#include "index_views.h"
 #include <cassert>
 #include <fcntl.h>
 #include <fstream>
@@ -297,11 +297,8 @@ void *handle_request(void *talkSocket) {
 
                 Self::string query = UnencodeUrlEncoding(value.substr(0));
 
-                // TODO: load dictionary view
-                DictionaryView dict;
-
                 // Parse query string with compiler parser.
-                ISR *root_isr = QueryCompiler::compileISR(query, dict);
+                // ISR *root_isr = QueryCompiler::compileISR(query, dict);
 
                 // TODO: Use the parsed query to search for relevant documents and return results in
                 // JSON format

@@ -4,17 +4,6 @@
 #include <cstdint>
 #include <cstring>
 
-
-// Maintain disk header to store all the sizes
-#if 0
-struct DiskHeader {
-    uint32_t num_doc_occurrences;
-    DocumentNumber prev_doc;
-    uint32_t num_skip_nodes;
-    uint32_t num_posts;
-};
-#endif
-
 size_t PostingList::PostingListBytesRequired(const PostingList &pl) {
     size_t total = sizeof(PostingList::DiskHeader);
     total += pl.index.skip_nodes.size() * sizeof(Index::SkipNode);
@@ -29,11 +18,12 @@ char *PostingList::WritePostingList(char *buffer, char *bufferEnd, const Posting
     size_t needed = PostingListBytesRequired(pl);
     assert(buffer + needed <= bufferEnd);
 
-    DiskHeader header;
-    header.num_doc_occurrences = pl.num_doc_occurrences;
-    header.prev_doc = pl.prev_doc;
-    header.num_skip_nodes = static_cast<uint32_t>(pl.index.skip_nodes.size());
-    header.num_posts = static_cast<uint32_t>(pl.posts.size());
+    // TODO: Kai update for posting_list_size
+    DiskHeader header = DiskHeader{
+        .num_doc_occurrences = pl.num_doc_occurrences,
+        .num_skip_nodes = static_cast<uint32_t>(pl.index.skip_nodes.size()),
+        .num_posts = static_cast<uint32_t>(pl.posts.size()),
+    };
 
     // copy the header into buffer
     std::memcpy(buffer, &header, sizeof(DiskHeader));
@@ -56,7 +46,6 @@ char *PostingList::WritePostingList(char *buffer, char *bufferEnd, const Posting
 
     return buffer;
 }
-
 
 void PostingList::insertPost(WordPosition pos, DocumentNumber curr_doc) {
     const auto prev = posts.empty() ? 0 : posts.back().delta;

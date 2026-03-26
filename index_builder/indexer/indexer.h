@@ -28,9 +28,8 @@ class IndexChunkWriter {
      Fileoffset offsets[num_link_data + 1] <- used to index
      IndexedLink[offset[num_link_data]] <- Static rank data and urls laid out contiguously
      // start of dictionary
-     size_t num_docs                   // yes we have num_link_data and num_docs is redundant but
-     makes it easier to read off the disk size_t num_tokens size_t num_unique_tokens hash_blob
-     inverted_word_index
+     DictionaryDiskHeader info
+     generic hash_blob inverted_word_index
      */
     void write(const Self::string &filepath);
 

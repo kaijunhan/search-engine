@@ -1,4 +1,4 @@
-add_subdirectory(ISR)
+add_subdirectory(index_views)
 add_subdirectory(compiler)
 
 add_executable(query main.cpp)

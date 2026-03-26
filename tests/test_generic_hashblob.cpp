@@ -1,6 +1,6 @@
 #include "GenericHashBlobSerializers.h"
-#include "index_types.h"
 #include "StringLib.h"
+#include "index_types.h"
 #include <cassert>
 #include <cstring>
 #include <iostream>
@@ -391,7 +391,6 @@ void test_collision_handling() {
     GenericHashBlob::Discard(blob);
 }
 
-
 // ================================================================
 // Test 12: Posting List with GenericHashBlob::Create
 // ================================================================
@@ -416,11 +415,9 @@ void test_posting_list() {
         ASSERT_TRUE(r != nullptr);
 
         // read back the DiskHeader from the serialized value
-        const auto *header =
-            reinterpret_cast<const PostingList::DiskHeader *>(r->ValueDataPtr());
-        ASSERT_EQ(header->num_doc_occurrences, 1u);       // one unique document per posting list
-        ASSERT_EQ(header->prev_doc, (DocumentNumber)i);   // document number == i
-        ASSERT_EQ(header->num_posts, 2u);                 // two posts each
+        const auto *header = reinterpret_cast<const PostingList::DiskHeader *>(r->ValueDataPtr());
+        ASSERT_EQ(header->num_doc_occurrences, 1u); // one unique document per posting list
+        ASSERT_EQ(header->num_posts, 2u);           // two posts each
     }
 
     ASSERT_NULL(blob->Find("missing_key"));
@@ -438,7 +435,8 @@ void test_posting_list_file() {
 
     // Write phase
     {
-        HashTable<Self::string, PostingList> inverted_word_index(SelfStringEqual, SelfStringHash, 16);
+        HashTable<Self::string, PostingList> inverted_word_index(SelfStringEqual, SelfStringHash,
+                                                                 16);
 
         int num_tokens = 0;
         for (size_t i = 0; i < 5; i++) {
@@ -467,7 +465,6 @@ void test_posting_list_file() {
             const auto *header =
                 reinterpret_cast<const PostingList::DiskHeader *>(r->ValueDataPtr());
             ASSERT_EQ(header->num_doc_occurrences, 1u);
-            ASSERT_EQ(header->prev_doc, (DocumentNumber)i);
             ASSERT_EQ(header->num_posts, 2u);
         }
 
@@ -476,7 +473,6 @@ void test_posting_list_file() {
 
     remove(test_filename);
 }
-
 
 // ================================================================
 // Main

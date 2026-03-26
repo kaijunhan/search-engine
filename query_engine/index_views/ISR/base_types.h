@@ -1,0 +1,105 @@
+#pragma once
+
+#include "index_types.h"
+#include "types.h"
+#include "utf8.h"
+#include <cassert>
+
+class PostView {
+  public:
+    virtual WordPosition getStartLocation() const = 0;
+    virtual WordPosition getEndLocation() const = 0;
+};
+
+class WordView : public PostView {
+  public:
+    WordPosition getStartLocation() const override { return pos; }
+    WordPosition getEndLocation() const override { return pos; }
+    WordView(WordPosition n) : pos(n) {}
+
+  private:
+    friend class PostingListView;
+    WordPosition pos;
+};
+
+class PhraseView : public PostView {
+  public:
+    WordPosition getStartLocation() const override { return pos_start; }
+    WordPosition getEndLocation() const override { return pos_end; }
+    PhraseView(uint32_t start, uint32_t end) : pos_start(start), pos_end(end) {}
+
+  private:
+    friend class PhraseISR;
+    WordPosition pos_start;
+    WordPosition pos_end;
+};
+
+/**
+Class to represent a view over a PostingList
+ISRs will operate on this obj
+*/
+class PostingListView {
+  public:
+    /**
+     * EFFECT: updates curr_word to be >= <num> if possible and returns curr_word
+     */
+    const WordView *seek(WordPosition num) const; // TODO: Kai
+
+    // NOTE: getCurrent returns the last seen successful attempt for a seek or next
+    // if seek or next fail, getCurrent will NOT be updated
+    const WordView *getCurrent() const { return &curr_word; }
+
+    const WordView *next() {
+        if (next_post >= posts_end) {
+            return nullptr;
+        }
+        curr_word.pos += ReadUtf8(&next_post, posts_end); // adv the ptr
+        return &curr_word;
+    }
+
+    PostingListView(const uint8_t *buffer)
+        : curr_word(0), next_post(nullptr), header(nullptr), skip_nodes(nullptr),
+          posts_start(nullptr), posts_end(nullptr) {
+
+        header = reinterpret_cast<const PostingList::DiskHeader *>(buffer);
+        buffer += sizeof(PostingList::DiskHeader);
+
+        // Points to SkipNodes
+        if (header->num_skip_nodes > 0) {
+            skip_nodes = reinterpret_cast<const PostingList::Index::SkipNode *>(buffer);
+            buffer += header->num_skip_nodes * sizeof(PostingList::Index::SkipNode);
+        }
+        // Points to start of UTF-8 Posts
+        // Posts follow the header and skip nodes immediately
+        assert(header->num_posts > 0); // we can assume posting lists are non-empty
+
+        posts_start = reinterpret_cast<const Utf8 *>(buffer);
+        next_post = posts_start;
+        curr_word.pos += ReadUtf8(&next_post, posts_end);
+    }
+
+    const PostingList::DiskHeader *getHeaderInfo() const { return header; }
+
+  private:
+    WordView curr_word;
+    const Utf8 *next_post; // 1 past the curr post
+
+    // Zero-copy view members
+    const PostingList::DiskHeader *header;
+    const PostingList::Index::SkipNode *skip_nodes;
+    const Utf8 *posts_start;
+    const Utf8 *posts_end;
+};
+
+// ISR for each token has to be able to report its current location and attributes, and needs a
+// next() and seek() function. We also want a getStartNumber() and getEndNumber() function to know
+// the range of word numbers that this ISR covers
+class ISR {
+  public:
+    virtual const PostView *getCurrent() const = 0;
+    virtual const PostView *next() = 0;
+    virtual const PostView *seek(WordPosition num) = 0;
+    virtual WordPosition getStartLocation() const = 0;
+    virtual WordPosition getEndLocation() const = 0;
+    virtual ~ISR() = default;
+};

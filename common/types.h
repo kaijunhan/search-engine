@@ -7,8 +7,10 @@
 #include <iostream>
 #include <ostream>
 
-using WordPosition = std::size_t;
-using Fileoffset = std::size_t;
+// with ~2000 words per page, a 100k index chunk will be 200M words, well within 4B
+// uint32_t should suffice for WordPosition
+using WordPosition = uint32_t;
+using Fileoffset = std::size_t; // index chunk size might be > 4GB so we keep as size_t
 using DocumentNumber = uint32_t;
 
 constexpr uint16_t HTTPS_LEN = 8; // https:// (8)
@@ -287,3 +289,4 @@ struct StaticRankingData {
 
 using DiscoveredLink = LinkData<PreCrawlData>;
 using IndexedLink = LinkData<StaticRankingData>;
+using IndexedLinkView = LinkDataView<StaticRankingData>;

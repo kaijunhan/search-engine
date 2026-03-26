@@ -15,8 +15,8 @@ Represents a token and all its associated data
 class PostingList {
   public:
     struct DiskHeader {
+        uint32_t posting_list_size; // size in bytes of this posting list
         uint32_t num_doc_occurrences;
-        DocumentNumber prev_doc;
         uint32_t num_skip_nodes;
         uint32_t num_posts;
     };
@@ -57,8 +57,13 @@ class PostingList {
 
   private:
     uint32_t num_doc_occurrences;
-    DocumentNumber prev_doc;
+    DocumentNumber prev_doc;  // only needed for counting, don't write to memory
     Self::vector<Post> posts; // ptr to start of all posts
+};
+
+struct DictionaryDiskHeader {
+    std::size_t num_tokens;
+    std::size_t num_unique_tokens;
 };
 
 inline const Self::ValueSerializer<PostingList>

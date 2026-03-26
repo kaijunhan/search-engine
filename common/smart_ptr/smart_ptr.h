@@ -11,6 +11,12 @@ namespace Self {
 
         T *get() const { return data; }
 
+        T *release() {
+            T *tmp = data;
+            data = nullptr;
+            return tmp;
+        }
+
         UniquePtr() : data(nullptr) {}
         ~UniquePtr() { delete data; }
         // delete copy constructor and copy assignment
@@ -26,6 +32,18 @@ namespace Self {
                 data = other.data;
                 other.data = nullptr;
             }
+            return *this;
+        }
+
+        // Converting move constructor: allows UniquePtr<Derived> -> UniquePtr<Base>
+        template <class U>
+        UniquePtr(UniquePtr<U> &&other) noexcept : data(other.release()) {}
+
+        template <class U>
+        UniquePtr<T> &operator=(UniquePtr<U> &&other) noexcept {
+            if (data != nullptr)
+                delete data;
+            data = other.release();
             return *this;
         }
 

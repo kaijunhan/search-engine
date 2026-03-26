@@ -11,4 +11,5 @@ target_link_libraries(compiler_lib
     PUBLIC
         common
         isr_lib
+        index_view_lib
 )
