@@ -20,6 +20,11 @@ unsigned EndDocISR::getDocumentLength() {
     return static_cast<unsigned>(current_end - previous->getStartLocation());
 }
 
+WordPosition EndDocISR::getDocumentStart() {
+    // TODO
+    return 0;
+}
+
 unsigned EndDocISR::getTitleLength() { return 0; }
 
 unsigned EndDocISR::getUrlLength() { return 0; }
@@ -30,12 +35,12 @@ unsigned EndDocISR::getUrlLength() { return 0; }
 ##########################################################
 */
 
-//TODO: De-dupe
-PostView* OrISR::seek(WordPosition num){
-    PostView* match = nullptr;
-    for (size_t i = 0; i < terms.size(); ++i){
-        PostView* option = terms[i]->seek(num);
-        if (option && (!match || option->getStartLocation() < match->getStartLocation()) ){
+// TODO: De-dupe
+PostView *OrISR::seek(WordPosition num) {
+    PostView *match = nullptr;
+    for (size_t i = 0; i < terms.size(); ++i) {
+        PostView *option = terms[i]->seek(num);
+        if (option && (!match || option->getStartLocation() < match->getStartLocation())) {
             match = option;
             nearestTermIndex = i;
             valid = true;

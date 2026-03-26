@@ -4,6 +4,7 @@
 #include "types.h"
 #include "utf8.h"
 #include <cassert>
+#include <optional>
 
 class PostView {
   public:
@@ -48,6 +49,23 @@ class PostingListView {
     // NOTE: getCurrent returns the last seen successful attempt for a seek or next
     // if seek or next fail, getCurrent will NOT be updated
     const WordView *getCurrent() const { return &curr_word; }
+
+    std::optional<WordView> getPrev() const {
+        if (next_post == posts_start) {
+            return std::nullopt;
+        }
+        auto tmp = PreviousUtf8(next_post, posts_start);
+        return WordView(curr_word.pos - GetUtf8(next_post, posts_end));
+    }
+
+    const WordView *prev() {
+        if (next_post == posts_start) {
+            return nullptr;
+        }
+        next_post = PreviousUtf8(next_post, posts_start);
+        curr_word.pos -= GetUtf8(next_post, posts_end); // don't adv ptr
+        return &curr_word;
+    }
 
     const WordView *next() {
         if (next_post >= posts_end) {

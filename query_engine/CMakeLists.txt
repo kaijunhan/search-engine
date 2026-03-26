@@ -1,5 +1,6 @@
 add_subdirectory(index_views)
 add_subdirectory(compiler)
+add_subdirectory(constraint_solver)
 
 add_executable(query main.cpp)
 
@@ -8,6 +9,7 @@ target_link_libraries(query
         common
         compiler_lib
         isr_lib
+        constraint_solver_lib
 )
 
 set_target_properties(query PROPERTIES
