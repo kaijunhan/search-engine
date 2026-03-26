@@ -439,6 +439,23 @@ namespace Self {
             arr[_size] = '\0';
         }
 
+        Self::vector<Self::string> split(char c) {
+            Self::vector<Self::string> items;
+
+            size_t start = 0;
+            size_t idx = this->find(c);
+            while(idx != Self::string::npos) {
+                items.emplaceBack(this->substr(start, idx));
+                start = idx + 1;
+                this->find(c, start);
+            }
+
+            items.emplaceBack(this->substr(start));
+
+
+            return items;
+        }
+
         void clear() { resize(0); }
 
       private:
