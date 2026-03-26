@@ -1,9 +1,10 @@
 #include "ranker.h"
+#include "tokenstream.h"
 
 extern uint64_t timelimit;
 
 
-uint32_t CalculateScore::operator()(LinkData &page1, LinkData &page2) {
+uint32_t CalculateScore::operator()(PageObject &page1, PageObject &page2) {
 
     /*
     TODO: Complete the scoring function
@@ -22,7 +23,22 @@ void* start_timer(void *arg) {
 }
 
 
-QueryRanker::QueryRanker() : is_dead(false) {}
+QueryRanker::QueryRanker(Self::string &query) {
+
+    TokenStream stream(query);
+    Self::string token;
+
+    while(!stream.empty()) {
+        if(stream.TryToTakeWord(token)) {
+            flattened_query += token;
+            flattened_query += " ";
+        } else {
+            stream.TryToTakeNonWord(token);
+        }
+    }
+
+
+}
 
 /*
 NOTE:
@@ -34,7 +50,7 @@ void QueryRanker::start_query() {
     pthread_create(&timer_thread, NULL, start_timer, &is_dead);
 }
 
-void QueryRanker::push_page(LinkData &&page) {
+void QueryRanker::push_page(PageObject &&page) {
     if(!is_dead) {
         queue_mutex.lock();
         pq.emplace(page);
@@ -48,9 +64,9 @@ void QueryRanker::stop_query() {
     //TODO: Signal a CV if need be for the front end
 }
 
-std::vector<LinkData> QueryRanker::get_results(uint32_t num_results) {
+std::vector<PageObject> QueryRanker::get_results(uint32_t num_results) {
 
-    std::vector<LinkData> results;
+    std::vector<PageObject> results;
 
     uint32_t pq_len = pq.size();
 

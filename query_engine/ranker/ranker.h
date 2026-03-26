@@ -7,13 +7,14 @@
 #include <vector>
 #include <queue>
 #include <algorithm>
+#include <StringLib.h>
 
 //NOTE: SET THIS MANUALLY
 extern const uint64_t TIMELIMIT = 0;
 
 class CalculateScore {
 
-    uint32_t operator()(LinkData &page1, LinkData &page2);
+    uint32_t operator()(PageObject &page1, PageObject &page2);
 
 };
 
@@ -22,16 +23,17 @@ class CalculateScore {
 class QueryRanker {
   private:
     std::atomic<bool> is_dead;
-    Mutex queue_mutex;
-    std::priority_queue<LinkData, std::vector<LinkData>, CalculateScore> pq;
+    Self::string flattened_query;
+    Self::Mutex queue_mutex;
+    std::priority_queue<PageObject, std::vector<PageObject>, CalculateScore> pq;
 
   public:
 
-    QueryRanker();
+    QueryRanker(Self::string &query);
 
 
     void start_query();
-    void push_page(LinkData &&page);
+    void push_page(PageObject &&page);
     void stop_query();
-    std::vector<LinkData> get_results(uint32_t num_results);
+    std::vector<PageObject> get_results(uint32_t num_results);
 };
