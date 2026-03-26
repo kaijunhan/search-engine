@@ -3,6 +3,10 @@
 #include "VectorLib.h"
 #include "index_views.h"
 #include <cassert>
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <dirent.h>
 #include <fcntl.h>
 #include <fstream>
 #include <iostream>
@@ -14,6 +18,8 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <vector>
+#include "ConstraintSolver.h"
 
 using std::cerr;
 using std::endl;
@@ -28,6 +34,15 @@ struct SearchQuery {
     Self::string key;
     Self::string value;
 };
+
+struct ChunkSearchTask {
+    Self::string chunk_path;
+    size_t matched_docs = 0;
+    bool success = false;
+    Self::string query;
+};
+
+static constexpr uint32_t INDEX_CHUNK_MAGIC = 0x0498EEC5;
 
 char *RootDirectory;
 
@@ -227,6 +242,61 @@ void sendall(int sock, Self::string &msg) {
     }
 }
 
+std::vector<Self::string> get_index_chunk_files() {
+    std::vector<Self::string> paths;
+
+    std::vector<Self::string> directories;
+    directories.push_back(Self::string(RootDirectory) + "/storage/working/index");
+
+    for (const auto &dir_path : directories) {
+        DIR *dir = opendir(dir_path.cstr());
+        if (!dir) continue;
+
+        struct dirent *entry;
+        while ((entry = readdir(dir)) != nullptr) {
+            if (!entry->d_name || entry->d_name[0] == '.') {
+                continue;
+            }
+
+            Self::string full_path = dir_path + "/" + entry->d_name;
+
+            FILE *f = fopen(full_path.cstr(), "rb");
+            if (!f) continue;
+
+            uint32_t magic = 0;
+
+            if (fread(&magic, sizeof(magic), 1, f) == 1 && magic == INDEX_CHUNK_MAGIC) {
+                paths.push_back(std::move(full_path));
+            }
+            fclose(f);
+        }
+
+        closedir(dir);
+    }
+
+    return paths;
+}
+
+void *worker_thread(void *arg) {
+    auto *task = reinterpret_cast<ChunkSearchTask *>(arg);
+    if (!task) return nullptr;
+
+    IndexChunkView indexChunk(task->chunk_path);
+    DictionaryView dict = indexChunk.getDictionaryView();
+
+    Constraint *root_ast = QueryCompiler::compileAST(task->query);
+    if (!root_ast) {
+        task->success = false;
+        return nullptr;
+    }
+
+    //TODO: find matching documents w/ constraint solver
+    ConstraintSolver constraint_solver(root_ast, dict);
+
+    task->success = true;
+    return nullptr;
+}
+
 void *handle_request(void *talkSocket) {
     int *temp_socket = reinterpret_cast<int *>(talkSocket);
     int talkSocketId = *temp_socket;
@@ -280,7 +350,6 @@ void *handle_request(void *talkSocket) {
     if (action == "GET" && SafePath(path.cstr())) {
 
         for (size_t i = 0; i < query_items.size(); ++i) {
-            // TODO: Do we need to check other parts of the search query?
             if (query_items[i].key == "q") {
 
                 Self::string value(std::move(query_items[i].value));
@@ -292,16 +361,34 @@ void *handle_request(void *talkSocket) {
                     }
                 }
 
-                // Self::string query =
-                //     UnencodeUrlEncoding(value.substr(0, value.find_first_of("\r\n")));
-
                 Self::string query = UnencodeUrlEncoding(value.substr(0));
 
-                // Parse query string with compiler parser.
-                // ISR *root_isr = QueryCompiler::compileISR(query, dict);
+                std::vector<Self::string> index_chunk_files = get_index_chunk_files();
 
-                // TODO: Use the parsed query to search for relevant documents and return results in
-                // JSON format
+                std::vector<ChunkSearchTask> thread_args;
+                thread_args.reserve(index_chunk_files.size());
+
+                for (const Self::string &chunk_path : index_chunk_files) {
+                    ChunkSearchTask task;
+                    task.chunk_path = chunk_path;
+                    task.query = query;
+                    thread_args.push_back(std::move(task));
+                }
+
+                std::vector<pthread_t> threads(thread_args.size());
+                for (size_t chunk_idx = 0; chunk_idx < thread_args.size(); ++chunk_idx) {
+                    pthread_create(&threads[chunk_idx], nullptr, worker_thread, &thread_args[chunk_idx]);
+                }
+
+                for (size_t chunk_idx = 0; chunk_idx < threads.size(); ++chunk_idx) {
+                    pthread_join(threads[chunk_idx], nullptr);
+                }
+
+                for (const auto &task : thread_args) {
+                    if (task.success) {
+                        //TODO: aggregate results from threads and write to response
+                    }
+                }
 
                 Self::string response;
                 size_t size = 0;

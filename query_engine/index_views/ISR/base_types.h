@@ -44,7 +44,7 @@ class PostingListView {
     /**
      * EFFECT: updates curr_word to be >= <num> if possible and returns curr_word
      */
-    const WordView *seek(WordPosition num) const; // TODO: Kai
+    const WordView *seek(WordPosition num) const {return nullptr;} // TODO: Kai
 
     // NOTE: getCurrent returns the last seen successful attempt for a seek or next
     // if seek or next fail, getCurrent will NOT be updated

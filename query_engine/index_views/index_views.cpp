@@ -34,6 +34,13 @@ std::optional<PostingListView> DictionaryView::readPostingList(const char *token
 }
 
 // TODO: LinksView -> init from a given buffer
+LinksView::LinksView(const uint8_t *ptr) : start(ptr) {}
+uint32_t LinksView::getNumUrls() {return 0;}
+IndexedLinkView LinksView::getUrl(uint32_t index) {return IndexedLinkView(nullptr, nullptr);}
+
 
 // TODO: IndexChunkView -> memory map from filepath, check MAGIC_NUM, init LinksView &
 // DictionaryView
+IndexChunkView::IndexChunkView(const Self::string &filepath) : links(LinksView(nullptr)), dictionary(DictionaryView(nullptr)) {}
+const LinksView &IndexChunkView::getLinksView() { return links; }
+const DictionaryView &IndexChunkView::getDictionaryView() { return dictionary; }
