@@ -8,6 +8,7 @@
 #include <queue>
 #include <algorithm>
 #include <StringLib.h>
+#include <VectorLib.h>
 
 //NOTE: SET THIS MANUALLY
 extern const uint64_t TIMELIMIT = 0;
@@ -24,7 +25,14 @@ class QueryRanker {
   private:
     std::atomic<bool> is_dead;
     Self::string flattened_query;
+    
+    Self::Mutex buffer_mutex;
     Self::Mutex queue_mutex;
+    
+    //Intermediate page objects inserted in buffer to calculate dynamic score
+    Self::vector<PageObject> buffer;
+
+    //After dynamic score calculated, they are pushed to the priority queue
     std::priority_queue<PageObject, std::vector<PageObject>, CalculateScore> pq;
 
   public:

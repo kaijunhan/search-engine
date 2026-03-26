@@ -53,7 +53,7 @@ void QueryRanker::start_query() {
 void QueryRanker::push_page(PageObject &&page) {
     if(!is_dead) {
         queue_mutex.lock();
-        pq.emplace(page);
+        buffer.emplaceBack(page);
         queue_mutex.unlock();   
     }
     
