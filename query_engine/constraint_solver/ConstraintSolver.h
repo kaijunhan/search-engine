@@ -1,5 +1,8 @@
-#include "ISR.h"
+#pragma once
+
 #include "Node.h"
+#include "index_views.h"
+#include "smart_ptr.h"
 #include <cassert>
 
 struct DocBoundaries {
@@ -25,11 +28,11 @@ class ConstraintSolver {
     // object in with current document info Returns: true if successful, false if not
     bool getNextDocument(DocBoundaries &doc);
 
-    ~ConstraintSolver();
+    ~ConstraintSolver() = default;
 
   private:
-    ISR *root = nullptr;
-    EndDocISR *endDocISR = nullptr;
+    Self::UniquePtr<ISR> root;
+    Self::UniquePtr<EndDocISR> endDocISR;
     DocBoundaries current_doc;
     bool valid = false;
 

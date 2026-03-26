@@ -1,12 +1,11 @@
 #include "ConstraintSolver.h"
+#include "leaf_ISR.h"
+#include "smart_ptr.h"
 
-ConstraintSolver::ConstraintSolver(const Constraint *ast_node, const DictionaryView &dict) {
-    if (!(root = ast_node->genISR(dict))) {
-        return;
-    }
-    if (!(endDocISR = dict.openEndDocISR())) {
-        delete root;
-        root = nullptr;
+ConstraintSolver::ConstraintSolver(const Constraint *ast_node, const DictionaryView &dict)
+    : root(UniquePtr<ISR>()), endDocISR(UniquePtr<EndDocISR>()), current_doc(), valid(false) {
+    if (!(root = ast_node->genISR(dict)) ||
+        !(endDocISR = UniquePtr<EndDocISR>::make(dict.openEndDocISR()))) {
         return;
     }
     root->seek(0);
@@ -37,11 +36,6 @@ bool ConstraintSolver::getNextDocument(DocBoundaries &doc) {
     doc.start = current_doc.start;
     doc.stop = current_doc.stop;
     return true;
-}
-
-ConstraintSolver::~ConstraintSolver() {
-    delete root;
-    delete endDocISR;
 }
 
 void ConstraintSolver::setCurrentDocument() {

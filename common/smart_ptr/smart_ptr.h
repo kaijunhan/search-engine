@@ -52,6 +52,8 @@ namespace Self {
             return UniquePtr<T>(new T(std::forward<Args>(args)...));
         }
 
+        operator bool() const { return data == nullptr; }
+
       private:
         explicit UniquePtr(T *ptr) : data(ptr) {}
         T *data;
