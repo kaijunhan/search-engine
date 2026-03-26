@@ -226,7 +226,7 @@ int SocketWrapper::read_until_header_end(Self::string &buffer) {
             return -1;
         }
         buffer.pushBack(buf);
-        if(buffer.size() >= MAX_BYTES_ALLOWED) {
+        if (buffer.size() >= MAX_BYTES_ALLOWED) {
             *failure_reason = "Content Length exceeds MAX_BYTES_ALLOWED";
             return -1;
         }
@@ -319,7 +319,7 @@ Self::string gzip_decompress(Self::string &buff, Self::string *failure_reason) {
 
     inflateEnd(&strm);
 
-    if(decompressed.size() >= MAX_BYTES_ALLOWED) {
+    if (decompressed.size() >= MAX_BYTES_ALLOWED) {
         *failure_reason = "size of unzipped file exceed MAX_BYTES_ALLOWED";
         return "";
     }
@@ -377,7 +377,7 @@ Self::string SocketWrapper::recvData(Self::string &redirect_link) {
     if (!content_length_result.empty()) {
 
         uint32_t content_length = std::atoi(content_length_result.cstr());
-        if(content_length >= MAX_BYTES_ALLOWED) {
+        if (content_length >= MAX_BYTES_ALLOWED) {
             *failure_reason = "Content-Length exceeds MAX_BYTES_ALLOWED";
             return "";
         }

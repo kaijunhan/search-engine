@@ -50,5 +50,6 @@ pwd # ./search-engine/build <- ensure you are in the build directory
     - **html-parser/**: Handles parsing of HTML content.
     - **indexer/**: Manages indexing of crawled data.
 - **query_engine/**: Main entry point for running queries
-    - **TBD**
+    - **ISR/**: Contains code for index stream readers
+    - **compiler/**: Compiles query into tree of ISRs
 - **storage/**: Artifacts like URLs or inverted-index go here

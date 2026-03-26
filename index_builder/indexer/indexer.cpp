@@ -100,12 +100,14 @@ void IndexChunkWriter::write(const Self::string &filepath) {
     }
 
     // write dictionary info
-    fwrite(&num_tokens, sizeof(std::size_t), 1, f);
-    size_t unique_tokens = inverted_word_index.GetUniqueKeys();
-    fwrite(&unique_tokens, sizeof(std::size_t), 1, f);
+    DictionaryDiskHeader header{
+        .num_tokens = num_tokens,
+        .num_unique_tokens = inverted_word_index.GetUniqueKeys(),
+    };
+    fwrite(&header, sizeof(DictionaryDiskHeader), 1, f);
 
-    long offset =
-        ftell(f); // returns the current byte pos which GenericHashFile will use to write the blob
+    // returns the current byte pos which GenericHashFile will use to write the blob
+    long offset = ftell(f);
     fclose(f);
 
     inverted_word_index.Optimize();

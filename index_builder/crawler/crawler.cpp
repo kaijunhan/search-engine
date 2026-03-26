@@ -31,10 +31,10 @@ Self::string Crawler::crawl(const Self::string &link) {
 
         try {
             auto conn_socket = SocketWrapper(is_ssl, &failure_reason);
-            if(!conn_socket.connectToAddrInfo(addr_info.head_addr, url.Host)) {
+            if (!conn_socket.connectToAddrInfo(addr_info.head_addr, url.Host)) {
                 return "";
             }
-            
+
             // Send a GET message.
             auto response = buildGetHTTPReq(url.Host, url.Path);
             if (!conn_socket.sendData(response)) {
@@ -50,8 +50,6 @@ Self::string Crawler::crawl(const Self::string &link) {
             std::cerr << e.what();
             return "";
         }
-
-        
     }
 
     return buffer;

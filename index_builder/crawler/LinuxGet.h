@@ -5,14 +5,9 @@
 #include <netdb.h>
 #include <openssl/ssl.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/types.h>
 #include <unistd.h>
-#include <sys/time.h>
-
-
-
-
-
 
 Self::string buildGetHTTPReq(const char *host, const char *path);
 
@@ -59,7 +54,6 @@ class SocketWrapper {
     bool is_ssl;
     SSL_CTX *ssl_ctx;
     SSL *ssl;
-    
 
     SocketWrapper(bool is_ssl_socket, Self::string *reason);
     ~SocketWrapper();

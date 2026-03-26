@@ -1,5 +1,7 @@
+#include "QueryCompiler.h"
 #include "StringLib.h"
 #include "VectorLib.h"
+#include "index_views.h"
 #include <cassert>
 #include <fcntl.h>
 #include <fstream>
@@ -13,16 +15,19 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-using namespace std;
+using std::cerr;
+using std::endl;
+using std::to_string;
 
+Self::string query = "+(cat OR \"red fox\") AND -(dog || wolf) bird \"polar bear\"";
+
+// curl -v "http://127.0.0.1:8080/search?q=cat+bird"
 #define MIME_SIZE 66
 
 struct SearchQuery {
     Self::string key;
     Self::string value;
 };
-
-
 
 char *RootDirectory;
 
@@ -146,33 +151,26 @@ int HexLiteralCharacter(char c) {
     return i;
 }
 
-Self::string UnencodeUrlEncoding(Self::string &&path) {
+Self::string UnencodeUrlEncoding(const Self::string &path) {
 
-    const char *start = path.cstr(), *from = start;
     Self::string result;
-    char c, d;
+    result.reserve(path.size());
 
-    while ((c = *from++) != 0)
-        if (c == '%') {
-            c = *from;
-            if (c) {
-                d = *++from;
-                if (d) {
-                    int i, j;
-                    i = HexLiteralCharacter(c);
-                    j = HexLiteralCharacter(d);
-                    if (i >= 0 && j >= 0) {
-                        from++;
-                        result += (char)(i << 4 | j);
-                    } else {
+    for (size_t index = 0; index < path.size(); ++index) {
+        char c = path[index];
+        if (c == '%' && index + 2 < path.size()) {
+            int high = HexLiteralCharacter(path[index + 1]);
+            int low = HexLiteralCharacter(path[index + 2]);
 
-                        result += '%';
-                        from--;
-                    }
-                }
+            if (high >= 0 && low >= 0) {
+                result += (char)((high << 4) | low);
+                index += 2;
+                continue;
             }
-        } else
-            result += c;
+        }
+
+        result += c;
+    }
 
     return result;
 }
@@ -236,7 +234,7 @@ void *handle_request(void *talkSocket) {
 
     Self::string request_header;
     char buf;
-    string bufStr;
+    Self::string bufStr;
 
     while (!(request_header.size() >= 2 && (request_header[request_header.size() - 2] == '\r' &&
                                             request_header[request_header.size() - 1] == '\n'))) {
@@ -269,8 +267,11 @@ void *handle_request(void *talkSocket) {
         SearchQuery item;
         item.key = search_query.substr(0, search_query.find('='));
         size_t end = search_query.find_first_of(" &\r\n");
-        item.value = search_query.substr(search_query.find('='), end);
+        item.value = search_query.substr(search_query.find('=') + 1, end);
         query_items.emplaceBack(item);
+
+        if (end == Self::string::npos)
+            break;
 
         search_query = search_query.substr(end + 1);
         key_delimiter = search_query.find('=');
@@ -279,29 +280,29 @@ void *handle_request(void *talkSocket) {
     if (action == "GET" && SafePath(path.cstr())) {
 
         for (size_t i = 0; i < query_items.size(); ++i) {
-            //TODO: Do we need to check other parts of the search query?
+            // TODO: Do we need to check other parts of the search query?
             if (query_items[i].key == "q") {
 
                 Self::string value(std::move(query_items[i].value));
 
-                //how+to+check+get+requests+sent+by+your+browser+that+have+%26+in+them
-                Self::string query = "";
-                size_t word_delimiter = value.find('+');
-
-                while(word_delimiter != Self::string::npos) {
-                    //we have multiple terms in the search query
-                    query += value.substr(0, word_delimiter);
-                    value = value.substr(word_delimiter + 1);
-
+                // Decode query: '+' => space, then percent-decoding
+                for (size_t j = 0; j < value.size(); ++j) {
+                    if (value[j] == '+') {
+                        value[j] = ' ';
+                    }
                 }
-                //
-                query += UnencodeUrlEncoding(value.substr(0, value.find_first_of("\r\n")));
-                
 
-                //TODO: Pass the query string to query compiler here
+                // Self::string query =
+                //     UnencodeUrlEncoding(value.substr(0, value.find_first_of("\r\n")));
 
+                Self::string query = UnencodeUrlEncoding(value.substr(0));
 
-                // TODO: Change the response that will be sent to the front-end
+                // Parse query string with compiler parser.
+                // ISR *root_isr = QueryCompiler::compileISR(query, dict);
+
+                // TODO: Use the parsed query to search for relevant documents and return results in
+                // JSON format
+
                 Self::string response;
                 size_t size = 0;
                 response += "HTTP/1.1 200 OK\r\n";
