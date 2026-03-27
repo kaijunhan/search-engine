@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>OpenAI</title>
+</head>
+<body>
+  <h1>OpenAI</h1>
+  <input id="q" type="text" placeholder="Search OpenAI..." size="50">
+  <button onclick="doSearch()">Search</button>
+  <pre id="results"></pre>
+
+  <script>
+    const SERVER = "http://127.0.0.1:8080"; // match your port
+
+    async function doSearch() {
+      const q = document.getElementById("q").value;
+      const url = `${SERVER}/search?q=${encodeURIComponent(q)}`;
+      try {
+        const res = await fetch(url);
+        const text = await res.text();
+        document.getElementById("results").textContent = text;
+      } catch (e) {
+        document.getElementById("results").textContent = "Error: " + e;
+      }
+    }
+  </script>
+</body>
+</html>

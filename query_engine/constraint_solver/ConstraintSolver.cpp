@@ -1,41 +1,42 @@
 #include "ConstraintSolver.h"
-#include "leaf_ISR.h"
-#include "smart_ptr.h"
 
-ConstraintSolver::ConstraintSolver(const Constraint *ast_node, const DictionaryView &dict)
-    : root(UniquePtr<ISR>()), endDocISR(UniquePtr<EndDocISR>()), current_doc(), valid(false) {
-    if (!(root = ast_node->genISR(dict)) ||
-        !(endDocISR = UniquePtr<EndDocISR>::make(dict.openEndDocISR()))) {
+ConstraintSolver::ConstraintSolver(const Self::string &query, IndexChunkView &&index_chunk)
+    : root(UniquePtr<ISR>()), endDocISR(UniquePtr<EndDocISR>()), valid(false),
+      index_view(std::move(index_chunk)) {
+
+    const DictionaryView &dict = index_view.getDictionaryView();
+    std::optional<Self::UniquePtr<ISR>> isr = QueryCompiler::compileISR(query, dict);
+    if (!isr) {
+        return;
+    }
+    root = std::move(isr.value());
+
+    if (!(endDocISR = UniquePtr<EndDocISR>::make(dict.openEndDocISR()))) {
         return;
     }
     root->seek(0);
     setCurrentDocument();
 }
 
-bool ConstraintSolver::getCurrentDocument(DocBoundaries &doc) {
+std::optional<IndexedLinkView> ConstraintSolver::getNextDocument() {
     if (!valid) {
-        return false;
+        return std::nullopt;
     }
-    doc.start = current_doc.start;
-    doc.stop = current_doc.stop;
-    return true;
-}
+    const DocumentNumber prev_id = doc_id;
+    const WordPosition prev_start = start_pos;
+    const DocumentNumber prev_end = stop_pos;
 
-bool ConstraintSolver::getNextDocument(DocBoundaries &doc) {
-    if (!valid) {
-        return false;
-    }
-    if (!root->seek(current_doc.stop + 1)) {
+    // Shift internal state to next document
+    if (!root->seek(stop_pos + 1)) {
         valid = false;
-        return false;
     }
     setCurrentDocument();
-    if (!valid) {
-        return false;
-    }
-    doc.start = current_doc.start;
-    doc.stop = current_doc.stop;
-    return true;
+
+    // Probably temporary solution until PageObject is ironed out
+    IndexedLinkView res = index_view.getLinksView().getUrl(prev_id);
+    res.first_word_pos = prev_start;
+    res.end_doc_pos = stop_pos;
+    return res;
 }
 
 void ConstraintSolver::setCurrentDocument() {
@@ -44,7 +45,7 @@ void ConstraintSolver::setCurrentDocument() {
         return;
     }
     valid = true;
-    current_doc.stop =
-        endDocISR->getStartLocation(); //"start location" meaning location of end doc token
-    current_doc.start = endDocISR->getDocumentStart();
+    stop_pos = endDocISR->getStartLocation(); //"start location" meaning location of end doc token
+    start_pos = endDocISR->getDocumentStart();
+    doc_id = endDocISR->getDocumentNumber();
 }
