@@ -19,74 +19,62 @@ class CompositeISR : public ISR {
   protected:
     CompositeISR() : startLocation(0), endLocation(0) {}
     CompositeISR(Self::vector<UniquePtr<ISR>> &&terms_in)
-        : terms(std::move(terms_in)), startLocation(0), endLocation(0) {}
+        : terms(std::move(terms_in)), startLocation(0), endLocation(0), nearestTermIndex(0), valid(false) {}
     ~CompositeISR() override = default;
     Self::vector<UniquePtr<ISR>> terms;
     WordPosition startLocation;
     WordPosition endLocation;
+    size_t nearestTermIndex;
+    bool valid;
 };
 
 // An OrISR simply merge the streams. No need to pay attention to document boundaries
 class OrISR : public CompositeISR {
   public:
-    OrISR(Self::vector<UniquePtr<ISR>> &&terms_in)
-        : CompositeISR(std::move(terms_in)), nearestTermIndex(0), valid(false) {}
-    ~OrISR() override;
+    OrISR(Self::vector<UniquePtr<ISR>> &&terms_in): CompositeISR(std::move(terms_in)) {}
+    ~OrISR() override = default;
     const PostView *getCurrent() const override;
     const PostView *next() override;
     const PostView *seek(WordPosition num) override;
     // seek past all ISRS to the first occurence just past the end of the current doc
     // PostView *NextDocument() { return seek( DocumentEnd->GetEndLocation()+1); }
-
-  private:
-    size_t nearestTermIndex;
-    bool valid;
-};
-
-class AndISR : public CompositeISR {
-  public:
-    AndISR(Self::vector<UniquePtr<ISR>> &&terms_in, EndDocISR &&end_doc_isr)
-        : CompositeISR(std::move(terms_in)), documentEndISR(std::move(end_doc_isr)),
-          nearestTermIndex(0), valid(false) {}
-    ~AndISR() override;
-    const PostView *getCurrent() const override;
-    const PostView *next() override { return seek(startLocation + 1); }
-    const PostView *seek(WordPosition num) override;
-
-  private:
-    EndDocISR documentEndISR;
-    size_t nearestTermIndex;
-    bool valid;
 };
 
 class ContainerISR : public CompositeISR {
   public:
-    ContainerISR(UniquePtr<ISR> contained = UniquePtr<ISR>(),
-                 UniquePtr<ISR> excluded = UniquePtr<ISR>())
-        : Contained(std::move(contained)), Excluded(std::move(excluded)), count_contained(0),
-          count_excluded(0) {}
+    ContainerISR(Self::vector<UniquePtr<ISR>> &&contained,
+                 EndDocISR &&end_doc_isr,
+                 Self::vector<UniquePtr<ISR>> &&excluded = Self::vector<UniquePtr<ISR>>())
+        : CompositeISR(std::move(contained)), excluded(std::move(excluded)), 
+        documentEndISR(std::move(end_doc_isr)), count_contained(0), count_excluded(0) {}
     ~ContainerISR() override = default;
-    const PostView *getCurrent() const override { return nullptr; }
-    const PostView *next() override { return nullptr; }
-    const PostView *seek(WordPosition num) override { return nullptr; }
+    const PostView *getCurrent() const override;
+    const PostView *next() override;
+    const PostView *seek(WordPosition num) override;
 
   private:
-    UniquePtr<ISR> Contained;
-    UniquePtr<ISR> Excluded;
+    Self::vector<UniquePtr<ISR>> excluded;
+    EndDocISR documentEndISR;
     uint32_t count_contained;
     uint32_t count_excluded;
+};
+
+// AndISR is a special case of a ContainerISR with no excluded terms
+class AndISR : public ContainerISR {
+  public:
+    AndISR(Self::vector<UniquePtr<ISR>> &&terms_in, EndDocISR &&end_doc_isr)
+        : ContainerISR(std::move(terms_in), std::move(end_doc_isr)) {}
 };
 
 class PhraseISR : public CompositeISR {
   public:
     PhraseISR(Self::vector<UniquePtr<ISR>> &&terms_in)
-        : CompositeISR(std::move(terms_in)), currentPhraseView(0, 0), valid(false) {}
-    ~PhraseISR() override;
+        : CompositeISR(std::move(terms_in)), currentPhraseView(0, 0) {}
+    ~PhraseISR() override = default;
     const PhraseView *getCurrent() const override;
     const PhraseView *next() override;
     const PhraseView *seek(WordPosition num) override;
 
   private:
     PhraseView currentPhraseView;
-    bool valid;
 };

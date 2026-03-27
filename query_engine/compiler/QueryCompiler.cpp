@@ -157,27 +157,28 @@ SearchWord *QueryCompiler::FindSearchWord() {
 
 QueryCompiler::QueryCompiler(const Self::string &query) : stream(query) {}
 
-Constraint *QueryCompiler::compileAST(const Self::string &query) {
-    return QueryCompiler(query).FindConstraint();
+std::optional<Self::UniquePtr<Constraint> > QueryCompiler::compileAST(const Self::string &query) {
+    QueryCompiler compiler(query);
+    Constraint* root = compiler.FindConstraint();
+    if (!root){
+        return std::nullopt;
+    }
+    return Self::UniquePtr<Constraint>(root);
 }
 
 Self::string QueryCompiler::stringAST(const Self::string &query) {
-    Constraint *root = compileAST(query);
+    std::optional<Self::UniquePtr<Constraint> > root = compileAST(query);
     if (!root) {
         return "Error: Failed to parse.";
     }
-    Self::string s = root->debugString();
-    delete root;
-    return s;
+    return root.value()->debugString();
 }
 
-Self::UniquePtr<ISR> QueryCompiler::compileISR(const Self::string &query,
+std::optional<Self::UniquePtr<ISR> > QueryCompiler::compileISR(const Self::string &query,
                                                const DictionaryView &dict) {
-    Constraint *root = compileAST(query);
+    std::optional<Self::UniquePtr<Constraint> > root = compileAST(query);
     if (!root) {
-        return Self::UniquePtr<ISR>();
+        return std::nullopt;
     }
-    auto isr = root->genISR(dict);
-    delete root;
-    return isr;
+    return root.value()->genISR(dict);
 }

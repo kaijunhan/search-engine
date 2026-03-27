@@ -1,12 +1,16 @@
 #include "ConstraintSolver.h"
-#include "leaf_ISR.h"
-#include "smart_ptr.h"
 
-ConstraintSolver::ConstraintSolver(const Constraint *ast_node, IndexChunkView&& index_chunk)
-        : root(UniquePtr<ISR>()), endDocISR(UniquePtr<EndDocISR>()), valid(false), index_view(index_chunk) {
+ConstraintSolver::ConstraintSolver(const Self::string& query, IndexChunkView&& index_chunk): 
+        root(UniquePtr<ISR>()), endDocISR(UniquePtr<EndDocISR>()), valid(false), index_view(std::move(index_chunk)) {
+
     const DictionaryView &dict = index_view.getDictionaryView();
-    if (!(root = ast_node->genISR(dict)) ||
-        !(endDocISR = UniquePtr<EndDocISR>::make(dict.openEndDocISR()))) {
+    std::optional<Self::UniquePtr<ISR>> isr = QueryCompiler::compileISR(query, dict);
+    if (!isr){
+        return;
+    }
+    root = std::move(isr.value());
+
+    if (!(endDocISR = UniquePtr<EndDocISR>::make(dict.openEndDocISR()))) {
         return;
     }
     root->seek(0);

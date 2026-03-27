@@ -282,14 +282,11 @@ void *worker_thread(void *arg) {
     if (!task) return nullptr;
 
     IndexChunkView indexChunk(task->chunk_path);
-
-    Constraint *root_ast = QueryCompiler::compileAST(task->query);
-    if (!root_ast) {
+    ConstraintSolver constraint_solver(task->query, std::move(indexChunk));
+    if (!constraint_solver.isValid()) {
         task->success = false;
         return nullptr;
     }
-
-    ConstraintSolver constraint_solver(root_ast, std::move(indexChunk));
     while (std::optional<IndexedLinkView> matching_document = constraint_solver.getNextDocument()){
         //TODO: do something with matching documents
     }

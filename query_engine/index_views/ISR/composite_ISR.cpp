@@ -66,15 +66,14 @@ const PostView *OrISR::getCurrent() const {
     return terms[nearestTermIndex]->getCurrent();
 }
 
-OrISR::~OrISR() {}
-
 /*
 ##########################################################
-|                       AndISR                           |
+|                   ContainerISR                         |
 ##########################################################
 */
 
-const PostView *AndISR::seek(WordPosition num) {
+// TODO: Update container ISR to consider excluded terms as well
+const PostView *ContainerISR::seek(WordPosition num) {
     // 1. Seek all the ISRs to the first occurrence beginning at the target location
     Self::vector<const PostView *> posts(terms.size());
     for (size_t i = 0; i < terms.size(); ++i) {
@@ -125,14 +124,21 @@ const PostView *AndISR::seek(WordPosition num) {
     }
 }
 
-const PostView *AndISR::getCurrent() const {
+const PostView *ContainerISR::getCurrent() const {
     if (!valid) {
         return nullptr;
     }
     return terms[nearestTermIndex]->getCurrent();
 }
 
-AndISR::~AndISR() {}
+const PostView *ContainerISR::next() {
+    if (!valid) {
+        return nullptr;
+    }
+    return seek(startLocation + 1);
+}
+
+
 
 /*
 ##########################################################
@@ -204,5 +210,3 @@ const PhraseView *PhraseISR::getCurrent() const {
     }
     return &currentPhraseView;
 }
-
-PhraseISR::~PhraseISR() {}

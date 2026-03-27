@@ -6,12 +6,14 @@
 #include "types.h"
 #include <cassert>
 #include <optional>
+#include "leaf_ISR.h"
+#include "QueryCompiler.h"
 
 class ConstraintSolver {
   public:
     // Input: root node of compiled AST tree for query (ast_node), and a dictionary view for a index
     // chunk (dict)
-    ConstraintSolver(const Constraint *ast_node, IndexChunkView&& index_chunk);
+    ConstraintSolver(const Self::string& query, IndexChunkView&& index_chunk);
 
     // Input: DocBoundaries object to be overwritten
     // Modifies: changes internal state to point to next doc
@@ -19,6 +21,8 @@ class ConstraintSolver {
     std::optional<IndexedLinkView> getNextDocument();
 
     ~ConstraintSolver() = default;
+
+    bool isValid() {return valid;}
 
   private:
     Self::UniquePtr<ISR> root;

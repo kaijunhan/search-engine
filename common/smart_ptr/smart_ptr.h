@@ -52,10 +52,11 @@ namespace Self {
             return UniquePtr<T>(new T(std::forward<Args>(args)...));
         }
 
-        operator bool() const { return data == nullptr; }
+        operator bool() const { return data != nullptr; }
+
+        explicit UniquePtr(T *ptr) : data(ptr) {}
 
       private:
-        explicit UniquePtr(T *ptr) : data(ptr) {}
         T *data;
     };
 } // namespace Self
