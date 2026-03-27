@@ -23,6 +23,16 @@ Self::string Crawler::crawl(const Self::string &link) {
 
         ParsedUrl url(redirect_link.cstr());
 
+        Self::string path(url.Path);
+        path = path.substr(0, path.find('?'));
+
+        for (size_t i = 0; i < ban_list.size(); ++i) {
+
+            if (path.substr(path.size() - ban_list[i].size()) == ban_list[i]) {
+                return "";
+            }
+        }
+
         auto addr_info = AddrInfoWrapper(url.Host, url.Port);
 
         if (addr_info.status != 0) {
