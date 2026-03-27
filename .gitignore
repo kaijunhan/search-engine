@@ -6,4 +6,4 @@ testing/linux-tinyserver/server
 storage/*
 !storage/seed_list.txt
 !storage/hosts.txt
-output*.txt
+output*
