@@ -19,7 +19,7 @@ class CompositeISR : public ISR {
   protected:
     CompositeISR() : startLocation(0), endLocation(0) {}
     CompositeISR(Self::vector<UniquePtr<ISR>> &&terms_in)
-        : terms(std::move(terms_in)), startLocation(0), endLocation(0), nearestTermIndex(0), valid(false) {}
+        : terms(std::move(terms_in)), startLocation(std::numeric_limits<WordPosition>::max()), endLocation(0), nearestTermIndex(0), valid(false) {}
     ~CompositeISR() override = default;
     Self::vector<UniquePtr<ISR>> terms;
     WordPosition startLocation;
@@ -46,7 +46,7 @@ class ContainerISR : public CompositeISR {
                  EndDocISR &&end_doc_isr,
                  Self::vector<UniquePtr<ISR>> &&excluded = Self::vector<UniquePtr<ISR>>())
         : CompositeISR(std::move(contained)), excluded(std::move(excluded)), 
-        documentEndISR(std::move(end_doc_isr)), count_contained(0), count_excluded(0) {}
+          documentEndISR(std::move(end_doc_isr)) {}
     ~ContainerISR() override = default;
     const PostView *getCurrent() const override;
     const PostView *next() override;
@@ -55,8 +55,6 @@ class ContainerISR : public CompositeISR {
   private:
     Self::vector<UniquePtr<ISR>> excluded;
     EndDocISR documentEndISR;
-    uint32_t count_contained;
-    uint32_t count_excluded;
 };
 
 // AndISR is a special case of a ContainerISR with no excluded terms
