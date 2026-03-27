@@ -245,28 +245,69 @@ void sendall(int sock, Self::string &msg) {
 std::vector<Self::string> get_index_chunk_files() {
     std::vector<Self::string> paths;
 
+    auto is_directory = [](const Self::string &path) {
+        struct stat st;
+        return stat(path.cstr(), &st) == 0 && S_ISDIR(st.st_mode);
+    };
+
+    std::vector<Self::string> storage_roots = {
+        Self::string(RootDirectory) + "/storage",
+        Self::string(RootDirectory) + "/../storage",
+    };
+
     std::vector<Self::string> directories;
-    directories.push_back(Self::string(RootDirectory) + "/storage/working/index");
+
+    for (const Self::string &storage_root : storage_roots) {
+        Self::string working_folder = storage_root + "/working";
+
+        if (!is_directory(working_folder)) {
+            continue;
+        }
+
+        std::vector<Self::string> tier_folders = {
+            working_folder + "/A_tier",
+            working_folder + "/B_tier",
+            working_folder + "/C_tier",
+            working_folder + "/D_tier",
+            working_folder + "/S_tier", 
+        };
+
+        for (const auto &tier_folder : tier_folders) {
+            if (is_directory(tier_folder)) {
+                directories.push_back(tier_folder);
+            }
+        }
+    }
 
     for (const auto &dir_path : directories) {
         DIR *dir = opendir(dir_path.cstr());
-        if (!dir)
+        if (!dir) {
             continue;
+        }
 
         struct dirent *entry;
         while ((entry = readdir(dir)) != nullptr) {
-            if (!entry->d_name || entry->d_name[0] == '.') {
+            if (entry->d_name[0] == '.') {
+                continue;
+            }
+
+            if (strncmp(entry->d_name, "chunk_", 6) != 0) {
                 continue;
             }
 
             Self::string full_path = dir_path + "/" + entry->d_name;
 
-            FILE *f = fopen(full_path.cstr(), "rb");
-            if (!f)
+            struct stat st;
+            if (stat(full_path.cstr(), &st) != 0 || !S_ISREG(st.st_mode)) {
                 continue;
+            }
+
+            FILE *f = fopen(full_path.cstr(), "rb");
+            if (!f) {
+                continue;
+            }
 
             uint32_t magic = 0;
-
             if (fread(&magic, sizeof(magic), 1, f) == 1 && magic == INDEX_CHUNK_MAGIC) {
                 paths.push_back(std::move(full_path));
             }
