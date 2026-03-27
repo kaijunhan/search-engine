@@ -16,6 +16,7 @@ namespace Self {
         Mutex &operator=(const Mutex &) = delete;
 
         // this is not very safe, but ideally mutexs shouldn't be moved around
+        // needed for vector resizing to move construct
         Mutex(Mutex &&) { pthread_mutex_init(&m, NULL); }
         Mutex &operator=(Mutex &&) = delete; // unsafe: would destroy a potentially-waited-on mutex
 
@@ -37,6 +38,11 @@ namespace Self {
 
         CV(const CV &) = delete;
         CV &operator=(const CV &) = delete;
+
+        // this is not very safe, but ideally shouldn't be moved around
+        // needed for vector resizing to move construct
+        CV(CV &&) { pthread_cond_init(&cv, NULL); }
+        CV &operator=(CV &&) = delete;
 
       private:
         pthread_cond_t cv;

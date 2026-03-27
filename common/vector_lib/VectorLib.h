@@ -62,7 +62,8 @@ namespace Self {
         //    elements before having to reallocate
         void reserve(size_t newCapacity);
 
-        void resize(size_t size, T val = T());
+        void resize(size_t size, const T &val);
+        void resize(size_t size);
 
         void clear();
 
@@ -267,7 +268,7 @@ namespace Self {
     }
 
     template <typename T>
-    void vector<T>::resize(size_t size, T val) {
+    void vector<T>::resize(size_t size, const T &val) {
         if (size <= _size) {
             for (size_t i = size; i < _size; ++i) {
                 _data[i].~T();
@@ -281,6 +282,23 @@ namespace Self {
         }
         for (; _size < size; ++_size) {
             new (&_data[_size]) T(val);
+        }
+    }
+
+    template <typename T>
+    void vector<T>::resize(size_t size) {
+        if (size <= _size) {
+            for (size_t i = size; i < _size; ++i) {
+                _data[i].~T();
+            }
+            _size = size;
+            return;
+        }
+        if (size > _capacity) {
+            reserve(size);
+        }
+        for (; _size < size; ++_size) {
+            new (&_data[_size]) T();
         }
     }
 

@@ -66,6 +66,13 @@ class IndexChunkView {
     const DictionaryView &getDictionaryView() const;
     ~IndexChunkView();
 
+    IndexChunkView(IndexChunkView &&) = default;
+    IndexChunkView &operator=(IndexChunkView &&) = default;
+
+    // Explicitly delete copy
+    IndexChunkView(const IndexChunkView &) = delete;
+    IndexChunkView &operator=(const IndexChunkView &) = delete;
+
   private:
     Self::UniquePtr<LinksView> links;
     Self::UniquePtr<DictionaryView> dictionary;

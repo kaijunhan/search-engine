@@ -3,56 +3,67 @@
 set -e
 
 BUILD_DIR="build"
-FOLDER="./storage/working/"
-SEED="./storage/seed_list.txt"
-NUMBER=10
-CHUNKS=2
-MACHINE=0
-TOTAL=1
+FOLDER0="./storage/working0/"
+FOLDER1="./storage/working1/"
+FOLDER2="./storage/working2/"
+SEED0="./storage/seed_list0.txt"
+SEED1="./storage/seed_list1.txt"
+SEED2="./storage/seed_list2.txt"
+NUMBER=10000
+CHUNKS=1
+HOSTS0="./storage/hosts0.txt"
+HOSTS1="./storage/hosts1.txt"
+HOSTS2="./storage/hosts2.txt"
 
 usage() {
-    echo "Usage: $0 [--folder <folder_path>] [--seed <seed_path>] [--number <n>] [--chunks <n>] [--machine <n>] [--total <n>]"
+    echo "Usage: $0 [--number <n>] [--chunks <n>]"
     exit 1
 }
 
 while [[ "$#" -gt 0 ]]; do
     case $1 in
-        --folder)
-            [[ -z "$2" ]] && { echo "Missing value for --folder"; usage; }
-            FOLDER="$2"; shift ;;
-        --seed)
-            [[ -z "$2" ]] && { echo "Missing value for --seed"; usage; }
-            SEED="$2"; shift ;;
         --number)
             [[ -z "$2" ]] && { echo "Missing value for --number"; usage; }
             NUMBER="$2"; shift ;;
         --chunks)
             [[ -z "$2" ]] && { echo "Missing value for --chunks"; usage; }
             CHUNKS="$2"; shift ;;
-        --machine)
-            [[ -z "$2" ]] && { echo "Missing value for --machine"; usage; }
-            MACHINE="$2"; shift ;;
-        --total)
-            [[ -z "$2" ]] && { echo "Missing value for --total"; usage; }
-            TOTAL="$2"; shift ;;
         *) echo "Unknown parameter passed: $1"; usage ;;
     esac
     shift
 done
 
-if [ ! -f "$SEED" ]; then
-    echo "Seed file $SEED does not exist."
-    exit 1
-fi
+for SEED in "$SEED0" "$SEED1" "$SEED2"; do
+    if [ ! -f "$SEED" ]; then
+        echo "Seed file $SEED does not exist."
+        exit 1
+    fi
+done
 
-if [ ! -d "$FOLDER" ]; then
-    echo "Folder $FOLDER does not exist. Creating it..."
-    mkdir -p "$FOLDER"
-fi
+for HOSTS in "$HOSTS0" "$HOSTS1" "$HOSTS2"; do
+    if [ ! -f "$HOSTS" ]; then
+        echo "Hosts file $HOSTS does not exist."
+        exit 1
+    fi
+done
+
+for FOLDER in "$FOLDER0" "$FOLDER1" "$FOLDER2"; do
+    if [ ! -d "$FOLDER" ]; then
+        echo "Folder $FOLDER does not exist. Creating it..."
+        mkdir -p "$FOLDER"
+    fi
+done
 
 # use abs path since relative paths may break
-FOLDER=$(realpath "$FOLDER")
-SEED=$(realpath "$SEED")
+FOLDER0=$(realpath "$FOLDER0")
+FOLDER1=$(realpath "$FOLDER1")
+FOLDER2=$(realpath "$FOLDER2")
+SEED0=$(realpath "$SEED0")
+SEED1=$(realpath "$SEED1")
+SEED2=$(realpath "$SEED2")
+HOSTS0=$(realpath "$HOSTS0")
+HOSTS1=$(realpath "$HOSTS1")
+HOSTS2=$(realpath "$HOSTS2")
 BUILD_DIR=$(realpath "$BUILD_DIR")
 
 rm -rf "$BUILD_DIR"
@@ -70,11 +81,15 @@ make index
 
 #   -h, --help         Print help
 #   -f, --folder arg   Working folder
-#   -s, --seed arg     Seed list filepath
+#   -s, --seed arg     Seed list filepath (default: "")
 #   -n, --number arg   Number of links per index chunk
 #   -c, --chunks arg   Number of index chunks to make
 #   -m, --machine arg  Machine number of this process
-#   -t, --total arg    Total number of machines running
+#   -H, --hosts arg    Hosts file (host:port per line, line N = machine N) 
+#                      (default: "")
 
-./index --folder "$FOLDER" --seed "$SEED" --number "$NUMBER" --chunks "$CHUNKS" --machine "$MACHINE" --total "$TOTAL"
+./index --folder "$FOLDER0" --seed "$SEED0" --number "$NUMBER" --chunks "$CHUNKS" --machine 0 --hosts "$HOSTS0" > ../output0.txt 2>&1 &
+./index --folder "$FOLDER1" --seed "$SEED1" --number "$NUMBER" --chunks "$CHUNKS" --machine 1 --hosts "$HOSTS1" > ../output1.txt 2>&1 &
+./index --folder "$FOLDER2" --seed "$SEED2" --number "$NUMBER" --chunks "$CHUNKS" --machine 2 --hosts "$HOSTS2" > ../output2.txt 2>&1 &
+wait
 
