@@ -124,7 +124,7 @@ class PostingListView {
 class EndDocPostingListView {
   public:
     // TODO: Kai pls help with this seek also, same as the other one but adv by 2 utf reads per post
-    const DocEndView *seek(WordPosition num);
+    const DocEndView *seek(WordPosition num) { return nullptr; }
 
     const DocEndView *getCurrent() const { return &curr; }
 

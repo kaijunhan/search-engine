@@ -22,8 +22,10 @@
 #include <poll.h>
 #include <sys/socket.h>
 
-// we align sections of these to a cache line to minimize cache line bouncing
-// across different types
+/**
+Represents all shared state between threads
+Is aligned to 64 to minimize cache line bouncing
+*/
 struct SharedState {
     FrontierStore &frontier_store;
 
@@ -45,13 +47,12 @@ struct SharedState {
     struct alignas(64) SenderSyncEntry {
         Self::Mutex mutex;
         Self::CV cv;
-        bool signal = false;
+        SenderAction action;
     };
-    Self::vector<SenderSyncEntry> sender_sync; // indexed by machine ID
-
-    alignas(64) std::atomic<bool> sender_shutdown;
+    alignas(64) Self::vector<SenderSyncEntry> sender_sync; // indexed by machine ID
 };
 
+////////////////////////// crawler worker threads //////////////////////////////////
 struct ThreadArgs {
     int tid;
     const Config config;
@@ -181,6 +182,10 @@ inline void *workerThread(void *arg) {
     return nullptr;
 }
 
+/////////////////////////////////////END////////////////////////////////////////////
+
+///////////////// listening & handler threads from peers ///////////////////////////
+
 static bool recvAll(int fd, char *buf, size_t len) {
     size_t size = 0;
     while (size < len) {
@@ -268,6 +273,10 @@ inline void *receiverThread(void *arg) {
     return nullptr;
 }
 
+/////////////////////////////////////END////////////////////////////////////////////
+
+///////////////////// thread to send to peer machines //////////////////////////////
+
 struct PeerHost {
     Self::string host;
     uint16_t port;
@@ -279,54 +288,55 @@ struct SenderArgs {
     SharedState &shared_state;
 };
 
+static bool tryDrainRemoteBucket(SelectionQueues &queues, int target, const PeerHost &peer) {
+    // check if we have anything to send
+    if (queues.remoteBucketSize(target) == 0) {
+        return false;
+    }
+    addrinfo hints{};
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    addrinfo *res = nullptr;
+    if (getaddrinfo(peer.host.cstr(), Self::to_string(peer.port).cstr(), &hints, &res) != 0 ||
+        res == nullptr) {
+        return false;
+    }
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) {
+        freeaddrinfo(res);
+        return false;
+    }
+    if (connect(fd, res->ai_addr, res->ai_addrlen) == 0) {
+        queues.drainAndSend(target, fd);
+    }
+    close(fd);
+    freeaddrinfo(res);
+    return true;
+}
+
 // persistent sender thread: waits for wakeup signal, then connects and drains remote bucket
 inline void *senderThread(void *arg) {
     auto *args = reinterpret_cast<SenderArgs *>(arg);
     const auto target = args->target;
     const auto peer = args->peer;
-    auto &shared_state = args->shared_state;
-    auto &selection_queues = shared_state.selection_queues;
-    auto &sync_entry = shared_state.sender_sync[target];
+    auto &selection_queues = args->shared_state.selection_queues;
+    auto &sync_entry = args->shared_state.sender_sync[target];
     delete args;
 
     std::cerr << "[sender " << target << "] started\n";
-
-    while (!shared_state.sender_shutdown.load(std::memory_order_acquire)) {
-        {
-            Self::LockGuard guard(sync_entry.mutex);
-            while (!sync_entry.signal) {
-                sync_entry.cv.wait(sync_entry.mutex);
-            }
-            // reset own signal
-            sync_entry.signal = false;
+    Self::LockGuard guard(sync_entry.mutex);
+    while (sync_entry.action != SenderAction::Exit) {
+        while (sync_entry.action == SenderAction::Wait) {
+            sync_entry.cv.wait(sync_entry.mutex);
         }
-        if (shared_state.sender_shutdown.load(std::memory_order_acquire)) {
+        if (sync_entry.action == SenderAction::Exit) {
             break;
         }
-
-        // check if we have anything to send
-        if (selection_queues.remoteBucketSize(target) == 0) {
-            continue;
-        }
-
-        addrinfo hints{};
-        hints.ai_family = AF_INET;
-        hints.ai_socktype = SOCK_STREAM;
-        addrinfo *res = nullptr;
-        if (getaddrinfo(peer.host.cstr(), Self::to_string(peer.port).cstr(), &hints, &res) != 0 ||
-            res == nullptr) {
-            continue;
-        }
-        int fd = socket(AF_INET, SOCK_STREAM, 0);
-        if (fd < 0) {
-            freeaddrinfo(res);
-            continue;
-        }
-        if (connect(fd, res->ai_addr, res->ai_addrlen) == 0) {
-            selection_queues.drainAndSend(target, fd);
-        }
-        close(fd);
-        freeaddrinfo(res);
+        // reset own signal
+        sync_entry.action = SenderAction::Wait;
+        guard.unlock();
+        tryDrainRemoteBucket(selection_queues, target, peer);
+        guard.lock();
     }
 
     std::cerr << "[sender " << target << "] exiting\n";

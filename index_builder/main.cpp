@@ -6,6 +6,8 @@
 #include "helpers.h"
 #include "lock.h"
 #include "selection_queues.h"
+#include "signals.h"
+#include "timer_thread.h"
 #include "types.h"
 #include "workers.h"
 #include <arpa/inet.h>
@@ -110,7 +112,6 @@ int main(int argc, char *argv[]) {
         .checkpoint_manager = {working_folder, config, static_cast<int>(iters)},
         .receiver_done = std::atomic<bool>{false},
         .sender_sync = {},
-        .sender_shutdown = {false},
     };
     state.sender_sync.resize(total_num_machines);
 
@@ -169,6 +170,7 @@ int main(int argc, char *argv[]) {
              << " remote machine(s)\n";
     }
 
+    // spawn timer thread that triggers sending to remote buckets
     const auto triggerRemoteBuckets = [&]() {
         for (int i = 0; i < total_num_machines; ++i) {
             if (i == machine_id) {
@@ -177,11 +179,25 @@ int main(int argc, char *argv[]) {
             auto &sync_entry = state.sender_sync[i];
             {
                 Self::LockGuard guard(sync_entry.mutex);
-                sync_entry.signal = true;
+                sync_entry.action = SenderAction::Send;
             }
             sync_entry.cv.signal();
         }
     };
+    using TriggerFunc = decltype(triggerRemoteBuckets);
+    auto timer_args = TimerThreadArgs<TriggerFunc>{
+        .retry_delay_ms = 5000,
+        .shutdown_signal = false,
+        .callback = &triggerRemoteBuckets,
+    };
+
+    pthread_t timer_thread;
+    if (total_num_machines > 1) {
+        if (pthread_create(&timer_thread, nullptr, timerThread<TriggerFunc>, &timer_args) != 0) {
+            cerr << "[main] failed to spawn timer thread\n";
+            return 1;
+        }
+    }
 
     const auto refillSelectionQueues = [&]() {
         cerr << "[main] refilling selection queues from frontier store (size="
@@ -205,7 +221,6 @@ int main(int argc, char *argv[]) {
     };
 
     refillSelectionQueues();
-    triggerRemoteBuckets();
 
     cerr << "[main] initial refill done, spawning " << MAX_THREADS << " threads\n";
 
@@ -235,7 +250,6 @@ int main(int argc, char *argv[]) {
                 state.signal = MainThreadSignal::None;
                 guard.unlock(); // NOTE: its ok to unlock since our guard tracks it
                 state.refill_done_cv.broadcast();
-                triggerRemoteBuckets();
                 refill_succeeded = true;
                 break;
             } else {
@@ -266,10 +280,15 @@ int main(int argc, char *argv[]) {
         cerr << "[main] receiver thread joined\n";
     }
 
+    // Shutdown timer thread
+    if (total_num_machines > 1) {
+        timer_args.shutdown_signal.store(true, std::memory_order_release);
+        pthread_join(timer_thread, nullptr);
+        cerr << "[main] timer thread joined\n";
+    }
+
     // Shutdown sender threads
     if (total_num_machines > 1) {
-        // we send the shutdown signal before we wake up all threads
-        state.sender_shutdown.store(true, std::memory_order_release);
         for (int i = 0; i < total_num_machines; ++i) {
             if (i == machine_id) {
                 continue;
@@ -277,7 +296,7 @@ int main(int argc, char *argv[]) {
             auto &sync_entry = state.sender_sync[i];
             {
                 Self::LockGuard guard(sync_entry.mutex);
-                sync_entry.signal = true;
+                sync_entry.action = SenderAction::Exit;
             }
             sync_entry.cv.signal();
         }

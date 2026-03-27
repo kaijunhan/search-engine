@@ -5,6 +5,7 @@
 #include "leaf_ISR.h"
 #include "smart_ptr.h"
 #include "types.h"
+#include <limits>
 
 using Self::UniquePtr;
 
