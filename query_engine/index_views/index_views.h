@@ -1,8 +1,10 @@
 #pragma once
 
 #include "GenericHashBlob.h"
+#include "base_types.h"
 #include "index_types.h"
 #include "leaf_ISR.h"
+#include "smart_ptr.h"
 #include "types.h"
 #include <cstddef>
 #include <cstdint>
@@ -12,8 +14,8 @@ class DictionaryView {
   public:
     DictionaryView(const uint8_t *buffer)
         : header(reinterpret_cast<const DictionaryDiskHeader *>(buffer)),
-          inverted_index_blob(nullptr) {
-        buffer += sizeof(DictionaryDiskHeader);
+          end_doc_plv_start(buffer + sizeof(DictionaryDiskHeader)), inverted_index_blob(nullptr) {
+        buffer += sizeof(DictionaryDiskHeader) + header->end_doc_posting_list_bytes;
         inverted_index_blob = reinterpret_cast<const Self::GenericHashBlob *>(buffer);
     }
 
@@ -32,23 +34,25 @@ class DictionaryView {
 
   private:
     const DictionaryDiskHeader *header;
+    const uint8_t *end_doc_plv_start;
     const Self::GenericHashBlob *inverted_index_blob;
 
-    /*
-   EFFECT: reads the posting list for the given token from the dictionary view and returns a
-   zero-copy view into the posting list. Returns nullptr if not found
-   */
-    std::optional<PostingListView> readPostingList(const char *token) const;
+    friend class IndexChunkView;
 };
 
 class LinksView {
   public:
     LinksView(const uint8_t *ptr);
-    uint32_t getNumUrls();
-    IndexedLinkView getUrl(uint32_t index);
+    uint32_t getNumUrls() const;
+    IndexedLinkView getUrl(uint32_t index) const;
 
   private:
-    const uint8_t *start;
+    const uint8_t *file_start; // we keep file_start ptr and not link start since offsets are from
+                               // the start of the file
+    const uint32_t num_links;
+    const Fileoffset *offsets;
+
+    friend class IndexChunkView;
 };
 
 /**
@@ -58,10 +62,13 @@ Used to interface with index chunk
 class IndexChunkView {
   public:
     IndexChunkView(const Self::string &filepath);
-    const LinksView &getLinksView();
-    const DictionaryView &getDictionaryView();
+    const LinksView &getLinksView() const;
+    const DictionaryView &getDictionaryView() const;
+    ~IndexChunkView();
 
   private:
-    LinksView links;
-    DictionaryView dictionary;
+    Self::UniquePtr<LinksView> links;
+    Self::UniquePtr<DictionaryView> dictionary;
+    char *buffer;
+    size_t filesize;
 };

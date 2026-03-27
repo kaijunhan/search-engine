@@ -165,6 +165,8 @@ struct ChunkReader {
     uint32_t num_links;
     size_t num_tokens;
     size_t num_unique_tokens;
+    size_t end_doc_posting_list_bytes;
+    Fileoffset blob_offset;
     Self::vector<IndexedLink> links;
 
     ChunkReader(const char *filepath) {
@@ -190,8 +192,13 @@ struct ChunkReader {
 
         // read dictionary metadata
         fseek(f, offsets[num_links], SEEK_SET);
-        fread(&num_tokens, sizeof(size_t), 1, f);
-        fread(&num_unique_tokens, sizeof(size_t), 1, f);
+        DictionaryDiskHeader dict_header;
+        fread(&dict_header, sizeof(DictionaryDiskHeader), 1, f);
+        num_tokens = dict_header.num_tokens;
+        num_unique_tokens = dict_header.num_unique_tokens;
+        end_doc_posting_list_bytes = dict_header.end_doc_posting_list_bytes;
+        blob_offset =
+            offsets[num_links] + sizeof(DictionaryDiskHeader) + end_doc_posting_list_bytes;
         fclose(f);
     }
 };
@@ -331,25 +338,11 @@ void testDictionaryWritten() {
     // title: "hello" (1 word) + body: "world", "foo", "bar" (3 words)
     // + 1 end_token = 5 total tokens
     assert(reader.num_tokens == 5);
-    // unique: "hello@", "world", "foo", "bar", end_token = 5
-    assert(reader.num_unique_tokens == 5);
+    // unique: "hello@", "world", "foo", "bar" = 4 (EndDoc is in EndDocPostingList, not blob)
+    assert(reader.num_unique_tokens == 4);
 
     // Verify the GenericHashBlob is readable at the right offset
-    // The dictionary offset is after all the link data + 2 size_t's
-    Fileoffset dict_offset;
-    {
-        FILE *f = fopen(TEST_FILE, "rb");
-        assert(f);
-        uint32_t magic, nl;
-        fread(&magic, 4, 1, f);
-        fread(&nl, 4, 1, f);
-        // skip to last offset to find start of dictionary section
-        Fileoffset last_off;
-        fseek(f, sizeof(uint32_t) + sizeof(uint32_t) + nl * sizeof(Fileoffset), SEEK_SET);
-        fread(&last_off, sizeof(Fileoffset), 1, f);
-        dict_offset = last_off + 2 * sizeof(size_t);
-        fclose(f);
-    }
+    Fileoffset dict_offset = reader.blob_offset;
 
     // Read the hash blob at that offset
     Self::GenericHashFile dict_reader(TEST_FILE, dict_offset);
@@ -398,19 +391,7 @@ void testDictionaryPostingListContents() {
     assert(reader.num_links == 2);
 
     // Find dictionary offset
-    Fileoffset dict_offset;
-    {
-        FILE *f = fopen(TEST_FILE, "rb");
-        assert(f);
-        uint32_t magic, nl;
-        fread(&magic, 4, 1, f);
-        fread(&nl, 4, 1, f);
-        Fileoffset last_off;
-        fseek(f, sizeof(uint32_t) + sizeof(uint32_t) + nl * sizeof(Fileoffset), SEEK_SET);
-        fread(&last_off, sizeof(Fileoffset), 1, f);
-        dict_offset = last_off + 2 * sizeof(size_t);
-        fclose(f);
-    }
+    Fileoffset dict_offset = reader.blob_offset;
 
     Self::GenericHashFile dict_reader(TEST_FILE, dict_offset);
     const Self::GenericHashBlob *blob = dict_reader.Blob();
@@ -419,21 +400,21 @@ void testDictionaryPostingListContents() {
     // "shared" appears in 2 documents
     const Self::GenericSerialTuple *entry = blob->Find("shared");
     assert(entry != nullptr);
-    const auto *header = reinterpret_cast<const PostingList::DiskHeader *>(entry->ValueDataPtr());
+    const auto *header = reinterpret_cast<const PostingListDiskHeader *>(entry->ValueDataPtr());
     assert(header->num_doc_occurrences == 2);
     assert(header->num_posts == 2);
 
     // "unique1" appears in 1 document
     entry = blob->Find("unique1");
     assert(entry != nullptr);
-    header = reinterpret_cast<const PostingList::DiskHeader *>(entry->ValueDataPtr());
+    header = reinterpret_cast<const PostingListDiskHeader *>(entry->ValueDataPtr());
     assert(header->num_doc_occurrences == 1);
     assert(header->num_posts == 1);
 
     // "unique2" appears in 1 document
     entry = blob->Find("unique2");
     assert(entry != nullptr);
-    header = reinterpret_cast<const PostingList::DiskHeader *>(entry->ValueDataPtr());
+    header = reinterpret_cast<const PostingListDiskHeader *>(entry->ValueDataPtr());
     assert(header->num_doc_occurrences == 1);
     assert(header->num_posts == 1);
 
@@ -464,7 +445,10 @@ void testTitleWordsDecoratedInDictionary() {
         Fileoffset last_off;
         fseek(f, sizeof(uint32_t) + sizeof(uint32_t) + nl * sizeof(Fileoffset), SEEK_SET);
         fread(&last_off, sizeof(Fileoffset), 1, f);
-        dict_offset = last_off + 2 * sizeof(size_t);
+        fseek(f, last_off, SEEK_SET);
+        DictionaryDiskHeader dict_hdr;
+        fread(&dict_hdr, sizeof(DictionaryDiskHeader), 1, f);
+        dict_offset = last_off + sizeof(DictionaryDiskHeader) + dict_hdr.end_doc_posting_list_bytes;
         fclose(f);
     }
 
@@ -503,7 +487,6 @@ void testEndOfDocToken() {
     writer.insert(std::move(parsed), std::move(dl));
     writer.write(TEST_FILE);
 
-    Fileoffset dict_offset;
     {
         FILE *f = fopen(TEST_FILE, "rb");
         assert(f);
@@ -513,21 +496,13 @@ void testEndOfDocToken() {
         Fileoffset last_off;
         fseek(f, sizeof(uint32_t) + sizeof(uint32_t) + nl * sizeof(Fileoffset), SEEK_SET);
         fread(&last_off, sizeof(Fileoffset), 1, f);
-        dict_offset = last_off + 2 * sizeof(size_t);
+        // EndDocDiskHeader sits right after DictionaryDiskHeader
+        fseek(f, last_off + sizeof(DictionaryDiskHeader), SEEK_SET);
+        EndDocDiskHeader eod_header;
+        fread(&eod_header, sizeof(EndDocDiskHeader), 1, f);
         fclose(f);
+        assert(eod_header.num_posts == 1);
     }
-
-    Self::GenericHashFile dict_reader(TEST_FILE, dict_offset);
-    const Self::GenericHashBlob *blob = dict_reader.Blob();
-    assert(blob != nullptr);
-
-    // End-of-doc token ('%') should be in the dictionary
-    Self::string eod_key(1, static_cast<char>(TokenType::EndOfDoc));
-    const Self::GenericSerialTuple *entry = blob->Find(eod_key);
-    assert(entry != nullptr);
-    const auto *header = reinterpret_cast<const PostingList::DiskHeader *>(entry->ValueDataPtr());
-    assert(header->num_doc_occurrences == 1);
-    assert(header->num_posts == 1);
 
     cleanup();
     cout << "testEndOfDocToken passed\n";
@@ -552,7 +527,6 @@ void testEndOfDocMultipleDocs() {
     ChunkReader reader(TEST_FILE);
     assert(reader.num_links == 3);
 
-    Fileoffset dict_offset;
     {
         FILE *f = fopen(TEST_FILE, "rb");
         assert(f);
@@ -562,20 +536,12 @@ void testEndOfDocMultipleDocs() {
         Fileoffset last_off;
         fseek(f, sizeof(uint32_t) + sizeof(uint32_t) + nl * sizeof(Fileoffset), SEEK_SET);
         fread(&last_off, sizeof(Fileoffset), 1, f);
-        dict_offset = last_off + 2 * sizeof(size_t);
+        fseek(f, last_off + sizeof(DictionaryDiskHeader), SEEK_SET);
+        EndDocDiskHeader eod_header;
+        fread(&eod_header, sizeof(EndDocDiskHeader), 1, f);
         fclose(f);
+        assert(eod_header.num_posts == 3);
     }
-
-    Self::GenericHashFile dict_reader(TEST_FILE, dict_offset);
-    const Self::GenericHashBlob *blob = dict_reader.Blob();
-    assert(blob != nullptr);
-
-    Self::string eod_key(1, static_cast<char>(TokenType::EndOfDoc));
-    const Self::GenericSerialTuple *entry = blob->Find(eod_key);
-    assert(entry != nullptr);
-    const auto *header = reinterpret_cast<const PostingList::DiskHeader *>(entry->ValueDataPtr());
-    assert(header->num_doc_occurrences == 3);
-    assert(header->num_posts == 3);
 
     cleanup();
     cout << "testEndOfDocMultipleDocs passed\n";
@@ -669,6 +635,6 @@ int main() {
     testMagicNumberCommit();
 
     cleanup();
-    cout << "All indexer tests passed!\n";
+    cout << "All indexer tests passed!\n\n";
     return 0;
 }

@@ -15,6 +15,10 @@ namespace Self {
         Mutex(const Mutex &) = delete;
         Mutex &operator=(const Mutex &) = delete;
 
+        // this is not very safe, but ideally mutexs shouldn't be moved around
+        Mutex(Mutex &&) { pthread_mutex_init(&m, NULL); }
+        Mutex &operator=(Mutex &&) = delete; // unsafe: would destroy a potentially-waited-on mutex
+
       private:
         pthread_mutex_t m;
         friend CV; // to allow access to underlying <m>
@@ -42,17 +46,28 @@ namespace Self {
       public:
         enum AdoptTag : bool { Adopt };
         LockGuard(Mutex &mut) : m(mut) { lock(); }
-        LockGuard(Mutex &mut, AdoptTag) : m(mut) {}
-        ~LockGuard() { unlock(); }
+        LockGuard(Mutex &mut, AdoptTag) : m(mut), locked(true) {}
+        ~LockGuard() {
+            if (locked) {
+                unlock();
+            }
+        }
 
         LockGuard(const LockGuard &) = delete;
         LockGuard &operator=(const LockGuard &) = delete;
 
-        inline void lock() { m.lock(); }
-        inline void unlock() { m.unlock(); }
+        inline void lock() {
+            m.lock();
+            locked = true;
+        }
+        inline void unlock() {
+            m.unlock();
+            locked = false;
+        }
 
       private:
         Mutex &m;
+        bool locked = true;
     };
 
 } // namespace Self

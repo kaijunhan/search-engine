@@ -8,26 +8,22 @@
 */
 
 uint32_t EndDocISR::getCurrentDocumentLength() {
-    const WordView *current = getCurrent();
-    if (current == nullptr) {
-        return 0;
+    const auto prev = posting_list.getPrev();
+    if (!prev.has_value()) {
+        // if no prev, this must be the first doc
+        assert(posting_list.getCurrent()->getDocNum() == 0);
+        assert(posting_list.getCurrent()->getStartLocation() ==
+               posting_list.getCurrent()->getEndLocation());
+        return posting_list.getCurrent()->getStartLocation();
     }
-    const auto *head = posting_list.getHeaderInfo();
-
-    // NOTE: for end doc posting list, num_doc_occurrences == num_posts
-    assert(head->num_doc_occurrences == head->num_posts);
-
-    const auto prev_val = posting_list.getPrev(); // don't change the current
-    const auto prev_doc_end = prev_val.has_value() ? prev_val.value() : WordView(0);
-    // end doc posting list records delta (i.e. diff from prev end doc location to curr end doc
-    // location)
-    return posting_list.getCurrent()->getStartLocation() - prev_doc_end.getStartLocation();
+    const WordPosition curr_doc_end_pos = posting_list.getCurrent()->getStartLocation();
+    // prev doc end + 1 is starting of curr_doc
+    const WordPosition curr_doc_start_pos = prev.value().getStartLocation() + 1;
+    assert(prev.value().getDocNum() == posting_list.getCurrent()->getDocNum() - 1);
+    return curr_doc_end_pos - curr_doc_start_pos;
 }
 
 WordPosition EndDocISR::getDocumentStart() {
-    const auto prev_val = posting_list.getPrev();
-    if (prev_val.has_value()) {
-        return prev_val.value().getStartLocation() + 1;
-    }
-    return 0;
+    const auto prev = posting_list.getPrev();
+    return prev.has_value() ? prev.value().getStartLocation() + 1 : 0;
 }

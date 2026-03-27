@@ -35,6 +35,19 @@ class PhraseView : public PostView {
     WordPosition pos_end;
 };
 
+class DocEndView : public PostView {
+  public:
+    WordPosition getStartLocation() const override { return pos; }
+    WordPosition getEndLocation() const override { return pos; }
+    DocumentNumber getDocNum() const { return doc_num; }
+    DocEndView(WordPosition p, DocumentNumber d) : pos(p), doc_num(d) {}
+
+  private:
+    friend class EndDocPostingListView;
+    WordPosition pos;
+    DocumentNumber doc_num;
+};
+
 /**
 Class to represent a view over a PostingList
 ISRs will operate on this obj
@@ -54,8 +67,7 @@ class PostingListView {
         if (next_post == posts_start) {
             return std::nullopt;
         }
-        auto tmp = PreviousUtf8(next_post, posts_start);
-        return WordView(curr_word.pos - GetUtf8(next_post, posts_end));
+        return WordView(curr_word.pos - GetUtf8(PreviousUtf8(next_post, posts_start), posts_end));
     }
 
     const WordView *prev() {
@@ -79,13 +91,13 @@ class PostingListView {
         : curr_word(0), next_post(nullptr), header(nullptr), skip_nodes(nullptr),
           posts_start(nullptr), posts_end(nullptr) {
 
-        header = reinterpret_cast<const PostingList::DiskHeader *>(buffer);
-        buffer += sizeof(PostingList::DiskHeader);
+        header = reinterpret_cast<const PostingListDiskHeader *>(buffer);
+        buffer += sizeof(PostingListDiskHeader);
 
         // Points to SkipNodes
         if (header->num_skip_nodes > 0) {
-            skip_nodes = reinterpret_cast<const PostingList::Index::SkipNode *>(buffer);
-            buffer += header->num_skip_nodes * sizeof(PostingList::Index::SkipNode);
+            skip_nodes = reinterpret_cast<const Index::SkipNode *>(buffer);
+            buffer += header->num_skip_nodes * sizeof(Index::SkipNode);
         }
         // Points to start of UTF-8 Posts
         // Posts follow the header and skip nodes immediately
@@ -96,22 +108,89 @@ class PostingListView {
         curr_word.pos += ReadUtf8(&next_post, posts_end);
     }
 
-    const PostingList::DiskHeader *getHeaderInfo() const { return header; }
+    const PostingListDiskHeader *getHeaderInfo() const { return header; }
 
   private:
     WordView curr_word;
     const Utf8 *next_post; // 1 past the curr post
 
     // Zero-copy view members
-    const PostingList::DiskHeader *header;
-    const PostingList::Index::SkipNode *skip_nodes;
+    const PostingListDiskHeader *header;
+    const Index::SkipNode *skip_nodes;
+    const Utf8 *posts_start;
+    const Utf8 *posts_end;
+};
+
+class EndDocPostingListView {
+  public:
+    // TODO: Kai pls help with this seek also, same as the other one but adv by 2 utf reads per post
+    const DocEndView *seek(WordPosition num);
+
+    const DocEndView *getCurrent() const { return &curr; }
+
+    const DocEndView *next() {
+        if (next_post >= posts_end) {
+            return nullptr;
+        }
+        curr.pos += ReadUtf8(&next_post, posts_end);
+        curr.doc_num = static_cast<DocumentNumber>(ReadUtf8(&next_post, posts_end));
+        return &curr;
+    }
+
+    const DocEndView *prev() {
+        if (next_post == posts_start) {
+            return nullptr;
+        }
+        next_post = PreviousUtf8(next_post, posts_start);
+        curr.doc_num = GetUtf8(next_post, posts_end); // don't adv ptr
+        next_post = PreviousUtf8(next_post, posts_start);
+        curr.pos -= GetUtf8(next_post, posts_end); // don't adv ptr
+        return &curr;
+    }
+
+    std::optional<DocEndView> getPrev() const {
+        if (next_post == posts_start) {
+            return std::nullopt;
+        }
+        auto tmp = PreviousUtf8(next_post, posts_start);
+        const auto doc_num = static_cast<DocumentNumber>(GetUtf8(tmp, posts_end));
+        return DocEndView(curr.pos - GetUtf8(PreviousUtf8(tmp, posts_start), posts_end), doc_num);
+    }
+
+    EndDocPostingListView(const uint8_t *buffer)
+        : curr(0, 0), next_post(nullptr), header(nullptr), skip_nodes(nullptr),
+          posts_start(nullptr), posts_end(nullptr) {
+
+        header = reinterpret_cast<const EndDocDiskHeader *>(buffer);
+        buffer += sizeof(EndDocDiskHeader);
+
+        if (header->num_skip_nodes > 0) {
+            skip_nodes = reinterpret_cast<const Index::SkipNode *>(buffer);
+            buffer += header->num_skip_nodes * sizeof(Index::SkipNode);
+        }
+
+        assert(header->num_posts > 0);
+        posts_start = reinterpret_cast<const Utf8 *>(buffer);
+        next_post = posts_start;
+        curr.pos = static_cast<WordPosition>(ReadUtf8(&next_post, posts_end));
+        curr.doc_num = static_cast<DocumentNumber>(ReadUtf8(&next_post, posts_end));
+    }
+
+    const EndDocDiskHeader *getHeaderInfo() const { return header; }
+
+  private:
+    DocEndView curr;
+    const Utf8 *next_post;
+
+    const EndDocDiskHeader *header;
+    const Index::SkipNode *skip_nodes;
     const Utf8 *posts_start;
     const Utf8 *posts_end;
 };
 
 // ISR for each token has to be able to report its current location and attributes, and needs a
-// next() and seek() function. We also want a getStartNumber() and getEndNumber() function to know
-// the range of word numbers that this ISR covers
+// next() and seek() function. We also want a getStartNumber() and getEndNumber() function to
+// know the range of word numbers that this ISR covers
 class ISR {
   public:
     virtual const PostView *getCurrent() const = 0;

@@ -136,8 +136,7 @@ writes as: [ data ][ link ]
 [ data ]: LinkPayload (must have read, write, encodingSize, see concept above)
 [ link ]: url encoded by LinkCodec
 */
-template <typename T>
-    requires Data<T>
+template <Data T>
 struct LinkData {
     T data;
     Self::string link;
@@ -202,8 +201,7 @@ struct LinkData {
  * Non-owning view into an existing encoded buffer
  * Assumes that buffer outlives this type
  */
-template <typename T>
-    requires Data<T>
+template <Data T>
 struct LinkDataView {
     const T *data;
     Self::string_view link; // LinkCodec::view of url

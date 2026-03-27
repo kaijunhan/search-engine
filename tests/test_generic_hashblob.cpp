@@ -415,7 +415,7 @@ void test_posting_list() {
         ASSERT_TRUE(r != nullptr);
 
         // read back the DiskHeader from the serialized value
-        const auto *header = reinterpret_cast<const PostingList::DiskHeader *>(r->ValueDataPtr());
+        const auto *header = reinterpret_cast<const PostingListDiskHeader *>(r->ValueDataPtr());
         ASSERT_EQ(header->num_doc_occurrences, 1u); // one unique document per posting list
         ASSERT_EQ(header->num_posts, 2u);           // two posts each
     }
@@ -462,8 +462,7 @@ void test_posting_list_file() {
             const GenericSerialTuple *r = blob->Find(keys[i]);
             ASSERT_TRUE(r != nullptr);
 
-            const auto *header =
-                reinterpret_cast<const PostingList::DiskHeader *>(r->ValueDataPtr());
+            const auto *header = reinterpret_cast<const PostingListDiskHeader *>(r->ValueDataPtr());
             ASSERT_EQ(header->num_doc_occurrences, 1u);
             ASSERT_EQ(header->num_posts, 2u);
         }

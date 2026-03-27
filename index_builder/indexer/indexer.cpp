@@ -43,7 +43,7 @@ bool IndexChunkWriter::insert(HtmlParser &&parsed_object, DiscoveredLink &&disco
     }
 
     // we incr to keep doc end as its own token for phrase ISR to work
-    inverted_word_index[end_token].insertPost(num_tokens++, doc_num);
+    doc_ends.insertDocEnd(num_tokens++, doc_num);
 
     const auto num_words = parsed_object.titleWords.size() + parsed_object.words.size();
 
@@ -103,8 +103,12 @@ void IndexChunkWriter::write(const Self::string &filepath) {
     DictionaryDiskHeader header{
         .num_tokens = num_tokens,
         .num_unique_tokens = inverted_word_index.GetUniqueKeys(),
+        .end_doc_posting_list_bytes = doc_ends.bytesRequired(),
     };
     fwrite(&header, sizeof(DictionaryDiskHeader), 1, f);
+
+    // write doc end posting list
+    doc_ends.writeTo(f);
 
     // returns the current byte pos which GenericHashFile will use to write the blob
     long offset = ftell(f);

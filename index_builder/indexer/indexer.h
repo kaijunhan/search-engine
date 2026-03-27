@@ -29,6 +29,7 @@ class IndexChunkWriter {
      IndexedLink[offset[num_link_data]] <- Static rank data and urls laid out contiguously
      // start of dictionary
      DictionaryDiskHeader info
+     EndDocPostingList doc_ends
      generic hash_blob inverted_word_index
      */
     void write(const Self::string &filepath);
@@ -39,12 +40,11 @@ class IndexChunkWriter {
     std::size_t num_tokens;
     Self::vector<IndexedLink> indexed_links;
     Self::HashTable<Self::string, PostingList> inverted_word_index;
+    EndDocPostingList doc_ends;
     Self::HashTable<Self::string, uint32_t> word_freq_counter;
 
     // just to rep end_token in a string
     static inline const Self::string end_token =
         Self::string(1, static_cast<char>(TokenType::EndOfDoc));
     static inline const uint32_t average_num_words_per_page = 2048;
-
-    void writeUrls(const Self::string &filepath);
 };
