@@ -34,5 +34,6 @@ class EndDocISR : public LeafISR<DocEndView, EndDocPostingListView> {
     EndDocISR(EndDocPostingListView &&plv) : LeafISR(std::move(plv)) {}
 
     uint32_t getCurrentDocumentLength();
+    DocumentNumber getDocumentNumber() { return 0; } // TODO: get document id
     WordPosition getDocumentStart();
 };
