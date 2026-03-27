@@ -27,7 +27,7 @@ class QueryRanker {
     Self::string flattened_query;
     
     Self::Mutex buffer_mutex;
-    Self::Mutex queue_mutex;
+    Self::CV buffer_cv;
     
     //Intermediate page objects inserted in buffer to calculate dynamic score
     Self::vector<PageObject> buffer;
@@ -39,6 +39,12 @@ class QueryRanker {
 
     QueryRanker(Self::string &query);
 
+
+    /*
+    This function will pop an PageObject from the buffer, calculate its score,
+    and then push it into the pq to be ranked. 
+    */
+    void populate();
 
     void start_query();
     void push_page(PageObject &&page);

@@ -7,7 +7,7 @@ extern uint64_t timelimit;
 uint32_t CalculateScore::operator()(PageObject &page1, PageObject &page2) {
 
     /*
-    TODO: Complete the scoring function
+    TODO: Account for case when they are equal
     */
 
     return page1.get_score() < page2.get_score();
@@ -23,11 +23,40 @@ void* start_timer(void *arg) {
 }
 
 
+void QueryRanker::populate() {
+    
+    while(!is_dead) {
+        buffer_mutex.lock();
+        
+        while(buffer.empty()) {
+            buffer_cv.wait(buffer_mutex);
+        }
+        PageObject matched_page = buffer.back();
+        buffer.popBack();
+        
+        buffer_mutex.unlock();
+
+
+        matched_page.calculate_score(flattened_query);
+        pq.emplace(matched_page);
+        
+    }
+    
+}
+
+
+void* populate_helper(void *arg) {
+
+    QueryRanker *ranker = reinterpret_cast<QueryRanker*>(arg);
+    ranker->populate();
+
+    return nullptr;
+}
+
 QueryRanker::QueryRanker(Self::string &query) {
 
     TokenStream stream(query);
     Self::string token;
-
     while(!stream.empty()) {
         if(stream.TryToTakeWord(token)) {
             flattened_query += token;
@@ -37,6 +66,13 @@ QueryRanker::QueryRanker(Self::string &query) {
         }
     }
 
+    pthread_t populate_thread;
+    /*
+    Note: The reason why QueryRanker::populate() wasn't passed directly was
+    because member function calls implicitly have 'this' ptr passed, which
+    pthread doesn't know how to handle, hence this get around.
+    */
+    pthread_create(&populate_thread, NULL, populate_helper, this);
 
 }
 
@@ -52,9 +88,10 @@ void QueryRanker::start_query() {
 
 void QueryRanker::push_page(PageObject &&page) {
     if(!is_dead) {
-        queue_mutex.lock();
+        buffer_mutex.lock();
         buffer.emplaceBack(page);
-        queue_mutex.unlock();   
+        buffer_mutex.unlock();
+        buffer_cv.signal();
     }
     
 }
