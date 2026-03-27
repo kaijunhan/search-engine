@@ -20,6 +20,7 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
+#include <spdlog/spdlog.h>
 #include <sys/socket.h>
 
 /**
@@ -53,14 +54,14 @@ struct SharedState {
 };
 
 ////////////////////////// crawler worker threads //////////////////////////////////
-struct ThreadArgs {
+struct CrawlerThreadArgs {
     int tid;
     const Config config;
     SharedState &shared_state;
 };
 
-inline void *workerThread(void *arg) {
-    auto *state = reinterpret_cast<ThreadArgs *>(arg);
+inline void *crawlerThread(void *arg) {
+    auto *state = reinterpret_cast<CrawlerThreadArgs *>(arg);
     auto tid = state->tid;
     auto config = state->config;
     auto &shared = state->shared_state;
@@ -70,7 +71,7 @@ inline void *workerThread(void *arg) {
     Self::string link;
     uint8_t dist;
 
-    std::cerr << "[thread " << tid << "] started\n";
+    SPDLOG_INFO("[thread {}] started", tid);
 
     while (true) {
         auto [q_num, data] = shared.selection_queues.getNext(tid);
@@ -81,17 +82,14 @@ inline void *workerThread(void *arg) {
             // main refills and resets, then releases the lock
             Self::LockGuard signal_guard(shared.signal_mutex);
             if (shared.signal == MainThreadSignal::None) {
-                std::cerr << "[thread " << tid << "] requesting refill from frontier store\n";
                 shared.signal = MainThreadSignal::Refill;
                 shared.signal_cv.signal();
             }
-            std::cerr << "[thread " << tid << "] waiting for refill\n";
             while (shared.signal != MainThreadSignal::None &&
                    shared.signal != MainThreadSignal::Empty) {
                 shared.refill_done_cv.wait(shared.signal_mutex);
             }
             if (shared.signal == MainThreadSignal::Empty) {
-                std::cerr << "[thread " << tid << "] no work left\n";
                 break;
             }
             continue;
@@ -101,18 +99,17 @@ inline void *workerThread(void *arg) {
             // All SelectionQueues entries are pre-routed to this machine at insert time
             dist = data->data.dist_from_seed;
             link = data->link;
-            std::cerr << "[thread " << tid << "] crawling: [" << link << "] dist=" << (int)dist
-                      << "\n";
+            SPDLOG_INFO("[thread {}] crawling: [{}] dist={}", tid, link.cstr(), (int)dist);
 
             auto crawl_result = crawler.crawl(link);
             if (crawl_result.size() == 0) {
-                std::cerr << "[thread " << tid << "] crawl failed: [" << link << "] because "
-                          << crawler.failure_reason << "\n";
+                SPDLOG_INFO("[thread {}] crawl failed: [{}] -> {}", tid, link.cstr(),
+                            crawler.failure_reason.cstr());
                 continue;
             }
 
-            std::cerr << "[thread " << tid << "] crawl ok: [" << link
-                      << "] response_size=" << crawl_result.size() << "\n";
+            SPDLOG_INFO("[thread {}] crawl ok: [{}] response_size={}", tid, link.cstr(),
+                        crawl_result.size());
 
             HtmlParser parser(crawl_result.cstr(), crawl_result.size());
             // TODO: determine if a parsed page is worth indexing
@@ -120,8 +117,9 @@ inline void *workerThread(void *arg) {
             // - word freq? we ignore words with low frequency
             // - length of page
 
-            std::cerr << "[thread " << tid << "] parsed " << parser.links.size() << " links from ["
-                      << link << "]\n";
+            SPDLOG_INFO("[thread {}] parsed {} links from [{}]", tid, parser.links.size(),
+                        link.cstr());
+
             if (dist < max_seed_dist_depth) {
                 int new_links = 0;
                 int bloom_hits = 0;
@@ -130,8 +128,7 @@ inline void *workerThread(void *arg) {
                     auto link_data =
                         DiscoveredLink({static_cast<uint8_t>(dist + 1)}, link_to_explore.URL);
                     if (!shared.selection_queues.isLocal(link_data.getHostname())) {
-                        // NOTE: we don't insert into bloom when its not a link we are going to
-                        // crawl
+                        // NOTE: don't insert into bloom if not local domain
                         shared.selection_queues.insertRemote(std::move(link_data));
                         remote_links++;
                         continue;
@@ -147,11 +144,11 @@ inline void *workerThread(void *arg) {
                     shared.frontier_store.insert(link_data, link_data.getLinkTier());
                     new_links++;
                 }
-                std::cerr << "[thread " << tid << "] potential new_links=" << new_links
-                          << " bloom_hits=" << bloom_hits << " remote=" << remote_links << "\n";
+                SPDLOG_INFO("[thread {}] potential new_links={} bloom_hits={} remote={}", tid,
+                            new_links, bloom_hits, remote_links);
             } else {
-                std::cerr << "[thread " << tid
-                          << "] max seed distance depth reached, ignoring outgoing links\n";
+                SPDLOG_INFO("[thread {}] max seed distance depth reached, ignoring outgoing links",
+                            tid);
             }
 
             auto action =
@@ -178,7 +175,7 @@ inline void *workerThread(void *arg) {
         }
     }
 
-    std::cerr << "[thread " << tid << "] exiting\n";
+    SPDLOG_INFO("[thread {}] exiting", tid);
     return nullptr;
 }
 
@@ -221,7 +218,7 @@ inline void *peerHandlerThread(void *arg) {
         close(peer_fd);
         return nullptr;
     }
-    std::cerr << "[peer_handler] expecting " << count << " links\n";
+    SPDLOG_INFO("[peer_handler] expecting {} links", count);
     uint16_t received = 0;
     for (uint16_t i = 0; i < count; ++i) {
         uint16_t sz;
@@ -236,14 +233,14 @@ inline void *peerHandlerThread(void *arg) {
         frontier_store.insert(link, link.getLinkTier());
         ++received;
     }
-    std::cerr << "[peer_handler] done: inserted " << received << "/" << count << " links\n";
+    SPDLOG_INFO("[peer_handler] done: inserted {}/{} links", received, count);
     close(peer_fd);
     return nullptr;
 }
 
 inline void *receiverThread(void *arg) {
     auto *args = reinterpret_cast<ReceiverArgs *>(arg);
-    std::cerr << "[receiver] started\n";
+    SPDLOG_INFO("[receiver] started");
     constexpr int timeout_duration_ms = 500;
     while (!args->receiver_done.load(std::memory_order_relaxed)) {
         struct pollfd pfd = {args->listen_fd, POLLIN, 0};
@@ -263,24 +260,19 @@ inline void *receiverThread(void *arg) {
         pthread_attr_init(&attr);
         pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
         if (pthread_create(&tid, &attr, peerHandlerThread, handler_args) != 0) {
-            std::cerr << "[receiver] failed to spawn handler thread\n";
+            SPDLOG_ERROR("[receiver] failed to spawn handler thread");
             close(peer_fd);
             delete handler_args;
         }
         pthread_attr_destroy(&attr);
     }
-    std::cerr << "[receiver] exiting\n";
+    SPDLOG_INFO("[receiver] exiting");
     return nullptr;
 }
 
 /////////////////////////////////////END////////////////////////////////////////////
 
 ///////////////////// thread to send to peer machines //////////////////////////////
-
-struct PeerHost {
-    Self::string host;
-    uint16_t port;
-};
 
 struct SenderArgs {
     int target;
@@ -323,7 +315,7 @@ inline void *senderThread(void *arg) {
     auto &sync_entry = args->shared_state.sender_sync[target];
     delete args;
 
-    std::cerr << "[sender " << target << "] started\n";
+    SPDLOG_INFO("[sender {}] started", target);
     Self::LockGuard guard(sync_entry.mutex);
     while (sync_entry.action != SenderAction::Exit) {
         while (sync_entry.action == SenderAction::Wait) {
@@ -339,6 +331,6 @@ inline void *senderThread(void *arg) {
         guard.lock();
     }
 
-    std::cerr << "[sender " << target << "] exiting\n";
+    SPDLOG_INFO("[sender {}] exiting", target);
     return nullptr;
 }

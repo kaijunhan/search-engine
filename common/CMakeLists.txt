@@ -17,6 +17,7 @@ target_include_directories(common INTERFACE
 
 target_link_libraries(common INTERFACE
     cxxopts::cxxopts
+    spdlog::spdlog_header_only
     hashing_structures
     string_lib
     vector_lib

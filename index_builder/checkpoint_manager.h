@@ -8,17 +8,12 @@
 #include "indexer.h"
 #include "lock.h"
 #include "signals.h"
-#include "types.h"
 #include <arpa/inet.h>
 #include <cstdint>
-#include <cxxopts.hpp>
 #include <dirent.h>
+#include <functional>
 #include <iostream>
-#include <netdb.h>
-#include <netinet/in.h>
-#include <optional>
-#include <poll.h>
-#include <stdexcept>
+#include <spdlog/spdlog.h>
 
 /**
 Owns all shared indexing state, used to checkpoint correctly with index and bloom_filter
@@ -108,6 +103,8 @@ struct CheckpointManager {
         {
             Self::LockGuard bloom_guard(bloom_mutex);
             if (main_bloom.contains(link_data.link) || curr_bloom.contains(link_data.link)) {
+                SPDLOG_INFO("[checkpoint_manager]: page from [{}] previously indexed, skipping",
+                            link_data.link.cstr());
                 return WorkerAction::Continue;
             }
             // NOTE: we only insert into bloom_filter here to maintain checkpoint states better,
@@ -116,6 +113,7 @@ struct CheckpointManager {
         }
         auto success = indexer.insert(std::move(parser), std::move(link_data));
         if (!success) {
+            SPDLOG_ERROR("[checkpoint_manager]: failed to index [{}]", link_data.link.cstr());
             return WorkerAction::Continue;
         }
         num_links_crawling--;
@@ -123,10 +121,10 @@ struct CheckpointManager {
 
         if (num_links_crawled % config.num_links_per_chunk == 0) {
             Self::LockGuard bloom_guard(bloom_mutex);
-            std::cerr << "!!!\nSaving chunk: " << chunk_num << "...\n";
+            SPDLOG_INFO("!!!!! Saving chunk: {}...", chunk_num);
             saveCheckpoint(config); // TODO: consider using 2 separate instances -> allow 1 to write
                                     // and 1 to continue
-            std::cerr << "Successfully saved chunk: " << chunk_num - 1 << "\n!!!\n";
+            SPDLOG_INFO("!!!!! Successfully saved chunk: {}", chunk_num - 1);
         }
 
         if (num_links_crawled + num_links_crawling >= config.total_num_links) {
@@ -145,13 +143,11 @@ struct CheckpointManager {
         saveCheckpoint(config);
     }
 
-    void printStats(std::ostream &os) {
-        Self::LockGuard guard(indexer_mutex);
-        os << "[stats] links_crawled=" << num_links_crawled
-           << " chunks_written=" << chunk_num - prev_run_chunk_num
-           << " highest_chunk_number=" << chunk_num - 1
-           << " intended_total_links=" << config.total_num_links
-           << " progress=" << (num_links_crawled * 100 / config.total_num_links) << "%\n";
+    void printStats() {
+        SPDLOG_INFO("[stats] links_crawled={} chunks_written={} highest_chunk_number={} "
+                    "intended_total_links={} progress={}%",
+                    num_links_crawled, chunk_num - prev_run_chunk_num, chunk_num - 1,
+                    config.total_num_links, (num_links_crawled * 100 / config.total_num_links));
     }
 
   private:

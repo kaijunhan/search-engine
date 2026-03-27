@@ -1,6 +1,7 @@
 
 #include "crawler.h"
 #include "LinuxGet.h"
+#include <spdlog/spdlog.h>
 
 Self::string Crawler::crawl(const Self::string &link) {
     /*
@@ -25,7 +26,7 @@ Self::string Crawler::crawl(const Self::string &link) {
         auto addr_info = AddrInfoWrapper(url.Host, url.Port);
 
         if (addr_info.status != 0) {
-            fprintf(stderr, "getaddrinfo error: %s\n", gai_strerror(addr_info.status));
+            SPDLOG_ERROR("getaddrinfo error: {}", gai_strerror(addr_info.status));
             return "";
         }
 
@@ -47,7 +48,7 @@ Self::string Crawler::crawl(const Self::string &link) {
             redirects_followed++;
 
         } catch (const std::runtime_error &e) {
-            std::cerr << e.what();
+            SPDLOG_ERROR("{}", e.what());
             return "";
         }
     }

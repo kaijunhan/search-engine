@@ -21,8 +21,8 @@
 #include <iostream>
 #include <netdb.h>
 #include <netinet/in.h>
-#include <optional>
 #include <poll.h>
+#include <spdlog/spdlog.h>
 #include <sys/socket.h>
 
 using namespace std;
@@ -58,47 +58,19 @@ int main(int argc, char *argv[]) {
     const auto machine_id = result["machine"].as<int>();
     const auto hosts_file = result["hosts"].as<std::string>();
 
-    Self::vector<PeerHost> hosts;
-    if (!hosts_file.empty()) {
-        FILE *f = fopen(hosts_file.c_str(), "r");
-        if (!f) {
-            cerr << "[main] failed to open hosts file: " << hosts_file << "\n";
-            return 1;
-        }
-        constexpr auto buffer_size = 256;
-        Self::string s(buffer_size);
-        while (fgets(s.data(), sizeof(char) * buffer_size, f)) {
-            const size_t colon = s.find(':');
-            if (colon == Self::string::npos) {
-                continue;
-            }
-            hosts.pushBack(
-                {s.substr(0, colon), static_cast<uint16_t>(std::atoi(s.substr(colon + 1).cstr()))});
-        }
-        fclose(f);
-        if (hosts.empty()) {
-            cerr << "[main] hosts file is empty or malformed\n";
-            return 1;
-        }
-        if (machine_id < 0 || machine_id >= static_cast<int>(hosts.size())) {
-            cerr << "[main] machine_id=" << machine_id << " out of range for " << hosts.size()
-                 << " hosts\n";
-            return 1;
-        }
-    }
+    auto hosts = parseHostFile(hosts_file, machine_id);
     const int total_num_machines = hosts.empty() ? 1 : static_cast<int>(hosts.size());
     assert(num_queues % total_num_machines == 0);
 
     Config config(machine_id, total_num_machines, num_links_per_chunk * num_chunks,
                   num_links_per_chunk, num_chunks, working_folder);
+    spdlog::set_pattern("[%H:%M:%S.%e] [%^%l%$] %v");
+    spdlog::set_level(spdlog::level::debug);
 
-    cerr << "[main] config: total_links=" << config.total_num_links
-         << " links_per_chunk=" << config.num_links_per_chunk << " chunks=" << config.num_chunks
-         << " machine=" << config.machine_id << " total_machines=" << config.total_num_machines
-         << "\n";
+    config.print();
 
     // handle rare case when we want a small index to test, we might create too many otherwise
-    const auto iters = std::min(MAX_THREADS, config.total_num_links);
+    const auto num_threads = std::min(num_crawler_threads, config.total_num_links);
 
     SharedState state = {
         .frontier_store = FrontierStore::make(working_folder),
@@ -108,24 +80,18 @@ int main(int argc, char *argv[]) {
         .signal_cv = {},
         .refill_done_cv = {},
         .frontier_bloom_mutex = {},
-        .frontier_bloom_filter = Bloomfilter(config.total_num_links, bloom_filter_fp_rate),
-        .checkpoint_manager = {working_folder, config, static_cast<int>(iters)},
+        .frontier_bloom_filter = Bloomfilter(config.total_num_links * 2, bloom_filter_fp_rate),
+        .checkpoint_manager = {working_folder, config, static_cast<int>(num_threads)},
         .receiver_done = std::atomic<bool>{false},
-        .sender_sync = {},
+        .sender_sync = {static_cast<size_t>(total_num_machines)},
     };
-    state.sender_sync.resize(total_num_machines);
 
-    if (seed_list.empty() || !fileExists(seed_list.c_str())) {
-        cerr << "[main] no valid seed provided, resuming from existing frontier\n";
-    } else {
-        cerr << "[main] seed provided, populating frontier store\n";
+    if (!seed_list.empty() && fileExists(seed_list.c_str())) {
         if (!insertSeedListLinks(seed_list, state.frontier_store, state.frontier_bloom_filter)) {
-            cerr << "[main] failed to insert seed list, exiting...\n";
             return 1;
         }
     }
-
-    cerr << "[main] frontier_store size: " << state.frontier_store.size() << "\n";
+    SPDLOG_INFO("[main] starting frontier store size: {}", state.frontier_store.size());
 
     // Bind and listen for incoming URL batches from peer machines
     int listen_fd = -1;
@@ -135,7 +101,7 @@ int main(int argc, char *argv[]) {
         listen_fd = socket(AF_INET, SOCK_STREAM, 0);
         int opt = 1;
         if (setsockopt(listen_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)) != 0) {
-            cerr << "[main] setsockopt SO_REUSEADDR failed\n";
+            SPDLOG_ERROR("[main] setsockopt SO_REUSEADDR failed");
             return 1;
         }
         struct sockaddr_in addr{};
@@ -144,12 +110,12 @@ int main(int argc, char *argv[]) {
         addr.sin_port = htons(hosts[machine_id].port);
         if (bind(listen_fd, reinterpret_cast<struct sockaddr *>(&addr), sizeof(addr)) != 0 ||
             listen(listen_fd, 32) != 0) {
-            cerr << "[main] failed to bind/listen on port " << hosts[machine_id].port << "\n";
+            SPDLOG_ERROR("[main] failed to bind/listen on port {}", hosts[machine_id].port);
             return 1;
         }
         recv_args.listen_fd = listen_fd;
         pthread_create(&recv_thread, nullptr, receiverThread, &recv_args);
-        cerr << "[main] receiver thread started on port " << hosts[machine_id].port << "\n";
+        SPDLOG_INFO("[main] receiver thread started on port {}", hosts[machine_id].port);
     }
 
     // Spawn persistent sender threads (one per remote machine)
@@ -161,16 +127,40 @@ int main(int argc, char *argv[]) {
             }
             auto *args = new SenderArgs{i, hosts[i], state};
             if (pthread_create(&sender_threads[i], nullptr, senderThread, args) != 0) {
-                cerr << "[main] failed to spawn sender thread for machine=" << i << "\n";
+                SPDLOG_ERROR("[main] failed to spawn sender thread for machine={}", i);
                 delete args;
                 return 1;
             }
         }
-        cerr << "[main] sender threads started for " << (total_num_machines - 1)
-             << " remote machine(s)\n";
+        SPDLOG_INFO("[main] spawned {} sender threads", total_num_machines - 1);
     }
 
-    // spawn timer thread that triggers sending to remote buckets
+    const auto refillSelectionQueues = [&]() {
+        auto batch = min(state.frontier_store.size(), num_per_batch);
+        SPDLOG_INFO("[main] refilling selection queues, batch size={}", batch);
+        if (batch == 0) {
+            return false; // nothing in frontier store
+        }
+        for (uint64_t j = 0; j < batch; ++j) {
+            auto data =
+                state.frontier_store.get(generateRandomTier()); // TODO: this might be inefficient
+                                                                // if there are not enough links
+            if (!data.has_value()) {
+                continue;
+            }
+            state.selection_queues.insert(std::move(data.value()));
+        }
+        SPDLOG_INFO("[main] refill complete");
+        return true;
+    };
+    refillSelectionQueues();
+    pthread_t crawler_threads[num_threads];
+    for (int i = 0; i < num_threads; ++i) {
+        auto *args = new CrawlerThreadArgs(i, config, state);
+        pthread_create(crawler_threads + i, NULL, crawlerThread, args);
+    }
+
+    // Spawn timer thread that triggers senders
     const auto triggerRemoteBuckets = [&]() {
         for (int i = 0; i < total_num_machines; ++i) {
             if (i == machine_id) {
@@ -190,60 +180,25 @@ int main(int argc, char *argv[]) {
         .shutdown_signal = false,
         .callback = &triggerRemoteBuckets,
     };
-
     pthread_t timer_thread;
     if (total_num_machines > 1) {
         if (pthread_create(&timer_thread, nullptr, timerThread<TriggerFunc>, &timer_args) != 0) {
-            cerr << "[main] failed to spawn timer thread\n";
+            SPDLOG_ERROR("[main] failed to spawn timer thread");
             return 1;
         }
     }
 
-    const auto refillSelectionQueues = [&]() {
-        cerr << "[main] refilling selection queues from frontier store (size="
-             << state.frontier_store.size() << ")\n";
-        auto batch = min(state.frontier_store.size(), num_per_batch);
-        cerr << "[main] batch size=" << batch << "\n";
-        if (batch == 0) {
-            return false; // nothing in frontier store
-        }
-        for (uint64_t j = 0; j < batch; ++j) {
-            auto data =
-                state.frontier_store.get(generateRandomTier()); // TODO: this might be inefficient
-                                                                // if there are not enough links
-            if (!data.has_value()) {
-                continue;
-            }
-            state.selection_queues.insert(std::move(data.value()));
-        }
-        cerr << "[main] refill complete\n";
-        return true;
-    };
-
-    refillSelectionQueues();
-
-    cerr << "[main] initial refill done, spawning " << MAX_THREADS << " threads\n";
-
-    pthread_t worker_threads[MAX_THREADS];
-
-    for (uint8_t i = 0; i < iters; ++i) {
-        auto *args = new ThreadArgs(i, config, state);
-        pthread_create(worker_threads + i, NULL, workerThread, args);
-        cerr << "[main] spawned thread " << (int)i << "\n";
-    }
-
-    cerr << "[main] all threads spawned, entering wait loop\n";
-
+    SPDLOG_INFO("[main] all threads spawned, entering wait loop");
     while (true) {
         Self::LockGuard guard(state.signal_mutex);
         while (state.signal == MainThreadSignal::None) {
             state.signal_cv.wait(state.signal_mutex);
         }
         if (state.signal == MainThreadSignal::Done) {
-            cerr << "[main] received Done signal, exiting loop\n";
+            SPDLOG_INFO("[main] received Done signal, exiting loop");
             break;
         }
-        cerr << "[main] received Refill signal\n";
+        SPDLOG_INFO("[main] received Refill signal");
         bool refill_succeeded = false;
         for (int i = 0; i < max_refill_retries; ++i) {
             if (refillSelectionQueues()) {
@@ -266,25 +221,22 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    cerr << "[main] joining threads\n";
-    for (uint8_t i = 0; i < iters; ++i) {
-        pthread_join(worker_threads[i], NULL);
-        cerr << "[main] joined thread " << (int)i << "\n";
-    }
+    //////// graceful shutdown /////////
 
+    // Shutdown listener threads
     if (listen_fd >= 0) {
         state.receiver_done.store(true, std::memory_order_release);
         shutdown(listen_fd, SHUT_RDWR);
         pthread_join(recv_thread, nullptr);
         close(listen_fd);
-        cerr << "[main] receiver thread joined\n";
+        SPDLOG_INFO("[main] receiver thread joined");
     }
 
     // Shutdown timer thread
     if (total_num_machines > 1) {
         timer_args.shutdown_signal.store(true, std::memory_order_release);
         pthread_join(timer_thread, nullptr);
-        cerr << "[main] timer thread joined\n";
+        SPDLOG_INFO("[main] timer thread joined");
     }
 
     // Shutdown sender threads
@@ -305,16 +257,22 @@ int main(int argc, char *argv[]) {
                 continue;
             }
             pthread_join(sender_threads[i], nullptr);
-            cerr << "[main] sender thread " << i << " joined\n";
+            SPDLOG_INFO("[main] sender thread {} joined", i);
         }
+    }
+
+    // Shutdown crawler threads
+    for (int i = 0; i < num_threads; ++i) {
+        pthread_join(crawler_threads[i], NULL);
+        SPDLOG_INFO("[main] crawler thread {} joined", i);
     }
 
     auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
                        std::chrono::steady_clock::now() - start)
                        .count();
 
-    cerr << "[main] done, took: " << elapsed / 1000.0 << "s\n";
-    state.checkpoint_manager.printStats(cerr);
+    SPDLOG_INFO("[main] done, took: {}s", elapsed / 1000.0);
+    state.checkpoint_manager.printStats();
 
     return 0;
 }

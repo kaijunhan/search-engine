@@ -3,11 +3,12 @@
 #include "StringLib.h"
 #include <cstdint>
 #include <optional>
+#include <spdlog/spdlog.h>
 #include <sys/stat.h>
 
-constexpr uint64_t MAX_THREADS = 32;
+constexpr uint64_t num_crawler_threads = 16;
 constexpr uint8_t max_seed_dist_depth = 255; // TODO: adjust to a better seed dist
-constexpr uint32_t num_queues = 32;
+constexpr uint32_t num_queues = 128;
 constexpr std::size_t num_per_batch = 2048;
 constexpr double bloom_filter_fp_rate = 0.025;
 constexpr int max_refill_retries = 3;
@@ -50,6 +51,13 @@ struct Config {
 
         ensureDirExists(index_folder);
         ensureDirExists(filter_folder);
+    }
+
+    void print() const {
+        SPDLOG_INFO("[config] machine={} total_machines={} total_links={} links_per_chunk={} "
+                    "chunks={} working_folder={} index_folder={} filter_folder={}",
+                    machine_id, total_num_machines, total_num_links, num_links_per_chunk,
+                    num_chunks, working_folder.cstr(), index_folder.cstr(), filter_folder.cstr());
     }
 
     Self::string getIndexChunkFilepath(uint16_t n) const {

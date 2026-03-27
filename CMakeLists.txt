@@ -16,6 +16,27 @@ if (NOT cxxopts_FOUND)
         FetchContent_MakeAvailable(cxxopts)
 endif()
 
+set(SPDLOG_HEADER_ONLY ON CACHE BOOL "" FORCE)
+find_package(spdlog QUIET)
+if (NOT spdlog_FOUND)
+        message(STATUS "Fetching spdlog")
+        FetchContent_Declare(
+                spdlog
+                GIT_REPOSITORY https://github.com/gabime/spdlog.git
+                GIT_TAG v1.14.1
+        )
+        FetchContent_MakeAvailable(spdlog)
+endif()
+
+add_compile_definitions(FMT_CONSTEVAL=constexpr)
+
+# In Release builds, compile out all spdlog calls entirely
+if (CMAKE_BUILD_TYPE STREQUAL "Release")
+        add_compile_definitions(SPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_INFO) #to disable: SPDLOG_LEVEL_OFF
+else()
+        add_compile_definitions(SPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_DEBUG)
+endif()
+
 add_subdirectory(common)
 add_subdirectory(index_builder)
 add_subdirectory(query_engine)

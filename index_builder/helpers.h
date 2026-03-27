@@ -2,7 +2,13 @@
 
 #include "BloomFilter.h"
 #include "frontier/frontier_store.h"
+#include <spdlog/spdlog.h>
 #include <sys/stat.h>
+
+struct PeerHost {
+    Self::string host;
+    uint16_t port;
+};
 
 inline bool fileExists(const char *path) {
     struct stat st;
@@ -11,23 +17,19 @@ inline bool fileExists(const char *path) {
 
 inline bool insertSeedListLinks(const Self::string &seed_list, FrontierStore &frontier_store,
                                 Bloomfilter &bloom_filter) {
-    std::cerr << "[main] opening seed file: " << seed_list << "\n";
     int fd = open(seed_list.cstr(), O_RDONLY);
     if (fd == -1) {
-        std::cerr << "Failed to open seed file: " << seed_list << "\n";
         return false;
     }
 
     struct stat st;
     fstat(fd, &st);
     size_t filesize = st.st_size;
-    std::cerr << "[main] seed file size: " << filesize << " bytes\n";
 
     char *data = static_cast<char *>(mmap(nullptr, filesize, PROT_READ, MAP_PRIVATE, fd, 0));
     close(fd);
 
     if (data == MAP_FAILED) {
-        std::cerr << "Failed to mmap seed file\n";
         return false;
     }
 
@@ -42,7 +44,6 @@ inline bool insertSeedListLinks(const Self::string &seed_list, FrontierStore &fr
             ++cur;
         if (cur > token_start) {
             Self::string url(token_start, cur - token_start);
-            std::cerr << "[main] seed: [" << url << "]\n";
             auto link_data = DiscoveredLink{0, url};
             frontier_store.insert(link_data, LinkTierList::S_tier);
             bloom_filter.insert(link_data.link);
@@ -50,6 +51,37 @@ inline bool insertSeedListLinks(const Self::string &seed_list, FrontierStore &fr
         }
     }
     munmap(data, filesize);
-    std::cerr << "[main] inserted " << count << " seed links\n";
+    SPDLOG_INFO("[main] inserted {} seed links", count);
     return true;
+}
+
+inline Self::vector<PeerHost> parseHostFile(const Self::string &hosts_file, const int machine_id) {
+    Self::vector<PeerHost> hosts;
+    if (hosts_file.size() > 0) {
+        FILE *f = fopen(hosts_file.cstr(), "r");
+        if (!f) {
+            SPDLOG_ERROR("[main] failed to open hosts file: {}", hosts_file.cstr());
+            return {};
+        }
+        constexpr auto buffer_size = 256;
+        Self::string s(buffer_size);
+        while (fgets(s.data(), sizeof(char) * buffer_size, f)) {
+            const size_t colon = s.find(':');
+            if (colon == Self::string::npos) {
+                continue;
+            }
+            hosts.pushBack(
+                {s.substr(0, colon), static_cast<uint16_t>(std::atoi(s.substr(colon + 1).cstr()))});
+        }
+        fclose(f);
+        if (hosts.empty()) {
+            SPDLOG_ERROR("[main] hosts file is empty or malformed");
+            return {};
+        }
+        if (machine_id < 0 || machine_id >= static_cast<int>(hosts.size())) {
+            SPDLOG_ERROR("[main] invalid machine id");
+            return {};
+        }
+    }
+    return hosts;
 }

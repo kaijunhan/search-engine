@@ -28,7 +28,7 @@ class SelectionQueues {
         remote_buckets.resize(total_num_machines);
 
         // set each thread's queue index to the start of its range
-        for (int i = 0; i < MAX_THREADS; ++i) {
+        for (int i = 0; i < num_crawler_threads; ++i) {
             local_indices[i].index.store(i * thread_range, std::memory_order_relaxed);
         }
     }
@@ -139,7 +139,7 @@ class SelectionQueues {
     struct alignas(64) PaddedAtomic {
         std::atomic<int> index;
     };
-    PaddedAtomic local_indices[MAX_THREADS];
+    PaddedAtomic local_indices[num_crawler_threads];
 
     struct alignas(64) QueueBucket {
         Self::Mutex mut;
@@ -148,8 +148,8 @@ class SelectionQueues {
     QueueBucket buckets[num_queues];
     Self::vector<QueueBucket> remote_buckets;
 
-    static constexpr int thread_range = num_queues / MAX_THREADS;
-    static_assert(num_queues % MAX_THREADS == 0);
+    static constexpr int thread_range = num_queues / num_crawler_threads;
+    static_assert(num_queues % num_crawler_threads == 0);
 
     static bool sendAll(int fd, const char *buffer, size_t len) {
         size_t sent = 0;
