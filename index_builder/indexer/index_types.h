@@ -128,12 +128,7 @@ class PostingList : public PostingListBase<Post, PostingList> {
     /**
      * EFFECT: writes representation of this posting list to buffer
      * PostingList Disk Layout
-     * struct DiskHeader {
-     *   uint32_t num_doc_occurrences;
-     *   DocumentNumber prev_doc;
-     *   uint32_t num_skip_nodes;
-     *   uint32_t num_posts;
-     *  }
+     * struct DiskHeader 
      *  list of skipnodes
      *  list of posts
      */
