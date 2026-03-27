@@ -108,8 +108,7 @@ int main(int argc, char *argv[]) {
         addr.sin_family = AF_INET;
         addr.sin_addr.s_addr = INADDR_ANY;
         addr.sin_port = htons(hosts[machine_id].port);
-        if (bind(listen_fd, reinterpret_cast<struct sockaddr *>(&addr), sizeof(addr)) != 0 ||
-            listen(listen_fd, 32) != 0) {
+        if (::bind(listen_fd, reinterpret_cast<struct sockaddr *>(&addr), (sizeof(addr)) != 0 || listen(listen_fd, 32) != 0)) {
             SPDLOG_ERROR("[main] failed to bind/listen on port {}", hosts[machine_id].port);
             return 1;
         }

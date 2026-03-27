@@ -38,6 +38,12 @@ namespace Self {
         // EFFECTS: Creates a clone of the vector other
         vector(const vector<T> &other);
 
+        // Initializer Constructor
+        // REQUIRES: Nothing
+        // MODIFIES: *this
+        // EFFECTS: Constructs a vector from given initializer list
+        vector(std::initializer_list<T> list);
+
         // Assignment operator
         // REQUIRES: Nothing
         // MODIFIES: *this
@@ -201,6 +207,18 @@ namespace Self {
         for (size_t i = 0; i < other._size; i++) {
             new (&_data[i]) T(other[i]);
         }
+    }
+
+    // Initializer List Construction
+    template <typename T>
+    vector<T>::vector(std::initializer_list<T> list) {
+        _size = list.size();
+        _capacity = list.size();
+        _data = static_cast<T *>(operator new[](list.size() * sizeof(T)));
+        for (const T* ptr = list.begin(); ptr != list.end(); ptr++) {
+            new (&_data[ptr-list.begin()]) T(*ptr);
+        }
+
     }
 
     // Assignment operator
