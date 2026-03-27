@@ -1,5 +1,4 @@
 #include "BloomFilter.h"
-#include "LinuxGet.h"
 #include "StringLib.h"
 #include "checkpoint_manager.h"
 #include "config.h"
@@ -57,11 +56,6 @@ int main(int argc, char *argv[]) {
     const auto machine_id = result["machine"].as<int>();
     const auto hosts_file = result["hosts"].as<std::string>();
 
-    struct PeerHost {
-        Self::string host;
-        uint16_t port;
-    };
-
     Self::vector<PeerHost> hosts;
     if (!hosts_file.empty()) {
         FILE *f = fopen(hosts_file.c_str(), "r");
@@ -114,7 +108,11 @@ int main(int argc, char *argv[]) {
         .frontier_bloom_mutex = {},
         .frontier_bloom_filter = Bloomfilter(config.total_num_links, bloom_filter_fp_rate),
         .checkpoint_manager = {working_folder, config, static_cast<int>(iters)},
+        .receiver_done = std::atomic<bool>{false},
+        .sender_sync = {},
+        .sender_shutdown = {false},
     };
+    state.sender_sync.resize(total_num_machines);
 
     if (seed_list.empty() || !fileExists(seed_list.c_str())) {
         cerr << "[main] no valid seed provided, resuming from existing frontier\n";
@@ -131,7 +129,7 @@ int main(int argc, char *argv[]) {
     // Bind and listen for incoming URL batches from peer machines
     int listen_fd = -1;
     pthread_t recv_thread;
-    ReceiverArgs recv_args{-1, state.selection_queues, state.receiver_done};
+    ReceiverArgs recv_args{-1, state.frontier_store, state.receiver_done};
     if (total_num_machines > 1) {
         listen_fd = socket(AF_INET, SOCK_STREAM, 0);
         int opt = 1;
@@ -153,29 +151,35 @@ int main(int argc, char *argv[]) {
         cerr << "[main] receiver thread started on port " << hosts[machine_id].port << "\n";
     }
 
-    // we send to remote in batches, hence do it after a refill
-    // start sending to machine_id + 1 (% num_machines) to prevent spamming a single machine
-    const auto sendRemoteBuckets = [&]() {
-        for (int i = 1; i < total_num_machines; ++i) {
-            const int target = (machine_id + i) % total_num_machines;
-            const auto &peer = hosts[target];
-            addrinfo hints{};
-            hints.ai_family = AF_INET;
-            hints.ai_socktype = SOCK_STREAM;
-            addrinfo *res = nullptr;
-            if (getaddrinfo(peer.host.cstr(), Self::to_string(peer.port).cstr(), &hints, &res) !=
-                    0 ||
-                res == nullptr) {
+    // Spawn persistent sender threads (one per remote machine)
+    pthread_t sender_threads[total_num_machines];
+    if (total_num_machines > 1) {
+        for (int i = 0; i < total_num_machines; ++i) {
+            if (i == machine_id) {
                 continue;
             }
-            int fd = socket(AF_INET, SOCK_STREAM, 0);
-            if (fd >= 0 && connect(fd, res->ai_addr, res->ai_addrlen) == 0) {
-                state.selection_queues.drainAndSend(target, fd);
+            auto *args = new SenderArgs{i, hosts[i], state};
+            if (pthread_create(&sender_threads[i], nullptr, senderThread, args) != 0) {
+                cerr << "[main] failed to spawn sender thread for machine=" << i << "\n";
+                delete args;
+                return 1;
             }
-            if (fd >= 0) {
-                close(fd);
+        }
+        cerr << "[main] sender threads started for " << (total_num_machines - 1)
+             << " remote machine(s)\n";
+    }
+
+    const auto triggerRemoteBuckets = [&]() {
+        for (int i = 0; i < total_num_machines; ++i) {
+            if (i == machine_id) {
+                continue;
             }
-            freeaddrinfo(res);
+            auto &sync_entry = state.sender_sync[i];
+            {
+                Self::LockGuard guard(sync_entry.mutex);
+                sync_entry.signal = true;
+            }
+            sync_entry.cv.signal();
         }
     };
 
@@ -201,16 +205,15 @@ int main(int argc, char *argv[]) {
     };
 
     refillSelectionQueues();
-    sendRemoteBuckets();
+    triggerRemoteBuckets();
+
     cerr << "[main] initial refill done, spawning " << MAX_THREADS << " threads\n";
 
     pthread_t worker_threads[MAX_THREADS];
-    Self::vector<ThreadArgs> thread_args;
-    thread_args.reserve(MAX_THREADS);
 
     for (uint8_t i = 0; i < iters; ++i) {
-        thread_args.emplaceBack(i, config, state);
-        pthread_create(worker_threads + i, NULL, workerThread, &thread_args.back());
+        auto *args = new ThreadArgs(i, config, state);
+        pthread_create(worker_threads + i, NULL, workerThread, args);
         cerr << "[main] spawned thread " << (int)i << "\n";
     }
 
@@ -230,9 +233,9 @@ int main(int argc, char *argv[]) {
         for (int i = 0; i < max_refill_retries; ++i) {
             if (refillSelectionQueues()) {
                 state.signal = MainThreadSignal::None;
-                guard.unlock(); // ok since our guard tracks double unlocks
+                guard.unlock(); // NOTE: its ok to unlock since our guard tracks it
                 state.refill_done_cv.broadcast();
-                sendRemoteBuckets();
+                triggerRemoteBuckets();
                 refill_succeeded = true;
                 break;
             } else {
@@ -256,11 +259,35 @@ int main(int argc, char *argv[]) {
     }
 
     if (listen_fd >= 0) {
-        state.receiver_done.store(true, std::memory_order_relaxed);
+        state.receiver_done.store(true, std::memory_order_release);
         shutdown(listen_fd, SHUT_RDWR);
         pthread_join(recv_thread, nullptr);
         close(listen_fd);
         cerr << "[main] receiver thread joined\n";
+    }
+
+    // Shutdown sender threads
+    if (total_num_machines > 1) {
+        // we send the shutdown signal before we wake up all threads
+        state.sender_shutdown.store(true, std::memory_order_release);
+        for (int i = 0; i < total_num_machines; ++i) {
+            if (i == machine_id) {
+                continue;
+            }
+            auto &sync_entry = state.sender_sync[i];
+            {
+                Self::LockGuard guard(sync_entry.mutex);
+                sync_entry.signal = true;
+            }
+            sync_entry.cv.signal();
+        }
+        for (int i = 0; i < total_num_machines; ++i) {
+            if (i == machine_id) {
+                continue;
+            }
+            pthread_join(sender_threads[i], nullptr);
+            cerr << "[main] sender thread " << i << " joined\n";
+        }
     }
 
     auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(

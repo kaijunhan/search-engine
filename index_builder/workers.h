@@ -40,7 +40,16 @@ struct SharedState {
 
     alignas(64) CheckpointManager checkpoint_manager;
 
-    alignas(64) std::atomic<bool> receiver_done{false};
+    alignas(64) std::atomic<bool> receiver_done;
+
+    struct alignas(64) SenderSyncEntry {
+        Self::Mutex mutex;
+        Self::CV cv;
+        bool signal = false;
+    };
+    Self::vector<SenderSyncEntry> sender_sync; // indexed by machine ID
+
+    alignas(64) std::atomic<bool> sender_shutdown;
 };
 
 struct ThreadArgs {
@@ -51,7 +60,11 @@ struct ThreadArgs {
 
 inline void *workerThread(void *arg) {
     auto *state = reinterpret_cast<ThreadArgs *>(arg);
-    auto &[tid, config, shared] = *state;
+    auto tid = state->tid;
+    auto config = state->config;
+    auto &shared = state->shared_state;
+
+    delete state;
     Crawler crawler;
     Self::string link;
     uint8_t dist;
@@ -61,12 +74,10 @@ inline void *workerThread(void *arg) {
     while (true) {
         auto [q_num, data] = shared.selection_queues.getNext(tid);
         if (!data.has_value()) {
-            // NOTE: this can be a race-condition, but it is harmless (maybe even beneficial)
+            // NOTE: this can be a race-condition
             // t1 and t2 both get nullopt
             // t1 acquires lock, sends a refill signal to main
             // main refills and resets, then releases the lock
-            // t2 now sees a None case and requests another refill
-            // good because more empty queues at the same time -> more batches to send
             Self::LockGuard signal_guard(shared.signal_mutex);
             if (shared.signal == MainThreadSignal::None) {
                 std::cerr << "[thread " << tid << "] requesting refill from frontier store\n";
@@ -113,11 +124,18 @@ inline void *workerThread(void *arg) {
             if (dist < max_seed_dist_depth) {
                 int new_links = 0;
                 int bloom_hits = 0;
+                int remote_links = 0;
                 for (const auto &link_to_explore : parser.links) {
+                    auto link_data =
+                        DiscoveredLink({static_cast<uint8_t>(dist + 1)}, link_to_explore.URL);
+                    if (!shared.selection_queues.isLocal(link_data.getHostname())) {
+                        // NOTE: we don't insert into bloom when its not a link we are going to
+                        // crawl
+                        shared.selection_queues.insertRemote(std::move(link_data));
+                        remote_links++;
+                        continue;
+                    }
                     {
-                        // NOTE: this is not needed, but reduces the number of duplicates in
-                        // frontier_store. Its ok if frontier_store has duplicates (might happen on
-                        // crash restarts)
                         Self::LockGuard guard(shared.frontier_bloom_mutex);
                         if (shared.frontier_bloom_filter.contains(link_to_explore.URL)) {
                             bloom_hits++;
@@ -125,13 +143,11 @@ inline void *workerThread(void *arg) {
                         }
                         shared.frontier_bloom_filter.insert(link_to_explore.URL);
                     }
-                    const auto link_data =
-                        DiscoveredLink({static_cast<uint8_t>(dist + 1)}, link_to_explore.URL);
                     shared.frontier_store.insert(link_data, link_data.getLinkTier());
                     new_links++;
                 }
                 std::cerr << "[thread " << tid << "] potential new_links=" << new_links
-                          << " bloom_hits=" << bloom_hits << "\n";
+                          << " bloom_hits=" << bloom_hits << " remote=" << remote_links << "\n";
             } else {
                 std::cerr << "[thread " << tid
                           << "] max seed distance depth reached, ignoring outgoing links\n";
@@ -166,8 +182,8 @@ inline void *workerThread(void *arg) {
 }
 
 static bool recvAll(int fd, char *buf, size_t len) {
-    size_t size;
-    while (len > 0) {
+    size_t size = 0;
+    while (size < len) {
         ssize_t n = recv(fd, buf + size, len - size, 0);
         if (n <= 0) {
             return false;
@@ -179,13 +195,49 @@ static bool recvAll(int fd, char *buf, size_t len) {
 
 struct ReceiverArgs {
     int listen_fd;
-    SelectionQueues &selection_queues;
+    FrontierStore &frontier_store;
     std::atomic<bool> &receiver_done;
 };
 
+struct PeerHandlerArgs {
+    int peer_fd;
+    FrontierStore &frontier_store;
+};
+
+inline void *peerHandlerThread(void *arg) {
+    auto *args = reinterpret_cast<PeerHandlerArgs *>(arg);
+    int peer_fd = args->peer_fd;
+    FrontierStore &frontier_store = args->frontier_store;
+    delete args;
+
+    char buf[2048];
+    uint16_t count;
+    if (!recvAll(peer_fd, reinterpret_cast<char *>(&count), sizeof(count))) {
+        close(peer_fd);
+        return nullptr;
+    }
+    std::cerr << "[peer_handler] expecting " << count << " links\n";
+    uint16_t received = 0;
+    for (uint16_t i = 0; i < count; ++i) {
+        uint16_t sz;
+        if (!recvAll(peer_fd, reinterpret_cast<char *>(&sz), sizeof(sz))) {
+            break;
+        }
+        assert(sz <= sizeof(buf));
+        if (!recvAll(peer_fd, buf, sz)) {
+            break;
+        }
+        auto link = DiscoveredLink::read(buf, buf + sz);
+        frontier_store.insert(link, link.getLinkTier());
+        ++received;
+    }
+    std::cerr << "[peer_handler] done: inserted " << received << "/" << count << " links\n";
+    close(peer_fd);
+    return nullptr;
+}
+
 inline void *receiverThread(void *arg) {
     auto *args = reinterpret_cast<ReceiverArgs *>(arg);
-    char buf[2048];
     std::cerr << "[receiver] started\n";
     constexpr int timeout_duration_ms = 500;
     while (!args->receiver_done.load(std::memory_order_relaxed)) {
@@ -200,25 +252,83 @@ inline void *receiverThread(void *arg) {
             continue;
         }
 
-        uint16_t count;
-        if (!recvAll(peer_fd, reinterpret_cast<char *>(&count), sizeof(count))) {
+        auto *handler_args = new PeerHandlerArgs{peer_fd, args->frontier_store};
+        pthread_t tid;
+        pthread_attr_t attr;
+        pthread_attr_init(&attr);
+        pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+        if (pthread_create(&tid, &attr, peerHandlerThread, handler_args) != 0) {
+            std::cerr << "[receiver] failed to spawn handler thread\n";
             close(peer_fd);
-            continue;
+            delete handler_args;
         }
-        for (uint16_t i = 0; i < count; ++i) {
-            uint16_t sz;
-            if (!recvAll(peer_fd, reinterpret_cast<char *>(&sz), sizeof(sz))) {
-                break;
-            }
-            assert(sz <= sizeof(buf));
-            if (!recvAll(peer_fd, buf, sz)) {
-                break;
-            }
-            auto link = DiscoveredLink::read(buf, buf + sz);
-            args->selection_queues.insertLocal(std::move(link));
-        }
-        close(peer_fd);
+        pthread_attr_destroy(&attr);
     }
     std::cerr << "[receiver] exiting\n";
+    return nullptr;
+}
+
+struct PeerHost {
+    Self::string host;
+    uint16_t port;
+};
+
+struct SenderArgs {
+    int target;
+    PeerHost peer;
+    SharedState &shared_state;
+};
+
+// persistent sender thread: waits for wakeup signal, then connects and drains remote bucket
+inline void *senderThread(void *arg) {
+    auto *args = reinterpret_cast<SenderArgs *>(arg);
+    const auto target = args->target;
+    const auto peer = args->peer;
+    auto &shared_state = args->shared_state;
+    auto &selection_queues = shared_state.selection_queues;
+    auto &sync_entry = shared_state.sender_sync[target];
+    delete args;
+
+    std::cerr << "[sender " << target << "] started\n";
+
+    while (!shared_state.sender_shutdown.load(std::memory_order_acquire)) {
+        {
+            Self::LockGuard guard(sync_entry.mutex);
+            while (!sync_entry.signal) {
+                sync_entry.cv.wait(sync_entry.mutex);
+            }
+            // reset own signal
+            sync_entry.signal = false;
+        }
+        if (shared_state.sender_shutdown.load(std::memory_order_acquire)) {
+            break;
+        }
+
+        // check if we have anything to send
+        if (selection_queues.remoteBucketSize(target) == 0) {
+            continue;
+        }
+
+        addrinfo hints{};
+        hints.ai_family = AF_INET;
+        hints.ai_socktype = SOCK_STREAM;
+        addrinfo *res = nullptr;
+        if (getaddrinfo(peer.host.cstr(), Self::to_string(peer.port).cstr(), &hints, &res) != 0 ||
+            res == nullptr) {
+            continue;
+        }
+        int fd = socket(AF_INET, SOCK_STREAM, 0);
+        if (fd < 0) {
+            freeaddrinfo(res);
+            continue;
+        }
+        if (connect(fd, res->ai_addr, res->ai_addrlen) == 0) {
+            selection_queues.drainAndSend(target, fd);
+        }
+        close(fd);
+        freeaddrinfo(res);
+    }
+
+    std::cerr << "[sender " << target << "] exiting\n";
     return nullptr;
 }

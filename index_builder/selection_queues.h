@@ -53,6 +53,23 @@ class SelectionQueues {
         buckets[local_q].queue.push(std::move(link));
     }
 
+    bool isLocal(const Self::string_view hostname) const {
+        const uint32_t global_q = strHash(hostname) % num_global_queues;
+        return static_cast<uint32_t>(global_q / num_queues) == machine_id;
+    }
+
+    void insertRemote(DiscoveredLink &&link) {
+        const uint32_t global_q = strHash(link.getHostname()) % num_global_queues;
+        const uint32_t target = static_cast<uint32_t>(global_q / num_queues);
+        Self::LockGuard guard(remote_buckets[target].mut);
+        remote_buckets[target].queue.push(std::move(link));
+    }
+
+    size_t remoteBucketSize(uint32_t target) {
+        Self::LockGuard guard(remote_buckets[target].mut);
+        return remote_buckets[target].queue.size();
+    }
+
     /**
      * drain remote_buckets[target] and send over an already-connected fd.
      * format: [uint16_t count] then per link: [uint16_t encoded_size][encoded bytes]

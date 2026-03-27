@@ -7,8 +7,8 @@
 
 constexpr uint64_t MAX_THREADS = 32;
 constexpr uint8_t max_seed_dist_depth = 255; // TODO: adjust to a better seed dist
-constexpr uint32_t num_queues = 512;
-constexpr std::size_t num_per_batch = 8192;
+constexpr uint32_t num_queues = 32;
+constexpr std::size_t num_per_batch = 2048;
 constexpr double bloom_filter_fp_rate = 0.05;
 constexpr int max_refill_retries = 3;
 constexpr int retry_delay_ms = 5000;
