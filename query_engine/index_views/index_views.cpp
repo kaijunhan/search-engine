@@ -16,12 +16,10 @@ std::optional<WordISR> DictionaryView::openISR(const char *token) const {
         return std::nullopt;
     }
 
-    return WordISR(PostingListView(reinterpret_cast<const uint8_t *>(tuple->ValueDataPtr())));
+    return WordISR(reinterpret_cast<const uint8_t *>(tuple->ValueDataPtr()));
 }
 
-EndDocISR DictionaryView::openEndDocISR() const {
-    return EndDocISR(EndDocPostingListView(end_doc_plv_start));
-}
+DocEndISR DictionaryView::openDocEndISR() const { return DocEndISR(end_doc_plv_start); }
 
 size_t DictionaryView::getNumTokens() { return header->num_tokens; }
 

@@ -139,8 +139,6 @@ void testStaticRankingDataReadWrite() {
     s.dist_from_seed = 3;
     s.has_robots_file = true;
     s.has_sitemap_file = false;
-    s.title_words_len = 25;
-    s.num_special_chars_in_title = 2;
     s.HTML_to_words_ratio = 3.5f;
     s.unique_to_total_words_ratio = 0.8f;
 
@@ -153,8 +151,6 @@ void testStaticRankingDataReadWrite() {
     assert(s2.dist_from_seed == 3);
     assert(s2.has_robots_file == true);
     assert(s2.has_sitemap_file == false);
-    assert(s2.title_words_len == 25);
-    assert(s2.num_special_chars_in_title == 2);
     assert(fabs(s2.HTML_to_words_ratio - 3.5f) < 1e-6f);
     assert(fabs(s2.unique_to_total_words_ratio - 0.8f) < 1e-6f);
     cout << "testStaticRankingDataReadWrite passed\n";
@@ -253,8 +249,6 @@ void testIndexedLinkWriteRead() {
     srd.dist_from_seed = 2;
     srd.has_robots_file = true;
     srd.has_sitemap_file = true;
-    srd.title_words_len = 10;
-    srd.num_special_chars_in_title = 1;
     srd.HTML_to_words_ratio = 2.0f;
     srd.unique_to_total_words_ratio = 0.65f;
 
@@ -269,8 +263,6 @@ void testIndexedLinkWriteRead() {
     assert(il2.data.dist_from_seed == 2);
     assert(il2.data.has_robots_file == true);
     assert(il2.data.has_sitemap_file == true);
-    assert(il2.data.title_words_len == 10);
-    assert(il2.data.num_special_chars_in_title == 1);
     assert(fabs(il2.data.HTML_to_words_ratio - 2.0f) < 1e-6f);
     assert(fabs(il2.data.unique_to_total_words_ratio - 0.65f) < 1e-6f);
     assert(il2.link == "https://bigsite.com/article");
@@ -294,8 +286,6 @@ void testIndexedLinkMultipleSequential() {
         srd.dist_from_seed = static_cast<uint8_t>(i);
         srd.has_robots_file = (i % 2 == 0);
         srd.has_sitemap_file = (i % 3 == 0);
-        srd.title_words_len = static_cast<uint16_t>(i * 10);
-        srd.num_special_chars_in_title = static_cast<uint16_t>(i);
         srd.HTML_to_words_ratio = 1.0f + i * 0.5f;
         srd.unique_to_total_words_ratio = 0.9f - i * 0.1f;
         Self::string url = "https://site" + Self::string(to_string(i).c_str()) + ".example.com/p";
@@ -317,7 +307,6 @@ void testIndexedLinkMultipleSequential() {
         assert(il.data.dist_from_seed == static_cast<uint8_t>(i));
         assert(il.data.has_robots_file == (i % 2 == 0));
         assert(il.data.has_sitemap_file == (i % 3 == 0));
-        assert(il.data.title_words_len == static_cast<uint16_t>(i * 10));
         assert(il.link == links[i].link);
         read_cursor += il.encodingSize();
     }
@@ -348,8 +337,6 @@ void testIndexedLinkView() {
     srd.dist_from_seed = 4;
     srd.has_robots_file = false;
     srd.has_sitemap_file = true;
-    srd.title_words_len = 15;
-    srd.num_special_chars_in_title = 3;
     srd.HTML_to_words_ratio = 4.2f;
     srd.unique_to_total_words_ratio = 0.55f;
 
@@ -364,8 +351,6 @@ void testIndexedLinkView() {
     assert(view.data->dist_from_seed == 4);
     assert(view.data->has_robots_file == false);
     assert(view.data->has_sitemap_file == true);
-    assert(view.data->title_words_len == 15);
-    assert(view.data->num_special_chars_in_title == 3);
     assert(fabs(view.data->HTML_to_words_ratio - 4.2f) < 1e-6f);
     assert(fabs(view.data->unique_to_total_words_ratio - 0.55f) < 1e-6f);
     Self::string restored = view.getLink();

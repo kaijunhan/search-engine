@@ -12,6 +12,7 @@ class IndexChunkWriter {
     static constexpr uint32_t MAGIC_NUM = 0x0498EEC5;
 
     /**
+     * REQUIRES: parsed_object is valid
      * MODIFIES: <inverted_word_index> and <discovered_link>
      * EFFECT: stores HTML of a link into our index
      * RETURNS: true if successfully inserted
@@ -45,6 +46,8 @@ class IndexChunkWriter {
     // just to rep end_token in a string
     static inline const Self::string end_token =
         Self::string(1, static_cast<char>(TokenType::EndOfDoc));
+    static inline const Self::string title_token =
+        Self::string(1, static_cast<char>(TokenType::Title));
     static inline const uint32_t average_num_unique_words_per_page = 1024;
     static inline const double hashtable_load_factor = 1.5;
 };

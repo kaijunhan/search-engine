@@ -10,7 +10,7 @@
 // with ~2000 words per page, a 100k index chunk will be 200M words, well within 4B
 // uint32_t should suffice for WordPosition
 using WordPosition = uint32_t;
-using Fileoffset = std::size_t; // index chunk size might be > 4GB so we keep as size_t
+using Fileoffset = uint32_t; // index chunk size targetting to be 100-500MB << 4GB, so this is ok
 using DocumentNumber = uint32_t;
 
 constexpr uint16_t HTTPS_LEN = 8; // https:// (8)
@@ -308,11 +308,8 @@ struct StaticRankingData {
     uint8_t dist_from_seed;
     bool has_robots_file;  // robots.txt => better maintained domain => probably also gets crawlers
     bool has_sitemap_file; // same logic with robots.txt
-    uint16_t title_words_len;            // too short or too long => bad
-    uint16_t num_special_chars_in_title; // !!!! is clickbait but 1 or 2 commas is ok
-    uint16_t num_numbers_in_title;       // 1 or 2 good, too many and its clickbaity
-    float HTML_to_words_ratio;           // higher means more spam, less info
-    float unique_to_total_words_ratio;   // low => repeated words => bad
+    float HTML_to_words_ratio;         // higher means more spam, less info
+    float unique_to_total_words_ratio; // low => repeated words => bad
     // TODO: add more, target about 10-15 total?
     // inappropriate words, number of incoming links?
 
@@ -334,8 +331,7 @@ struct StaticRankingData {
 
     friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {
         os << "dist=" << static_cast<int>(p.dist_from_seed) << ", has_robots=" << p.has_robots_file
-           << ", has_sitemap=" << p.has_sitemap_file << ", title_words_len=" << p.title_words_len
-           << ", num_special_chars_in_title=" << p.num_special_chars_in_title
+           << ", has_sitemap=" << p.has_sitemap_file
            << ", HTML_to_words_ratio=" << p.HTML_to_words_ratio
            << ", unique_to_total_words_ratio=" << p.unique_to_total_words_ratio;
         return os;

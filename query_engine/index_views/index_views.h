@@ -24,7 +24,7 @@ class DictionaryView {
     index, if it exists. Returns nullopt if not found
     */
     std::optional<WordISR> openISR(const char *token) const;
-    EndDocISR openEndDocISR() const;
+    DocEndISR openDocEndISR() const;
 
     // For the functions below: Used when determining the quality of a match between a query and a
     // document, we want to take into account the number of occurrences of the query in the

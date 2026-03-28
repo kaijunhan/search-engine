@@ -16,14 +16,9 @@ IndexChunkWriter::IndexChunkWriter(uint32_t expected_num_links_per_chunk)
                               hashtable_load_factor) {};
 
 bool IndexChunkWriter::insert(HtmlParser &&parsed_object, DiscoveredLink &&discovered_link) {
-    if (parsed_object.titleWords.size() > UINT16_MAX) {
-        return false;
-    }
+    assert(parsed_object.valid);
 
     const auto num_words = parsed_object.titleWords.size() + parsed_object.words.size();
-    if (num_words == 0) {
-        return false;
-    }
 
     // we use 0-index for doc_num
     const DocumentNumber doc_num = static_cast<DocumentNumber>(indexed_links.size());
@@ -34,8 +29,7 @@ bool IndexChunkWriter::insert(HtmlParser &&parsed_object, DiscoveredLink &&disco
     // we order titles then regular words
     for (auto &title_word : parsed_object.titleWords) {
         // back decorate with Title token
-        title_word.pushBack(static_cast<char>(TokenType::Title));
-        inverted_word_index[title_word].insertPost(num_tokens++, doc_num);
+        inverted_word_index[title_word + title_token].insertPost(num_tokens++, doc_num);
     }
     for (const auto &word : parsed_object.words) {
         inverted_word_index[word].insertPost(num_tokens++, doc_num);
@@ -44,7 +38,7 @@ bool IndexChunkWriter::insert(HtmlParser &&parsed_object, DiscoveredLink &&disco
     assert(keys_after >= keys_before);
 
     // we incr to keep doc end as its own token for phrase ISR to work
-    doc_ends.insertDocEnd(num_tokens++, doc_num);
+    doc_ends.insertDocEnd(num_tokens++, doc_num, std::move(parsed_object.titleWords));
 
     IndexedLink indexed_link = {
         .data =
@@ -52,9 +46,6 @@ bool IndexChunkWriter::insert(HtmlParser &&parsed_object, DiscoveredLink &&disco
                 .dist_from_seed = discovered_link.data.dist_from_seed,
                 .has_robots_file = false,  // TODO: how to figure this out?
                 .has_sitemap_file = false, // TODO: same as above
-                .title_words_len = static_cast<uint16_t>(parsed_object.titleWords.size()),
-                .num_special_chars_in_title = parsed_object.num_special_chars_in_title,
-                .num_numbers_in_title = parsed_object.num_numbers_in_title,
                 .HTML_to_words_ratio =
                     static_cast<float>(parsed_object.original_html_size) / num_words,
                 .unique_to_total_words_ratio =

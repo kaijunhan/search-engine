@@ -20,7 +20,7 @@ struct PostingListDiskHeader {
 struct Post {
     uint32_t delta; // NOTE: use uint32_t for smaller size -> might overflow if word is rare
     Utf8 *writeUTF8(Utf8 *start, Utf8 *end) const { return WriteUtf8(start, delta, end); }
-    size_t bytesUTF8() const { return SizeOfUtf8(delta); }
+    uint32_t bytesUTF8() const { return SizeOfUtf8(delta); }
 };
 
 //////////// end doc posting list types //////////////
@@ -31,13 +31,49 @@ struct EndDocDiskHeader {
 };
 
 struct DocEndPost {
+    static inline constexpr uint32_t sentinel = 0;
+
     uint32_t delta;
     DocumentNumber doc_num;
+    Self::vector<Self::string> title;
+
     Utf8 *writeUTF8(Utf8 *start, Utf8 *end) const {
+        uint32_t size = bytesUTF8WithoutLengthPrefix();
+        start = WriteUtf8(start, size, end);
         start = WriteUtf8(start, delta, end);
-        return WriteUtf8(start, doc_num, end);
+        start = WriteUtf8(start, doc_num, end);
+        size_t n = title.size();
+        for (size_t i = 0; i < n; ++i) {
+            const auto &t = title[i];
+            // write size then the char
+            start = WriteUtf8(start, t.size(), end);
+            for (auto c : t) {
+                assert(static_cast<int>(c) < 128);
+                start = WriteUtf8(start, c, end);
+            }
+        }
+        return WriteUtf8(start, sentinel, end);
     }
-    size_t bytesUTF8() const { return SizeOfUtf8(delta) + SizeOfUtf8(doc_num); }
+
+    uint32_t bytesUTF8() const {
+        const auto size = bytesUTF8WithoutLengthPrefix();
+        return size + SizeOfUtf8(size);
+    }
+
+    uint32_t bytesUTF8WithoutLengthPrefix() const {
+        uint32_t title_size = 0;
+        uint32_t title_prefix_size = 0;
+        for (const auto &t : title) {
+            // NOTE: HUGE assumption here -> title words are regular ASCII (char value < 128)
+            // this means that we don't support non-english titles (which we shouldn't index by
+            // default) this also allows us to use string_views on the underlying since UTF8 and
+            // char encoding for 1 byte is the same
+            title_prefix_size += SizeOfUtf8(t.size());
+            title_size += t.size();
+        }
+        // + 1 for sentinel
+        return SizeOfUtf8(delta) + SizeOfUtf8(doc_num) + title_size + title_prefix_size + 1;
+    }
 };
 
 //////////// shared types //////////////////
@@ -45,7 +81,7 @@ struct DocEndPost {
 template <typename T>
 concept PostConcept = requires(T t, Utf8 *start, Utf8 *end) {
     { t.writeUTF8(start, end) } -> std::same_as<Utf8 *>;
-    { t.bytesUTF8() } -> std::same_as<size_t>;
+    { t.bytesUTF8() } -> std::same_as<uint32_t>;
 };
 
 struct Index {
@@ -102,8 +138,11 @@ class PostingListBase {
         if (!index.skip_nodes.empty()) {
             fwrite(index.skip_nodes.data(), sizeof(Index::SkipNode), index.skip_nodes.size(), f);
         }
-        Utf8 buf[16];
+        static constexpr auto buffer_size = 2048;
+        Utf8 buf[buffer_size];
+
         for (const auto &post : posts) {
+            assert(buffer_size >= post.bytesUTF8());
             Utf8 *end = post.writeUTF8(buf, buf + sizeof(buf));
             fwrite(buf, 1, static_cast<size_t>(end - buf), f);
         }
@@ -128,7 +167,7 @@ class PostingList : public PostingListBase<Post, PostingList> {
     /**
      * EFFECT: writes representation of this posting list to buffer
      * PostingList Disk Layout
-     * struct DiskHeader 
+     * struct DiskHeader
      *  list of skipnodes
      *  list of posts
      */
@@ -163,7 +202,8 @@ Stores the end doc word position and document number
 */
 class EndDocPostingList : public PostingListBase<DocEndPost, EndDocPostingList> {
   public:
-    void insertDocEnd(WordPosition pos, DocumentNumber curr_doc);
+    void insertDocEnd(WordPosition pos, DocumentNumber curr_doc,
+                      Self::vector<Self::string> &&title);
     char *write(char *buffer, char *end);
 
   private:
