@@ -3,9 +3,9 @@
 
 // Nicole Hamilton  nham@umich.edu
 
+#include "../string_lib/StringLib.h"
+#include "../vector_lib/VectorLib.h"
 #include "HashTable.h"
-#include "StringLib.h"
-#include "VectorLib.h"
 #include <cstdint>
 
 // You may define additional helper routines here and in

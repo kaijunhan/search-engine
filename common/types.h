@@ -1,5 +1,7 @@
 #pragma once
 
+#include "hashing_structures/Common.h"
+#include "hashing_structures/HashTable.h"
 #include "string_lib/StringLib.h"
 #include <cassert>
 #include <cstdint>
@@ -16,21 +18,11 @@ using DocumentNumber = uint32_t;
 constexpr uint16_t HTTPS_LEN = 8; // https:// (8)
 constexpr uint16_t HTTP_LEN = 7;  // http:// (7)
 
-// TODO: We need to populate top level domains in their correct tiers
-const Self::vector<Self::string> s_tier_domains = {".gov", ".edu", ".int",
-                                                   ".mil"}; // these domains have restricted access
-const Self::vector<Self::string> a_tier_domains = {".net", ".com", ".org"};
-const Self::vector<Self::string> b_tier_domains = {};
-const Self::vector<Self::string> c_tier_domains = {};
-const Self::vector<Self::string> d_tier_domains = {};
-const Self::vector<Self::vector<Self::string>> domain_tier_list = {
-    s_tier_domains, a_tier_domains, b_tier_domains, c_tier_domains, d_tier_domains};
-
 // TODO: PLEASE SANITY CHECK THESE CONSTANTS
 const float MAX_DIST_ALLOWED = 50;
 const float MAX_URL_LENGTH_ALLOWED = 100;
-const float MAX_TIERS = 5;
-//Note: We should probably only index links that aren't nested too deep in the web server's directory
+// Note: We should probably only index links that aren't nested too deep in the web server's
+// directory
 const float MAX_NESTING_ALLOWED = 10;
 
 enum class TokenType : char {
@@ -42,16 +34,32 @@ enum class TokenType : char {
 
 enum class LinkTierList : int { S_tier = 0, A_tier, B_tier, C_tier, D_tier, Valid_Count, Discard };
 
-LinkTierList get_domain_tierlist(Self::string &domain) {
-    for (size_t i = 0; i < domain_tier_list.size(); ++i) {
-        for (size_t j = 0; j < domain_tier_list[i].size(); ++j) {
-            if (domain == domain_tier_list[i][j]) {
-                return static_cast<LinkTierList>(i);
-            }
-        }
-    }
+using DomainTierTable = Self::HashTable<Self::string, LinkTierList>;
+inline DomainTierTable makeDomainTierTable() {
+    static DomainTierTable table(
+        [](const Self::string &a, const Self::string &b) { return a == b; },
+        [](const Self::string &key) { return strHash(key); }, 128);
 
-    return LinkTierList::C_tier;
+    // TODO: add more domains to their tiers
+    table[".gov"] = LinkTierList::S_tier;
+    table[".edu"] = LinkTierList::S_tier;
+    table[".int"] = LinkTierList::S_tier;
+    table[".mil"] = LinkTierList::S_tier;
+    table[".net"] = LinkTierList::A_tier;
+    table[".com"] = LinkTierList::A_tier;
+    table[".org"] = LinkTierList::A_tier;
+
+    table.Optimize();
+    return table;
+}
+static const DomainTierTable domain_tier_table = makeDomainTierTable();
+
+inline LinkTierList get_domain_tierlist(Self::string &domain) {
+    auto it = domain_tier_table.Find(domain);
+    if (it != nullptr) {
+        return it->value;
+    }
+    return LinkTierList::Discard;
 }
 
 inline LinkTierList generateRandomTier() {
@@ -262,11 +270,11 @@ struct LinkDataView {
 };
 
 struct PreCrawlData {
-    const static float seedlist_weight = 0.75;
-    const static float url_length_weight = 0.3;
-    const static float tld_tier_weight = 0.4;
-    const static float resource_nest_weight = 0.5;
-    const static float non_alphanum_weight = -0.5;
+    static constexpr float seedlist_weight = 0.75;
+    static constexpr float url_length_weight = 0.3;
+    static constexpr float tld_tier_weight = 0.4;
+    static constexpr float resource_nest_weight = 0.5;
+    static constexpr float non_alphanum_weight = -0.5;
 
     uint8_t dist_from_seed;        // normalize on max hops allowed
     uint8_t url_length;            // higher is worse
@@ -290,7 +298,9 @@ struct PreCrawlData {
 
         return (seedlist_weight * (dist_from_seed / MAX_DIST_ALLOWED) +
                 url_length_weight * (url_length / MAX_URL_LENGTH_ALLOWED) +
-                tld_tier_weight * ((MAX_TIERS - static_cast<uint8_t>(tld_tier)) / MAX_TIERS) +
+                tld_tier_weight * ((static_cast<float>(LinkTierList::Valid_Count) -
+                                    static_cast<uint8_t>(tld_tier)) /
+                                   static_cast<uint8_t>(LinkTierList::Valid_Count)) +
                 resource_nest_weight *
                     ((MAX_NESTING_ALLOWED - resource_nest_measure) / MAX_NESTING_ALLOWED) +
                 non_alphanum_weight * non_alphanum_chars);
