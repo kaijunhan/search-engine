@@ -16,7 +16,6 @@
 #include <cstdint>
 #include <cxxopts.hpp>
 #include <dirent.h>
-#include <iostream>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
@@ -103,7 +102,7 @@ inline void *crawlerThread(void *arg) {
 
             auto crawl_result = crawler.crawl(link);
             if (crawl_result.size() == 0) {
-                SPDLOG_INFO("[thread {}] crawl failed: [{}] -> {}", tid, link.cstr(),
+                SPDLOG_INFO("[thread {}] crawl for [{}] failed: {}", tid, link.cstr(),
                             crawler.failure_reason.cstr());
                 continue;
             }

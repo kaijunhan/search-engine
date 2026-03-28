@@ -78,13 +78,15 @@ class Link {
 
 class HtmlParser {
   public:
-    uint32_t num_special_chars_in_title;
+    uint16_t num_special_chars_in_title;
+    uint16_t num_numbers_in_title;
     size_t original_html_size;
     Self::vector<Self::string> words, titleWords;
     Self::vector<Link> links;
     Self::string base;
 
-    HtmlParser(const char *buffer, size_t length) : original_html_size(length) {
+    HtmlParser(const char *buffer, size_t length)
+        : num_special_chars_in_title(0), num_numbers_in_title(0), original_html_size(length) {
         if (length == 0) {
             return;
         }
@@ -117,12 +119,13 @@ class HtmlParser {
                 t[c] = true;
             for (int c = 'A'; c <= 'Z'; ++c)
                 t[c] = true;
+            return t;
+        }();
+
+        static constexpr auto title_numbers = []() {
+            std::array<bool, 256> t{};
             for (int c = '0'; c <= '9'; ++c)
                 t[c] = true;
-            t['-'] = true;
-            t['\''] = true;
-            t[':'] = true;
-            t['.'] = true;
             return t;
         }();
 
@@ -137,20 +140,24 @@ class HtmlParser {
         char prev_char;
         const char *p = buffer;
 
-        auto isWhiteSpace = [](char c) { return ws_table[(unsigned char)c]; };
+        auto isWhiteSpace = [](char c) { return ws_table[static_cast<unsigned char>(c)]; };
 
         auto advToTokenEnd = [&](const char *&c) {
-            while (c < end && !(in_tag && *c == '>') && *c != '<' && !ws_table[(unsigned char)*c])
+            while (c < end && !(in_tag && *c == '>') && *c != '<' &&
+                   !ws_table[static_cast<unsigned char>(*c)])
                 ++c;
         };
         auto advToWordEnd = [&](const char *&c) {
-            while (c < end && *c != '<' && !ws_table[(unsigned char)*c])
+            while (c < end && *c != '<' && !ws_table[static_cast<unsigned char>(*c)])
                 ++c;
         };
         auto advToWordEndCountSpecial = [&](const char *&c) {
-            while (c < end && *c != '<' && !ws_table[(unsigned char)*c]) {
-                if (!title_normal[(unsigned char)*c])
+            while (c < end && *c != '<' && !ws_table[static_cast<unsigned char>(*c)]) {
+                if (title_numbers[static_cast<unsigned char>(*c)]) {
+                    ++num_numbers_in_title;
+                } else if (!title_normal[static_cast<unsigned char>(*c)]) {
                     ++num_special_chars_in_title;
+                }
                 ++c;
             }
         };

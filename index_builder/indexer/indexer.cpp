@@ -53,8 +53,8 @@ bool IndexChunkWriter::insert(HtmlParser &&parsed_object, DiscoveredLink &&disco
                 .has_robots_file = false,  // TODO: how to figure this out?
                 .has_sitemap_file = false, // TODO: same as above
                 .title_words_len = static_cast<uint16_t>(parsed_object.titleWords.size()),
-                .num_special_chars_in_title =
-                    static_cast<uint16_t>(parsed_object.num_special_chars_in_title),
+                .num_special_chars_in_title = parsed_object.num_special_chars_in_title,
+                .num_numbers_in_title = parsed_object.num_numbers_in_title,
                 .HTML_to_words_ratio =
                     static_cast<float>(parsed_object.original_html_size) / num_words,
                 .unique_to_total_words_ratio =

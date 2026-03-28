@@ -259,6 +259,7 @@ struct StaticRankingData {
     bool has_sitemap_file; // same logic with robots.txt
     uint16_t title_words_len;            // too short or too long => bad
     uint16_t num_special_chars_in_title; // !!!! is clickbait but 1 or 2 commas is ok
+    uint16_t num_numbers_in_title;       // 1 or 2 good, too many and its clickbaity
     float HTML_to_words_ratio;           // higher means more spam, less info
     float unique_to_total_words_ratio;   // low => repeated words => bad
     // TODO: add more, target about 10-15 total?
