@@ -18,19 +18,16 @@ cleanup() {
 trap cleanup EXIT
 cleanup
 
-mkdir -p "$DISK_QUEUE_TMP"
-mkdir -p "$DISK_QUEUE_RECOVERY_TMP"
-mkdir -p "$FRONTIER_STORE_TMP"
-mkdir -p "$BLOOM_FILTER_TMP"
+mkdir -p "$DISK_QUEUE_TMP" "$DISK_QUEUE_RECOVERY_TMP" "$FRONTIER_STORE_TMP" "$BLOOM_FILTER_TMP"
 
-rm -rf "$BUILD_DIR"
+if [[ "$1" == "-r" ]]; then
+    rm -rf "$BUILD_DIR"
+fi
+
 mkdir -p "$BUILD_DIR"
 cd "$BUILD_DIR"
-
-cmake -DCMAKE_BUILD_TYPE=Debug ..
-
-make
-
+cmake -DCMAKE_BUILD_TYPE=Debug .. -Wno-dev
+make -j"$(nproc)"
 cd ..
 
 "$TEST_DIR"/test_string

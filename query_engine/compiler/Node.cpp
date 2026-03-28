@@ -87,7 +87,7 @@ std::optional<UniquePtr<ISR>> BaseConstraint::genISR(const DictionaryView &dict)
     if (excluded.empty() && contained.size() == 1) {
         return std::move(contained[0]);
     }
-    return UniquePtr<ContainerISR>::make(std::move(contained), dict.openEndDocISR(),
+    return UniquePtr<ContainerISR>::make(std::move(contained), dict.openDocEndISR(),
                                          std::move(excluded));
 }
 

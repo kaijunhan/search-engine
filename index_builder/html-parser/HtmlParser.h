@@ -6,68 +6,6 @@
 #include <array>
 #include <cstdint>
 
-// This is a simple HTML parser class.  Given a text buffer containing
-// a presumed HTML page, the constructor will parse the text to create
-// lists of words, title words and outgoing links found on the page.  It
-// does not attempt to parse the entire the document structure.
-//
-// The strategy is to word-break at whitespace and HTML tags and discard
-// most HTML tags.  Three tags require discarding everything between
-// the opening and closing tag. Five tags require special processing.
-//
-// We will use the list of possible HTML element names found at
-// https://developer.mozilla.org/en-US/docs/Web/HTML/Element +
-// !-- (comment), !DOCTYPE and svg, stored as a table in HtmlTags.h.
-
-// Here are the rules for recognizing HTML tags.
-//
-// 1. An HTML tag starts with either < if it's an opening tag or </ if it's
-//    a closing token.  If it starts with < and ends with /> it is both.
-//
-// 2. The name of the tag must follow the < or </ immediately.  There can't
-//    be any whitespace.
-//
-// 3. The name is terminated by whitespace, > or / and is case-insensitive.
-//    The exception is <!--, which starts a comment and is not required
-//    to be terminated.
-//
-// 4. If the name is terminated by whitepace, arbitrary text representing
-//    various arguments may follow, terminated by a > or />.
-//
-// 5. If the name isn't on the list we recognize, we assume it's just
-//    ordinary text.
-//
-// 6. Every token is taken as a word-break.
-//
-// 7. Most opening or closing tokens can simply be discarded.
-//
-// 8. <script>, <style>, and <svg> require discarding everything between the
-//    opening and closing tag.  Unmatched closing tags are discarded.
-//
-// 9. <!--, <title>, <a>, <base> and <embed> require special processing.
-//
-//      <!-- is the beginng of a comment.  Everything up to the ending -->
-//          is discarded.
-//
-//      <title> should cause all the words between the opening and closing
-//          tags to be added to the titleWords vector rather than the default
-//          words vector.  A closing </title> without an opening <title> is discarded.
-//
-//      <a> is expected to contain an href="...url..."> argument with the
-//          URL inside the double quotes that should be added to the list
-//          of links.  All the words in between the opening and closing tags
-//          should be collected as anchor text associated with the link
-//          in addition to being added to the words or titleWords vector,
-//          as appropriate.  A closing </a> without an opening <a> is
-//          discarded.
-//
-//     <base> may contain an href="...url..." parameter.  If present, it should
-//          be captured as the base variable.  Only the first is recognized; any
-//          others are discarded.
-//
-//     <embed> may contain a src="...url..." parameter.  If present, it should be
-//          added to the links with no anchor text.
-
 class Link {
   public:
     Self::string URL;
@@ -78,19 +16,19 @@ class Link {
 
 class HtmlParser {
   public:
-    uint16_t num_special_chars_in_title;
-    uint16_t num_numbers_in_title;
+    bool valid;
     size_t original_html_size;
     Self::vector<Self::string> words, titleWords;
     Self::vector<Link> links;
     Self::string base;
 
-    HtmlParser(const char *buffer, size_t length)
-        : num_special_chars_in_title(0), num_numbers_in_title(0), original_html_size(length) {
-        if (length == 0) {
-            return;
-        }
-        parse(buffer, length);
+    // NOTE: we only parse if:
+    // - its a valid title (ASCII only words)
+    // - title length is < UINT8_MAX
+    // - all words < UINT8_MAX
+    HtmlParser(const char *buffer, size_t length) : valid(false), original_html_size(length) {
+        // NOTE: we must init all the vectors before we can call parse
+        valid = parse(buffer, length);
     }
 
   private:
@@ -102,7 +40,10 @@ class HtmlParser {
         return memcmp(start, https, https_len) == 0;
     }
 
-    void parse(const char *buffer, size_t length) {
+    bool parse(const char *buffer, size_t length) {
+        if (length == 0) {
+            return false;
+        }
         static constexpr auto ws_table = []() {
             std::array<bool, 256> t{};
             t['\t'] = true;
@@ -111,21 +52,6 @@ class HtmlParser {
             t['\f'] = true;
             t['\r'] = true;
             t[' '] = true;
-            return t;
-        }();
-        static constexpr auto title_normal = []() {
-            std::array<bool, 256> t{};
-            for (int c = 'a'; c <= 'z'; ++c)
-                t[c] = true;
-            for (int c = 'A'; c <= 'Z'; ++c)
-                t[c] = true;
-            return t;
-        }();
-
-        static constexpr auto title_numbers = []() {
-            std::array<bool, 256> t{};
-            for (int c = '0'; c <= '9'; ++c)
-                t[c] = true;
             return t;
         }();
 
@@ -151,34 +77,42 @@ class HtmlParser {
             while (c < end && *c != '<' && !ws_table[static_cast<unsigned char>(*c)])
                 ++c;
         };
-        auto advToWordEndCountSpecial = [&](const char *&c) {
+        auto advToWordEndValid = [&](const char *&c) {
             while (c < end && *c != '<' && !ws_table[static_cast<unsigned char>(*c)]) {
-                if (title_numbers[static_cast<unsigned char>(*c)]) {
-                    ++num_numbers_in_title;
-                } else if (!title_normal[static_cast<unsigned char>(*c)]) {
-                    ++num_special_chars_in_title;
+                if (static_cast<int>(*c) >= 128) {
+                    // https://www.asciitable.com/
+                    // we only support regular ASCII
+                    return false;
                 }
                 ++c;
             }
+            return true;
         };
 
-        auto handlePreviousWord = [&](const char *start, const char *wend) {
+        auto handlePreviousWord = [&](const char *start, const char *end) {
             auto &curr_vec = in_title ? titleWords : words;
             if (prev_word_token == start - 1 && !curr_vec.empty()) {
-                curr_vec.back().append(start, wend - start);
+                curr_vec.back().append(start, end - start);
                 if (in_link && url_detected)
-                    links.back().anchorText.back().append(start, wend - start);
+                    links.back().anchorText.back().append(start, end - start);
             } else {
-                curr_vec.emplaceBack(start, wend - start);
+                curr_vec.emplaceBack(start, end - start);
                 if (in_link && url_detected)
-                    links.back().anchorText.emplaceBack(start, wend - start);
+                    links.back().anchorText.emplaceBack(start, end - start);
             }
-            prev_word_token = wend - 1;
+            prev_word_token = end - 1;
         };
 
 #define returnPtrIfEnd(c)                                                                          \
-    if (c >= end)                                                                                  \
-        return;
+    if (c >= end) [[unlikely]]                                                                     \
+        return true;
+
+#define checkWordLen(start, end)                                                                   \
+    {                                                                                              \
+        if (end - start >= UINT8_MAX) [[unlikely]] {                                               \
+            return false;                                                                          \
+        }                                                                                          \
+    }
 
         for (;;) {
             prev_char = *p++;
@@ -233,6 +167,7 @@ class HtmlParser {
                         in_tag = false;
                         --start;
                         advToWordEnd(p);
+                        checkWordLen(start, p);
                         handlePreviousWord(start, p);
                         break;
                     }
@@ -260,6 +195,7 @@ class HtmlParser {
                         in_tag = false;
                         start -= 2;
                         advToWordEnd(p);
+                        checkWordLen(start, p);
                         handlePreviousWord(start, p);
                         break;
                     default:
@@ -321,10 +257,17 @@ class HtmlParser {
                 }
             } else {
                 if (in_title) {
-                    advToWordEndCountSpecial(p);
+                    if (!advToWordEndValid(p) || p - token_start >= UINT8_MAX) [[unlikely]] {
+                        return false;
+                    }
+
                     titleWords.emplaceBack(token_start, p - token_start);
+                    if (titleWords.size() >= UINT8_MAX) [[unlikely]] {
+                        return false;
+                    }
                 } else {
                     advToWordEnd(p);
+                    checkWordLen(token_start, p);
                     words.emplaceBack(token_start, p - token_start);
                 }
                 if (in_link && url_detected)
@@ -332,5 +275,6 @@ class HtmlParser {
                 prev_word_token = p - 1;
             }
         }
+        return true;
     }
 };

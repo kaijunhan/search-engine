@@ -1,7 +1,7 @@
 #include "ConstraintSolver.h"
 
 ConstraintSolver::ConstraintSolver(const Self::string &query, IndexChunkView &&index_chunk)
-    : root(UniquePtr<ISR>()), endDocISR(UniquePtr<EndDocISR>()), valid(false),
+    : root(UniquePtr<ISR>()), docEndISR(UniquePtr<DocEndISR>()), valid(false),
       index_view(std::move(index_chunk)) {
 
     const DictionaryView &dict = index_view.getDictionaryView();
@@ -11,7 +11,7 @@ ConstraintSolver::ConstraintSolver(const Self::string &query, IndexChunkView &&i
     }
     root = std::move(isr.value());
 
-    if (!(endDocISR = UniquePtr<EndDocISR>::make(dict.openEndDocISR()))) {
+    if (!(docEndISR = UniquePtr<DocEndISR>::make(dict.openDocEndISR()))) {
         return;
     }
     root->seek(0);
@@ -40,12 +40,12 @@ std::optional<IndexedLinkView> ConstraintSolver::getNextDocument() {
 }
 
 void ConstraintSolver::setCurrentDocument() {
-    if (!root->getCurrent() || !endDocISR->seek(root->getStartLocation())) {
+    if (!root->getCurrent() || !docEndISR->seek(root->getStartLocation())) {
         valid = false;
         return;
     }
     valid = true;
-    stop_pos = endDocISR->getStartLocation(); //"start location" meaning location of end doc token
-    start_pos = endDocISR->getDocumentStart();
-    doc_id = endDocISR->getDocumentNumber();
+    stop_pos = docEndISR->getStartLocation(); //"start location" meaning location of end doc token
+    start_pos = docEndISR->getDocumentStart();
+    doc_id = docEndISR->getDocumentNumber();
 }

@@ -23,8 +23,9 @@ void PostingList::insertPost(WordPosition pos, DocumentNumber curr_doc) {
     }
 }
 
-void EndDocPostingList::insertDocEnd(WordPosition pos, DocumentNumber curr_doc) {
-    posts.emplaceBack(pos, curr_doc);
+void EndDocPostingList::insertDocEnd(WordPosition pos, DocumentNumber curr_doc,
+                                     Self::vector<Self::string> &&title) {
+    posts.emplaceBack(pos, curr_doc, title);
 }
 
 char *EndDocPostingList::write(char *buffer, char *end) {

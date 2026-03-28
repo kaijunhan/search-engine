@@ -12,7 +12,6 @@
 #include <cstdint>
 #include <dirent.h>
 #include <functional>
-#include <iostream>
 #include <spdlog/spdlog.h>
 
 /**

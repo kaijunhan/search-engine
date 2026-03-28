@@ -26,7 +26,7 @@ class ConstraintSolver {
 
   private:
     Self::UniquePtr<ISR> root;
-    Self::UniquePtr<EndDocISR> endDocISR;
+    Self::UniquePtr<DocEndISR> docEndISR;
     IndexChunkView index_view;
     WordPosition start_pos = 0;
     WordPosition stop_pos = 0;
