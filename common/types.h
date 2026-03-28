@@ -16,6 +16,23 @@ using DocumentNumber = uint32_t;
 constexpr uint16_t HTTPS_LEN = 8; // https:// (8)
 constexpr uint16_t HTTP_LEN = 7;  // http:// (7)
 
+// TODO: We need to populate top level domains in their correct tiers
+const Self::vector<Self::string> s_tier_domains = {".gov", ".edu", ".int",
+                                                   ".mil"}; // these domains have restricted access
+const Self::vector<Self::string> a_tier_domains = {".net", ".com", ".org"};
+const Self::vector<Self::string> b_tier_domains = {};
+const Self::vector<Self::string> c_tier_domains = {};
+const Self::vector<Self::string> d_tier_domains = {};
+const Self::vector<Self::vector<Self::string>> domain_tier_list = {
+    s_tier_domains, a_tier_domains, b_tier_domains, c_tier_domains, d_tier_domains};
+
+// TODO: PLEASE SANITY CHECK THESE CONSTANTS
+const float MAX_DIST_ALLOWED = 50;
+const float MAX_URL_LENGTH_ALLOWED = 100;
+const float MAX_TIERS = 5;
+//Note: We should probably only index links that aren't nested too deep in the web server's directory
+const float MAX_NESTING_ALLOWED = 10;
+
 enum class TokenType : char {
     Url = '#',
     Title = '@',
@@ -24,6 +41,18 @@ enum class TokenType : char {
 };
 
 enum class LinkTierList : int { S_tier = 0, A_tier, B_tier, C_tier, D_tier, Valid_Count, Discard };
+
+LinkTierList get_domain_tierlist(Self::string &domain) {
+    for (size_t i = 0; i < domain_tier_list.size(); ++i) {
+        for (size_t j = 0; j < domain_tier_list[i].size(); ++j) {
+            if (domain == domain_tier_list[i][j]) {
+                return static_cast<LinkTierList>(i);
+            }
+        }
+    }
+
+    return LinkTierList::C_tier;
+}
 
 inline LinkTierList generateRandomTier() {
     uint16_t number = rand() % 100;
@@ -233,7 +262,19 @@ struct LinkDataView {
 };
 
 struct PreCrawlData {
-    uint8_t dist_from_seed;
+    const static float seedlist_weight = 0.75;
+    const static float url_length_weight = 0.3;
+    const static float tld_tier_weight = 0.4;
+    const static float resource_nest_weight = 0.5;
+    const static float non_alphanum_weight = -0.5;
+
+    uint8_t dist_from_seed;        // normalize on max hops allowed
+    uint8_t url_length;            // higher is worse
+    LinkTierList tld_tier;         // lower tier is worse, .gov, .edu = s-tier, .com = a-tier, etc
+    uint8_t resource_nest_measure; // more nesting = worse, measured by seeing how many '/' are in
+                                   // the resource path
+    uint8_t non_alphanum_chars; // more special chars = worse, measured by going through the url and
+                                // matching against ascii ranges
 
     static PreCrawlData read(const char *buf) { return {static_cast<uint8_t>(*buf)}; }
 
@@ -243,6 +284,16 @@ struct PreCrawlData {
         }
         *buf = dist_from_seed;
         return sizeof(dist_from_seed);
+    }
+
+    float score() {
+
+        return (seedlist_weight * (dist_from_seed / MAX_DIST_ALLOWED) +
+                url_length_weight * (url_length / MAX_URL_LENGTH_ALLOWED) +
+                tld_tier_weight * ((MAX_TIERS - static_cast<uint8_t>(tld_tier)) / MAX_TIERS) +
+                resource_nest_weight *
+                    ((MAX_NESTING_ALLOWED - resource_nest_measure) / MAX_NESTING_ALLOWED) +
+                non_alphanum_weight * non_alphanum_chars);
     }
 
     uint16_t encodingSize() const { return sizeof(dist_from_seed); }
