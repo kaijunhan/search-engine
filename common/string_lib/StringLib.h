@@ -5,6 +5,7 @@
 #include <cstring>  // for memcpy
 #include <iostream> // for ostream
 #include <string>
+#include "vector_lib/VectorLib.h"
 
 #define INIT_CAPACITY 8;
 

@@ -29,6 +29,8 @@ using std::to_string;
 
 Self::string query = "+(cat OR \"red fox\") AND -(dog || wolf) bird \"polar bear\"";
 
+Self::vector<Self::string> index_locations;
+
 // curl -v "http://127.0.0.1:8080/search?q=cat+bird"
 //TODO: Deploy on a cloud
 
@@ -553,6 +555,12 @@ int main(int argc, char **argv) {
         if (*r == '/')
             *r = 0;
     }
+
+    /*
+    TODO: Initialize index_locations global var with values passed
+    from command line.
+    */
+
 
     int listenSocket, talkSocket;
 
