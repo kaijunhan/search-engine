@@ -12,40 +12,39 @@ IndexChunkWriter::IndexChunkWriter(uint32_t expected_num_links_per_chunk)
     : num_tokens(0), indexed_links(),
       inverted_word_index([](const Self::string &a, const Self::string &b) { return a == b; },
                           [](const Self::string &key) { return strHash(key); },
-                          expected_num_links_per_chunk),
-      word_freq_counter([](const Self::string &a, const Self::string &b) { return a == b; },
-                        [](const Self::string &key) { return strHash(key); },
-                        average_num_words_per_page) {};
+                          expected_num_links_per_chunk * average_num_unique_words_per_page *
+                              hashtable_load_factor) {};
 
 bool IndexChunkWriter::insert(HtmlParser &&parsed_object, DiscoveredLink &&discovered_link) {
     if (parsed_object.titleWords.size() > UINT16_MAX) {
         return false;
     }
+
+    const auto num_words = parsed_object.titleWords.size() + parsed_object.words.size();
+    if (num_words == 0) {
+        return false;
+    }
+
     // we use 0-index for doc_num
     const DocumentNumber doc_num = static_cast<DocumentNumber>(indexed_links.size());
 
-    uint16_t num_special_chars_in_title = 0;
+    // to count num unique within this doc
+    const auto keys_before = inverted_word_index.GetUniqueKeys();
+
     // we order titles then regular words
     for (auto &title_word : parsed_object.titleWords) {
-        for (const auto c : title_word) {
-            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == ' ')) {
-                ++num_special_chars_in_title;
-            }
-        }
         // back decorate with Title token
         title_word.pushBack(static_cast<char>(TokenType::Title));
         inverted_word_index[title_word].insertPost(num_tokens++, doc_num);
-        word_freq_counter[title_word]++;
     }
     for (const auto &word : parsed_object.words) {
         inverted_word_index[word].insertPost(num_tokens++, doc_num);
-        word_freq_counter[word]++;
     }
+    const auto keys_after = inverted_word_index.GetUniqueKeys();
+    assert(keys_after >= keys_before);
 
     // we incr to keep doc end as its own token for phrase ISR to work
     doc_ends.insertDocEnd(num_tokens++, doc_num);
-
-    const auto num_words = parsed_object.titleWords.size() + parsed_object.words.size();
 
     IndexedLink indexed_link = {
         .data =
@@ -54,19 +53,16 @@ bool IndexChunkWriter::insert(HtmlParser &&parsed_object, DiscoveredLink &&disco
                 .has_robots_file = false,  // TODO: how to figure this out?
                 .has_sitemap_file = false, // TODO: same as above
                 .title_words_len = static_cast<uint16_t>(parsed_object.titleWords.size()),
-                .num_special_chars_in_title = num_special_chars_in_title,
+                .num_special_chars_in_title =
+                    static_cast<uint16_t>(parsed_object.num_special_chars_in_title),
                 .HTML_to_words_ratio =
                     static_cast<float>(parsed_object.original_html_size) / num_words,
                 .unique_to_total_words_ratio =
-                    (static_cast<float>(word_freq_counter.size()) / num_words),
+                    (static_cast<float>(keys_after - keys_before) / num_words),
             },
         .link = std::move(discovered_link.link),
     };
     indexed_links.pushBack(indexed_link);
-
-    // reset for next runs
-    word_freq_counter.Optimize();
-    word_freq_counter.clear();
 
     return true;
 }
