@@ -250,7 +250,24 @@ struct LinkData {
         return (unpadded + align_minus1) & ~(align_minus1);
     }
 
-    class ParseLink {};
+    class ParseLink {
+    public:
+        bool is_ssl;
+        Self::string hostname;
+        Self::string path;
+        Self::string port;
+
+        ParseLink(const Self::string &url) {
+            is_ssl = url[4] == 's';
+            port = is_ssl ? "443" : "80";
+
+            size_t hostname_start = url.find(':') + 3;
+            size_t hostname_end = url.find('/', hostname_start);
+
+            hostname = url.substr(hostname_start, hostname_end - hostname_start);
+            path = url.substr(hostname_end + 1, url.find('?') - hostname_end - 1);
+        }
+    };
 
     LinkTierList getLinkTier(const Self::string &link, uint8_t dist_from_seed) const {
 
@@ -384,25 +401,6 @@ struct StaticRankingData {
            << ", HTML_to_words_ratio=" << p.HTML_to_words_ratio
            << ", unique_to_total_words_ratio=" << p.unique_to_total_words_ratio;
         return os;
-    }
-};
-
-class ParseLink {
-  public:
-    bool is_ssl;
-    Self::string hostname;
-    Self::string path;
-    Self::string port;
-
-    ParseLink(const Self::string &url) {
-        is_ssl = url[4] == 's';
-        port = is_ssl ? "443" : "80";
-
-        size_t hostname_start = url.find(':') + 3;
-        size_t hostname_end = url.find('/', hostname_start);
-
-        hostname = url.substr(hostname_start, hostname_end - hostname_start);
-        path = url.substr(hostname_end + 1, url.find('?') - hostname_end - 1);
     }
 };
 
