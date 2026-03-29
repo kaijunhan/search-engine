@@ -3,6 +3,7 @@
 #include "BloomFilter.h"
 #include "checkpoint_manager.h"
 #include "frontier/frontier_store.h"
+#include "helpers.h"
 #include "selection_queues.h"
 #include "signals.h"
 #include <netdb.h>

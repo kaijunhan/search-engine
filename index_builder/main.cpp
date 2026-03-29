@@ -81,7 +81,7 @@ int main(int argc, char *argv[]) {
         .refill_done_cv = {},
         .frontier_bloom_mutex = {},
         .frontier_bloom_filter = Bloomfilter(config.total_num_links * 2, bloom_filter_fp_rate),
-        .checkpoint_manager = {working_folder, config, static_cast<int>(num_threads)},
+        .checkpoint_manager = {working_folder, config},
         .receiver_done = std::atomic<bool>{false},
         .sender_sync = {static_cast<size_t>(total_num_machines)},
     };

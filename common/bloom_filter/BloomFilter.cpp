@@ -1,6 +1,6 @@
 #include "BloomFilter.h"
 
-Bloomfilter::Bloomfilter(int num_objects, double false_positive_rate)
+Bloomfilter::Bloomfilter(uint32_t num_objects, double false_positive_rate)
     : _num_bits(size_est(num_objects, false_positive_rate)),
       num_hash_func((_num_bits * log(2)) / num_objects), data((_num_bits + 63) / 64) {}
 

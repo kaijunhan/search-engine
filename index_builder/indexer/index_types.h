@@ -23,57 +23,41 @@ struct Post {
     uint32_t bytesUTF8() const { return SizeOfUtf8(delta); }
 };
 
-//////////// end doc posting list types //////////////
+//////////// doc end posting list types //////////////
 
-struct EndDocDiskHeader {
+struct DocEndDiskHeader {
     uint32_t num_skip_nodes;
     uint32_t num_posts;
 };
 
 struct DocEndPost {
-    static inline constexpr uint32_t sentinel = 0;
-
     uint32_t delta;
     DocumentNumber doc_num;
-    Self::vector<Self::string> title;
 
     Utf8 *writeUTF8(Utf8 *start, Utf8 *end) const {
-        uint32_t size = bytesUTF8WithoutLengthPrefix();
-        start = WriteUtf8(start, size, end);
         start = WriteUtf8(start, delta, end);
-        start = WriteUtf8(start, doc_num, end);
-        size_t n = title.size();
-        for (size_t i = 0; i < n; ++i) {
-            const auto &t = title[i];
-            // write size then the char
-            start = WriteUtf8(start, t.size(), end);
-            for (auto c : t) {
-                assert(static_cast<int>(c) < 128);
-                start = WriteUtf8(start, c, end);
-            }
-        }
-        return WriteUtf8(start, sentinel, end);
+        return WriteUtf8(start, doc_num, end);
     }
 
-    uint32_t bytesUTF8() const {
-        const auto size = bytesUTF8WithoutLengthPrefix();
-        return size + SizeOfUtf8(size);
+    uint32_t bytesUTF8() const { return SizeOfUtf8(delta) + SizeOfUtf8(doc_num); }
+};
+
+//////////// anchor text posting list types /////////////
+
+struct AnchorTextDiskHeader {
+    uint32_t num_skip_nodes;
+};
+
+struct AnchorTextPost {
+    uint32_t delta;
+    uint8_t log_count;
+
+    Utf8 *writeUTF8(Utf8 *start, Utf8 *end) const {
+        start = WriteUtf8(start, delta, end);
+        return WriteUtf8(start, log_count, end);
     }
 
-    uint32_t bytesUTF8WithoutLengthPrefix() const {
-        uint32_t title_size = 0;
-        uint32_t title_prefix_size = 0;
-        for (const auto &t : title) {
-            // NOTE: HUGE assumption here -> title words are regular ASCII (char value < 128)
-            // this means that we don't support non-english titles (which we shouldn't index by
-            // default) this also allows us to use string_views on the underlying since UTF8 and
-            // char encoding for 1 byte is the same
-            title_prefix_size += SizeOfUtf8(t.size());
-            title_size += t.size();
-        }
-        // + 1 for sentinel
-        return SizeOfUtf8(delta) + SizeOfUtf8(doc_num) + title_size + title_prefix_size + 1;
-    }
+    uint32_t bytesUTF8() const { return SizeOfUtf8(delta) + SizeOfUtf8(log_count); }
 };
 
 //////////// shared types //////////////////
@@ -200,22 +184,53 @@ inline const Self::ValueSerializer<PostingList>
 /**
 Stores the end doc word position and document number
 */
-class EndDocPostingList : public PostingListBase<DocEndPost, EndDocPostingList> {
+class DocEndPostingList : public PostingListBase<DocEndPost, DocEndPostingList> {
   public:
-    void insertDocEnd(WordPosition pos, DocumentNumber curr_doc,
-                      Self::vector<Self::string> &&title);
-    char *write(char *buffer, char *end);
+    void insertDocEnd(WordPosition pos, DocumentNumber curr_doc);
 
   private:
     friend PostingListBase;
-    EndDocDiskHeader makeHeader() const {
+    DocEndDiskHeader makeHeader() const {
         return {static_cast<uint32_t>(index.skip_nodes.size()),
                 static_cast<uint32_t>(posts.size())};
     }
 };
 
+class AnchorTextPostingList : public PostingListBase<AnchorTextPost, AnchorTextPostingList> {
+  public:
+    void insertPost(WordPosition pos, uint8_t freq);
+
+    /**
+     * EFFECT: specifies how large this posting list is
+     */
+    static size_t length(const AnchorTextPostingList &pl) { return pl.bytesRequired(); }
+
+    /**
+     * EFFECT: writes representation of this posting list to buffer
+     * PostingList Disk Layout
+     * struct DiskHeader
+     *  list of skipnodes
+     */
+    static char *writePl(char *buffer, char *bufferEnd, const AnchorTextPostingList &pl) {
+        size_t needed = length(pl);
+        assert(buffer + needed <= bufferEnd);
+        return pl.write(buffer, bufferEnd);
+    }
+
+  private:
+    friend PostingListBase;
+    DocEndDiskHeader makeHeader() const { return {static_cast<uint32_t>(index.skip_nodes.size())}; }
+};
+
+inline const Self::ValueSerializer<AnchorTextPostingList>
+    AnchorTextPostingListSerializer(AnchorTextPostingList::length, AnchorTextPostingList::writePl);
+
 struct DictionaryDiskHeader {
     std::size_t num_tokens;
     std::size_t num_unique_tokens;
+    std::size_t end_doc_posting_list_bytes;
+};
+
+struct AnchorDictionaryDiskHeader {
     std::size_t end_doc_posting_list_bytes;
 };

@@ -86,6 +86,8 @@ namespace Self {
 
         const T *data() const;
 
+        T *insert(T *pos, const T *start, const T *end);
+
         // REQUIRES: Nothing
         // MODIFIES: Nothing
         // EFFECTS: Returns the maximum _size the vector can attain before resizing
@@ -215,10 +217,9 @@ namespace Self {
         _size = list.size();
         _capacity = list.size();
         _data = static_cast<T *>(operator new[](list.size() * sizeof(T)));
-        for (const T* ptr = list.begin(); ptr != list.end(); ptr++) {
-            new (&_data[ptr-list.begin()]) T(*ptr);
+        for (const T *ptr = list.begin(); ptr != list.end(); ptr++) {
+            new (&_data[ptr - list.begin()]) T(*ptr);
         }
-
     }
 
     // Assignment operator
@@ -352,6 +353,56 @@ namespace Self {
     template <typename T>
     const T *vector<T>::data() const {
         return _data;
+    }
+
+    template <typename T>
+    T *vector<T>::insert(T *pos, const T *start, const T *end) {
+        if (start == end) {
+            return pos;
+        }
+
+        const size_t insert_count = end - start;
+        const size_t insert_idx = pos - _data;
+
+        if (_size + insert_count > _capacity) {
+            size_t new_capacity = (_capacity == 0) ? insert_count : _capacity * 2;
+            while (new_capacity < _size + insert_count) {
+                new_capacity *= 2;
+            }
+            _capacity = new_capacity;
+            T *new_data = static_cast<T *>(operator new[](_capacity * sizeof(T)));
+            // move old elems up to insert_idx
+            for (size_t i = 0; i < insert_idx; ++i) {
+                new (&new_data[i]) T(std::move(_data[i]));
+                _data[i].~T();
+            }
+            // copy new elems
+            for (size_t i = 0; i < insert_count; ++i) {
+                new (&new_data[insert_idx + i]) T(start[i]);
+            }
+            // move remaining old elems to the end
+            for (size_t i = insert_idx; i < _size; ++i) {
+                new (&new_data[i + insert_count]) T(std::move(_data[i]));
+                _data[i].~T();
+            }
+            operator delete[](_data);
+            _data = new_data;
+            _size += insert_count;
+            return _data + insert_idx;
+        }
+        // shift existing elements right to make room
+        for (size_t i = _size; i > insert_idx; --i) {
+            new (&_data[i + insert_count - 1]) T(std::move(_data[i - 1]));
+            _data[i - 1].~T();
+        }
+
+        // copy insert elements into gap
+        for (size_t i = 0; i < insert_count; ++i) {
+            new (&_data[insert_idx + i]) T(start[i]);
+        }
+
+        _size += insert_count;
+        return _data + insert_idx;
     }
 
     // Capacity

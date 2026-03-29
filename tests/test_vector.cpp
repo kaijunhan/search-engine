@@ -782,6 +782,260 @@ void testResizeThenPushBack() {
     std::cout << "testResizeThenPushBack passed\n";
 }
 
+// -----------------------------------------------------------------------
+// Insert Tests
+// -----------------------------------------------------------------------
+
+void testInsertAtBegin() {
+    Self::vector<int> v;
+    v.pushBack(3);
+    v.pushBack(4);
+    v.pushBack(5);
+
+    int arr[] = {0, 1, 2};
+    v.insert(v.begin(), arr, arr + 3);
+
+    assert(v.size() == 6);
+    for (int i = 0; i < 6; ++i)
+        assert(v[i] == i);
+    std::cout << "testInsertAtBegin passed\n";
+}
+
+void testInsertAtEnd() {
+    Self::vector<int> v;
+    v.pushBack(0);
+    v.pushBack(1);
+    v.pushBack(2);
+
+    int arr[] = {3, 4, 5};
+    v.insert(v.end(), arr, arr + 3);
+
+    assert(v.size() == 6);
+    for (int i = 0; i < 6; ++i)
+        assert(v[i] == i);
+    std::cout << "testInsertAtEnd passed\n";
+}
+
+void testInsertInMiddle() {
+    Self::vector<int> v;
+    v.pushBack(0);
+    v.pushBack(1);
+    v.pushBack(4);
+    v.pushBack(5);
+
+    int arr[] = {2, 3};
+    v.insert(v.begin() + 2, arr, arr + 2);
+
+    assert(v.size() == 6);
+    for (int i = 0; i < 6; ++i)
+        assert(v[i] == i);
+    std::cout << "testInsertInMiddle passed\n";
+}
+
+void testInsertEmpty() {
+    Self::vector<int> v;
+    v.pushBack(1);
+    v.pushBack(2);
+
+    int arr[] = {99};
+    auto *ret = v.insert(v.begin() + 1, arr, arr); // empty range
+    assert(v.size() == 2);
+    assert(v[0] == 1);
+    assert(v[1] == 2);
+    assert(ret == v.begin() + 1);
+    std::cout << "testInsertEmpty passed\n";
+}
+
+void testInsertIntoEmptyVector() {
+    Self::vector<int> v;
+    int arr[] = {1, 2, 3};
+    v.insert(v.begin(), arr, arr + 3);
+    assert(v.size() == 3);
+    for (int i = 0; i < 3; ++i)
+        assert(v[i] == i + 1);
+    std::cout << "testInsertIntoEmptyVector passed\n";
+}
+
+void testInsertTriggersRealloc() {
+    Self::vector<int> v;
+    v.reserve(3);
+    v.pushBack(0);
+    v.pushBack(1);
+    v.pushBack(2);
+    assert(v.capacity() == 3);
+
+    // inserting 3 more forces reallocation
+    int arr[] = {3, 4, 5};
+    v.insert(v.end(), arr, arr + 3);
+
+    assert(v.size() == 6);
+    for (int i = 0; i < 6; ++i)
+        assert(v[i] == i);
+    std::cout << "testInsertTriggersRealloc passed\n";
+}
+
+void testInsertReturnsCorrectIterator() {
+    Self::vector<int> v;
+    v.pushBack(1);
+    v.pushBack(2);
+    v.pushBack(3);
+
+    int arr[] = {10, 20};
+    auto *ret = v.insert(v.begin() + 1, arr, arr + 2);
+
+    assert(*ret == 10);
+    assert(ret == v.begin() + 1);
+    std::cout << "testInsertReturnsCorrectIterator passed\n";
+}
+
+void testInsertLifetimeAtBegin() {
+    LifetimeTracker::alive = 0;
+    {
+        Self::vector<LifetimeTracker> v;
+        for (int i = 3; i < 6; ++i)
+            v.pushBack(LifetimeTracker(i));
+        assert(LifetimeTracker::alive == 3);
+
+        Self::vector<LifetimeTracker> src;
+        for (int i = 0; i < 3; ++i)
+            src.pushBack(LifetimeTracker(i));
+        assert(LifetimeTracker::alive == 6);
+
+        v.insert(v.begin(), src.begin(), src.end());
+        assert(LifetimeTracker::alive == 9); // v has 6, src has 3
+        assert(v.size() == 6);
+        for (int i = 0; i < 6; ++i)
+            assert(v[i].id == i);
+    }
+    assert(LifetimeTracker::alive == 0);
+    std::cout << "testInsertLifetimeAtBegin passed\n";
+}
+
+void testInsertLifetimeInMiddle() {
+    LifetimeTracker::alive = 0;
+    {
+        Self::vector<LifetimeTracker> v;
+        v.pushBack(LifetimeTracker(0));
+        v.pushBack(LifetimeTracker(3));
+        assert(LifetimeTracker::alive == 2);
+
+        Self::vector<LifetimeTracker> src;
+        src.pushBack(LifetimeTracker(1));
+        src.pushBack(LifetimeTracker(2));
+        assert(LifetimeTracker::alive == 4);
+
+        v.insert(v.begin() + 1, src.begin(), src.end());
+        assert(LifetimeTracker::alive == 6); // v has 4, src has 2
+        assert(v.size() == 4);
+        for (int i = 0; i < 4; ++i)
+            assert(v[i].id == i);
+    }
+    assert(LifetimeTracker::alive == 0);
+    std::cout << "testInsertLifetimeInMiddle passed\n";
+}
+
+void testInsertLifetimeTriggersRealloc() {
+    LifetimeTracker::alive = 0;
+    {
+        Self::vector<LifetimeTracker> v;
+        v.reserve(2);
+        v.pushBack(LifetimeTracker(0));
+        v.pushBack(LifetimeTracker(3));
+        assert(LifetimeTracker::alive == 2);
+        assert(v.capacity() == 2);
+
+        Self::vector<LifetimeTracker> src;
+        src.pushBack(LifetimeTracker(1));
+        src.pushBack(LifetimeTracker(2));
+        assert(LifetimeTracker::alive == 4);
+
+        // forces realloc since capacity == 2 and we insert 2 more
+        v.insert(v.begin() + 1, src.begin(), src.end());
+        assert(LifetimeTracker::alive == 6);
+        assert(v.size() == 4);
+        for (int i = 0; i < 4; ++i)
+            assert(v[i].id == i);
+    }
+    assert(LifetimeTracker::alive == 0);
+    std::cout << "testInsertLifetimeTriggersRealloc passed\n";
+}
+
+void testInsertNoExtraConstructions() {
+    LifetimeTracker::alive = 0;
+    {
+        Self::vector<LifetimeTracker> v;
+        v.reserve(10);
+        for (int i = 0; i < 5; ++i)
+            v.pushBack(LifetimeTracker(i));
+        assert(LifetimeTracker::alive == 5);
+
+        Self::vector<LifetimeTracker> src;
+        src.pushBack(LifetimeTracker(10));
+        src.pushBack(LifetimeTracker(11));
+        int before = LifetimeTracker::alive;
+
+        v.insert(v.begin() + 2, src.begin(), src.end());
+        // exactly 2 new objects constructed from src
+        assert(LifetimeTracker::alive == before + 2);
+    }
+    assert(LifetimeTracker::alive == 0);
+    std::cout << "testInsertNoExtraConstructions passed\n";
+}
+
+void testInsertMoveDetector() {
+    Self::vector<MoveDetector> v;
+    v.reserve(10);
+    for (int i = 0; i < 3; ++i)
+        v.emplaceBack(i);
+
+    Self::vector<MoveDetector> src;
+    src.emplaceBack(10);
+    src.emplaceBack(11);
+
+    v.insert(v.begin() + 1, src.begin(), src.end());
+
+    // inserted elements should not be moved-from
+    assert(!v[1].moved_from);
+    assert(!v[2].moved_from);
+    assert(v[1].value == 10);
+    assert(v[2].value == 11);
+    std::cout << "testInsertMoveDetector passed\n";
+}
+
+void testInsertLarge() {
+    Self::vector<int> v;
+    for (int i = 0; i < 100; ++i)
+        v.pushBack(i + 100);
+
+    Self::vector<int> src;
+    for (int i = 0; i < 100; ++i)
+        src.pushBack(i);
+
+    v.insert(v.begin(), src.begin(), src.end());
+
+    assert(v.size() == 200);
+    for (int i = 0; i < 200; ++i)
+        assert(v[i] == i);
+    std::cout << "testInsertLarge passed\n";
+}
+
+void testInsertPreservesExistingElements() {
+    Self::vector<std::string> v;
+    v.pushBack("hello");
+    v.pushBack("world");
+
+    std::string arr[] = {"foo", "bar", "baz"};
+    v.insert(v.begin() + 1, arr, arr + 3);
+
+    assert(v.size() == 5);
+    assert(v[0] == "hello");
+    assert(v[1] == "foo");
+    assert(v[2] == "bar");
+    assert(v[3] == "baz");
+    assert(v[4] == "world");
+    std::cout << "testInsertPreservesExistingElements passed\n";
+}
+
 int main() {
     testDefaultConstructor();
     testResizeConstructor();
@@ -831,6 +1085,21 @@ int main() {
     testResizeToZeroLifetime();
     testResizeBeyondCapacity();
     testResizeThenPushBack();
+
+    testInsertAtBegin();
+    testInsertAtEnd();
+    testInsertInMiddle();
+    testInsertEmpty();
+    testInsertIntoEmptyVector();
+    testInsertTriggersRealloc();
+    testInsertReturnsCorrectIterator();
+    testInsertLifetimeAtBegin();
+    testInsertLifetimeInMiddle();
+    testInsertLifetimeTriggersRealloc();
+    testInsertNoExtraConstructions();
+    testInsertMoveDetector();
+    testInsertLarge();
+    testInsertPreservesExistingElements();
 
     std::cout << "\nAll tests passed!\n\n";
     return 0;

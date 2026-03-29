@@ -83,8 +83,8 @@ class DocEndISR : public ISR {
         : curr(0, 0), prev_post_delta(0), next_post(nullptr), header(nullptr), skip_nodes(nullptr),
           posts_start(nullptr), posts_end(nullptr) {
 
-        header = reinterpret_cast<const EndDocDiskHeader *>(buffer);
-        buffer += sizeof(EndDocDiskHeader);
+        header = reinterpret_cast<const DocEndDiskHeader *>(buffer);
+        buffer += sizeof(DocEndDiskHeader);
 
         if (header->num_skip_nodes > 0) {
             skip_nodes = reinterpret_cast<const Index::SkipNode *>(buffer);
@@ -150,7 +150,7 @@ class DocEndISR : public ISR {
     DocEndView curr;
     const Utf8 *prev_post_delta;
     const Utf8 *next_post;
-    const EndDocDiskHeader *header;
+    const DocEndDiskHeader *header;
     const Index::SkipNode *skip_nodes;
     const Utf8 *posts_start;
     const Utf8 *posts_end;

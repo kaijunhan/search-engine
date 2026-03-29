@@ -20,6 +20,7 @@ class HtmlParser {
     size_t original_html_size;
     Self::vector<Self::string> words, titleWords;
     Self::vector<Link> links;
+    Self::vector<Self::string> description; // TODO: parse this
     Self::string base;
 
     // NOTE: we only parse if:

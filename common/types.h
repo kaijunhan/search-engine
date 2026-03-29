@@ -320,6 +320,7 @@ struct StaticRankingData {
     bool has_sitemap_file; // same logic with robots.txt
     float HTML_to_words_ratio;         // higher means more spam, less info
     float unique_to_total_words_ratio; // low => repeated words => bad
+    uint32_t num_incoming_links;
     // TODO: add more, target about 10-15 total?
     // inappropriate words, number of incoming links?
 
