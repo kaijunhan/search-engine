@@ -2,12 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <link rel="stylesheet" href="styles.css">
   <title>OpenAI</title>
 </head>
 <body>
   <h1>OpenAI</h1>
-  <input id="q" type="text" placeholder="Search OpenAI..." size="50">
-  <button onclick="doSearch()">Search</button>
+  <div class="search-row">
+    <input id="q" type="text" placeholder="Search OpenAI..." size="50">
+    <button onclick="doSearch()">Search</button>
+  </div>
   <pre id="results"></pre>
 
   <script>

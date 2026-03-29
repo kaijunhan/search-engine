@@ -29,6 +29,8 @@ using std::to_string;
 Self::string query = "+(cat OR \"red fox\") AND -(dog || wolf) bird \"polar bear\"";
 
 // curl -v "http://127.0.0.1:8080/search?q=cat+bird"
+//TODO: Deploy on a cloud
+
 #define MIME_SIZE 66
 
 struct SearchQuery {
