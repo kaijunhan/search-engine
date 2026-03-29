@@ -1,21 +1,127 @@
+@import url('https://fonts.googleapis.com/css2?family=Arimo:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+:root {
+	--bg: #ffffff;
+	--panel: transparent;
+	--ink: #202124;
+	--muted: #5f6368;
+	--line: #dfe1e5;
+	--line-focus: #8ab4f8;
+	--button-bg: #f8f9fa;
+	--button-hover: #f1f3f4;
+}
+
+* {
+	box-sizing: border-box;
+}
+
 body {
+	margin: 0;
 	min-height: 100vh;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	transform: translateY(-15vh);
+	display: grid;
+	place-items: center;
+	padding: 16px;
+	font-family: 'Arimo', Arial, sans-serif;
+	color: var(--ink);
+	background: var(--bg);
+}
+
+.bg-orb {
+	display: none;
+}
+
+.search-shell {
+	width: min(640px, 100%);
+	padding: 0;
+	background: var(--panel);
 	text-align: center;
 }
 
+h1 {
+	margin: 0 0 22px;
+	font-size: clamp(3rem, 8vw, 5rem);
+	line-height: 1;
+	font-weight: 700;
+	letter-spacing: -0.03em;
+}
+
 .search-row {
-	display: flex;
-	align-items: center;
-	gap: 10px;
+	display: block;
+	width: 100%;
 }
 
 #q {
-	height: 24px;
-	padding: 0 14px;
-	box-sizing: border-box;
+	width: 100%;
+	height: 46px;
+	padding: 0 18px;
+	border-radius: 999px;
+	border: 1px solid var(--line);
+	background: #ffffff;
+	color: var(--ink);
+	font-size: 1rem;
+	font-family: 'Arimo', Arial, sans-serif;
+	outline: none;
+	transition: box-shadow 120ms ease, border-color 120ms ease;
+}
+
+#q::placeholder {
+	color: #80868b;
+}
+
+#q:focus {
+	border-color: var(--line-focus);
+	box-shadow: 0 1px 8px rgba(32, 33, 36, 0.3);
+}
+
+.action-row {
+	margin-top: 22px;
+	display: flex;
+	justify-content: center;
+	gap: 12px;
+}
+
+button {
+	height: 36px;
+	padding: 0 18px;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	font-family: 'Arimo', Arial, sans-serif;
+	font-size: 0.9rem;
+	font-weight: 500;
+	color: #3c4043;
+	background: var(--button-bg);
+	cursor: pointer;
+	transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+button:hover {
+	background: var(--button-hover);
+	border-color: #dadce0;
+}
+
+#results {
+	margin: 30px 0 0;
+	padding: 14px;
+	min-height: 140px;
+	max-height: 340px;
+	overflow: auto;
+	border-radius: 8px;
+	border: 1px solid var(--line);
+	background: #ffffff;
+	color: #202124;
+	text-align: left;
+	white-space: pre-wrap;
+	font-family: 'JetBrains Mono', Menlo, monospace;
+	font-size: 0.86rem;
+	line-height: 1.45;
+}
+
+@media (max-width: 640px) {
+	h1 {
+		font-size: clamp(2.4rem, 12vw, 3.4rem);
+	}
+
+	#results {
+		min-height: 120px;
+	}
 }
