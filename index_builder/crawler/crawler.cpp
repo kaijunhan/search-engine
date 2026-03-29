@@ -1,6 +1,7 @@
 
 #include "crawler.h"
 #include "LinuxGet.h"
+#include "types.h"
 #include <spdlog/spdlog.h>
 
 Self::string Crawler::crawl(const Self::string &link) {
@@ -21,19 +22,15 @@ Self::string Crawler::crawl(const Self::string &link) {
 
     while (!redirect_link.empty() && redirects_followed < redirect_limit) {
 
-        ParsedUrl url(redirect_link.cstr());
-
-        Self::string path(url.Path);
-        path = path.substr(0, path.find('?'));
-
+        ParseLink URL(redirect_link);
         for (size_t i = 0; i < ban_list.size(); ++i) {
 
-            if (path.substr(path.size() - ban_list[i].size()) == ban_list[i]) {
+            if (URL.path.substr(URL.path.size() - ban_list[i].size()) == ban_list[i]) {
                 return "";
             }
         }
 
-        auto addr_info = AddrInfoWrapper(url.Host, url.Port);
+        auto addr_info = AddrInfoWrapper(URL.hostname.cstr(), URL.port.cstr());
 
         if (addr_info.status != 0) {
             SPDLOG_ERROR("getaddrinfo error: {}", gai_strerror(addr_info.status));
@@ -42,12 +39,12 @@ Self::string Crawler::crawl(const Self::string &link) {
 
         try {
             auto conn_socket = SocketWrapper(is_ssl, &failure_reason);
-            if (!conn_socket.connectToAddrInfo(addr_info.head_addr, url.Host)) {
+            if (!conn_socket.connectToAddrInfo(addr_info.head_addr, URL.hostname.cstr())) {
                 return "";
             }
 
             // Send a GET message.
-            auto response = buildGetHTTPReq(url.Host, url.Path);
+            auto response = buildGetHTTPReq(URL.hostname.cstr(), URL.path.cstr());
             if (!conn_socket.sendData(response)) {
                 return "";
             }

@@ -25,6 +25,15 @@ const float MAX_URL_LENGTH_ALLOWED = 100;
 // directory
 const float MAX_NESTING_ALLOWED = 10;
 
+// Weights for static scoring:
+static constexpr float SEEDLIST_WEIGHT = 0.75;
+static constexpr float URL_LENGTH_WEIGHT = 0.3;
+static constexpr float TLD_TIER_WEIGHT = 0.4;
+static constexpr float RESOURCE_NEST_WEIGHT = 0.5;
+static constexpr float NON_ALPHANUM_WEIGHT = -0.5;
+
+const float MAX_PRECRAWL_SCORE = calc_precrawl_score(0, 0, LinkTierList::S_tier, 0, 0);
+
 enum class TokenType : char {
     Url = '#',
     Title = '@',
@@ -62,8 +71,25 @@ inline LinkTierList get_domain_tierlist(Self::string &domain) {
     return LinkTierList::Discard;
 }
 
-inline LinkTierList generateRandomTier() {
-    uint16_t number = rand() % 100;
+inline float calc_precrawl_score(uint8_t dist_from_seed, uint8_t url_length, LinkTierList tld_tier,
+                                 uint8_t resource_nest_measure, uint8_t non_alphanum_chars) {
+
+    // Max taken because non_alphanum_chars can make score go negative
+    // TODO: PLEASE SANITY CHECK THIS CALCULATION AS WELL
+    return std::max(
+        0.0f,
+        (SEEDLIST_WEIGHT * ((MAX_DIST_ALLOWED - dist_from_seed) / MAX_DIST_ALLOWED) +
+         URL_LENGTH_WEIGHT * ((MAX_URL_LENGTH_ALLOWED - url_length) / MAX_URL_LENGTH_ALLOWED) +
+         TLD_TIER_WEIGHT *
+             ((static_cast<float>(LinkTierList::Valid_Count) - static_cast<uint8_t>(tld_tier)) /
+              static_cast<uint8_t>(LinkTierList::Valid_Count)) +
+         RESOURCE_NEST_WEIGHT *
+             ((MAX_NESTING_ALLOWED - resource_nest_measure) / MAX_NESTING_ALLOWED) +
+         NON_ALPHANUM_WEIGHT * non_alphanum_chars));
+}
+
+inline LinkTierList generateTier(float score) {
+    float static_score = 1 - score;
     /*
     Adjust probabilities as needed
     Current probabilities are:
@@ -73,16 +99,16 @@ inline LinkTierList generateRandomTier() {
     C-tier: 15%
     D-tier: 5%
     */
-    if (number < 35) {
+    if (static_score < .35f) {
         return LinkTierList::S_tier;
     }
-    if (number < 60) {
+    if (static_score < .60f) {
         return LinkTierList::A_tier;
     }
-    if (number < 80) {
+    if (static_score < 80) {
         return LinkTierList::B_tier;
     }
-    if (number < 95) {
+    if (static_score < 95) {
         return LinkTierList::C_tier;
     }
     return LinkTierList::D_tier;
@@ -224,7 +250,41 @@ struct LinkData {
         return (unpadded + align_minus1) & ~(align_minus1);
     }
 
-    LinkTierList getLinkTier() const { return generateRandomTier(); } // TODO
+    LinkTierList getLinkTier(const Self::string &link, uint8_t dist_from_seed) const {
+
+        ParseLink url(link);
+
+        // higher is worse
+        uint8_t url_length = url.hostname.size() + url.path.size();
+        // lower tier is worse, .gov, .edu = s-tier, .com = a-tier, etc
+        LinkTierList tld_tier = get_domain_tierlist(url.hostname.substr(url.hostname.rfind('.')));
+        // more nesting = worse, measured by seeing how many '/' are in the resource path
+        uint8_t resource_nest_measure = 0;
+        // more special chars = worse, measured by going through the url and matching against ascii
+        // ranges
+        uint8_t non_alphanum_chars = 0;
+
+        for (size_t i = 0; i < url.hostname.size(); ++i) {
+            if (127 < url.hostname[i]) {
+                non_alphanum_chars++;
+            }
+        }
+
+        for (size_t i = 0; i < url.path.size(); ++i) {
+            if (url.path[i] == '/') {
+                resource_nest_measure++;
+            }
+            if (127 < url.path[i]) {
+                non_alphanum_chars++;
+            }
+        }
+
+        //normalize over max precrawl score
+        return generateTier(calc_precrawl_score(dist_from_seed, url_length, tld_tier,
+                                                resource_nest_measure, non_alphanum_chars) /
+                            MAX_PRECRAWL_SCORE);
+
+    }
 
     Self::string_view getHostname() const { return LinkCodec::hostname(link); }
 
@@ -270,19 +330,8 @@ struct LinkDataView {
 };
 
 struct PreCrawlData {
-    static constexpr float seedlist_weight = 0.75;
-    static constexpr float url_length_weight = 0.3;
-    static constexpr float tld_tier_weight = 0.4;
-    static constexpr float resource_nest_weight = 0.5;
-    static constexpr float non_alphanum_weight = -0.5;
 
-    uint8_t dist_from_seed;        // normalize on max hops allowed
-    uint8_t url_length;            // higher is worse
-    LinkTierList tld_tier;         // lower tier is worse, .gov, .edu = s-tier, .com = a-tier, etc
-    uint8_t resource_nest_measure; // more nesting = worse, measured by seeing how many '/' are in
-                                   // the resource path
-    uint8_t non_alphanum_chars; // more special chars = worse, measured by going through the url and
-                                // matching against ascii ranges
+    uint8_t dist_from_seed;
 
     static PreCrawlData read(const char *buf) { return {static_cast<uint8_t>(*buf)}; }
 
@@ -292,18 +341,6 @@ struct PreCrawlData {
         }
         *buf = dist_from_seed;
         return sizeof(dist_from_seed);
-    }
-
-    float score() {
-
-        return (seedlist_weight * (dist_from_seed / MAX_DIST_ALLOWED) +
-                url_length_weight * (url_length / MAX_URL_LENGTH_ALLOWED) +
-                tld_tier_weight * ((static_cast<float>(LinkTierList::Valid_Count) -
-                                    static_cast<uint8_t>(tld_tier)) /
-                                   static_cast<uint8_t>(LinkTierList::Valid_Count)) +
-                resource_nest_weight *
-                    ((MAX_NESTING_ALLOWED - resource_nest_measure) / MAX_NESTING_ALLOWED) +
-                non_alphanum_weight * non_alphanum_chars);
     }
 
     uint16_t encodingSize() const { return sizeof(dist_from_seed); }
@@ -345,6 +382,25 @@ struct StaticRankingData {
            << ", HTML_to_words_ratio=" << p.HTML_to_words_ratio
            << ", unique_to_total_words_ratio=" << p.unique_to_total_words_ratio;
         return os;
+    }
+};
+
+class ParseLink {
+  public:
+    bool is_ssl;
+    Self::string hostname;
+    Self::string path;
+    Self::string port;
+
+    ParseLink(const Self::string &url) {
+        is_ssl = url[4] == 's';
+        port = is_ssl ? "443" : "80";
+
+        size_t hostname_start = url.find(':') + 3;
+        size_t hostname_end = url.find('/', hostname_start);
+
+        hostname = url.substr(hostname_start, hostname_end - hostname_start);
+        path = url.substr(hostname_end + 1, url.find('?') - hostname_end - 1);
     }
 };
 

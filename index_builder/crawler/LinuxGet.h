@@ -11,18 +11,6 @@
 
 Self::string buildGetHTTPReq(const char *host, const char *path);
 
-class ParsedUrl {
-  public:
-    const char *CompleteUrl;
-    const char *Service, *Host, *Port, *Path;
-
-    ParsedUrl(const char *url);
-
-    ~ParsedUrl();
-
-  private:
-    char *pathBuffer;
-};
 
 class AddrInfoWrapper {
   public:
