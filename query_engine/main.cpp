@@ -325,17 +325,26 @@ void *worker_thread(void *arg) {
     if (!task)
         return nullptr;
 
+    std::cout << "[worker] starting chunk=" << task->chunk_path << " query='" << task->query
+              << "'" << endl;
+
     IndexChunkView indexChunk(task->chunk_path);
     ConstraintSolver constraint_solver(task->query, std::move(indexChunk));
     if (!constraint_solver.isValid()) {
+        std::cout << "[worker] invalid query/chunk for chunk=" << task->chunk_path << endl;
         task->success = false;
         return nullptr;
     }
+    size_t local_match_count = 0;
     while (std::optional<IndexedLinkView> matching_document = constraint_solver.getNextDocument()) {
+        local_match_count++;
         // TODO: do something with matching documents
     }
 
+    task->matched_docs = local_match_count;
     task->success = true;
+    std::cout << "[worker] finished chunk=" << task->chunk_path
+              << " matched_docs=" << task->matched_docs << endl;
     return nullptr;
 }
 
@@ -344,16 +353,19 @@ void *handle_request(void *talkSocket) {
     int talkSocketId = *temp_socket;
     delete temp_socket;
 
+    std::cout << "[request] accepted socket=" << talkSocketId << endl;
+
     Self::string request_header;
     char buf;
     Self::string bufStr;
-
     while (!(request_header.size() >= 2 && (request_header[request_header.size() - 2] == '\r' &&
                                             request_header[request_header.size() - 1] == '\n'))) {
 
         recv(talkSocketId, &buf, 1, MSG_WAITALL);
         request_header.pushBack(buf);
     }
+
+    std::cout << "[request] header line='" << request_header << "'" << endl;
 
     /*
     Example for how a GET request from a browser would look like
@@ -370,6 +382,9 @@ void *handle_request(void *talkSocket) {
 
     Self::string path = remaining_str.substr(0, remaining_str.find("?"));
     Self::string search_query = remaining_str.substr(remaining_str.find("?") + 1);
+
+    std::cout << "[request] action=" << action << " path=" << path << " raw_query='" << search_query
+              << "'" << endl;
 
     Self::vector<SearchQuery> query_items;
     size_t key_delimiter = search_query.find('=');
@@ -389,7 +404,10 @@ void *handle_request(void *talkSocket) {
         key_delimiter = search_query.find('=');
     }
 
+    std::cout << "[request] parsed query_items=" << query_items.size() << endl;
+
     if (action == "GET" && SafePath(path.cstr())) {
+        std::cout << "[request] valid GET path" << endl;
 
         for (size_t i = 0; i < query_items.size(); ++i) {
             if (query_items[i].key == "q") {
@@ -405,7 +423,10 @@ void *handle_request(void *talkSocket) {
 
                 Self::string query = UnencodeUrlEncoding(value.substr(0));
 
+                std::cout << "[request] decoded query='" << query << "'" << endl;
+
                 std::vector<Self::string> index_chunk_files = get_index_chunk_files();
+                std::cout << "[request] chunk files found=" << index_chunk_files.size() << endl;
 
                 std::vector<ChunkSearchTask> thread_args;
                 thread_args.reserve(index_chunk_files.size());
@@ -419,34 +440,52 @@ void *handle_request(void *talkSocket) {
 
                 std::vector<pthread_t> threads(thread_args.size());
                 for (size_t chunk_idx = 0; chunk_idx < thread_args.size(); ++chunk_idx) {
+                    std::cout << "[request] launching worker " << chunk_idx
+                              << " chunk=" << thread_args[chunk_idx].chunk_path << endl;
                     pthread_create(&threads[chunk_idx], nullptr, worker_thread,
                                    &thread_args[chunk_idx]);
                 }
 
                 for (size_t chunk_idx = 0; chunk_idx < threads.size(); ++chunk_idx) {
                     pthread_join(threads[chunk_idx], nullptr);
+                    std::cout << "[request] joined worker " << chunk_idx << endl;
                 }
 
+                size_t successful_tasks = 0;
+                size_t total_matches = 0;
                 for (const auto &task : thread_args) {
                     if (task.success) {
+                        successful_tasks++;
+                        total_matches += task.matched_docs;
                         // TODO: aggregate results from threads and write to response
                     }
                 }
 
+                std::cout << "[request] workers done success=" << successful_tasks
+                          << "/" << thread_args.size() << " total_matches=" << total_matches
+                          << endl;
+
+                Self::string body = "Todo: give the results from the ranker";
+
                 Self::string response;
-                size_t size = 0;
                 response += "HTTP/1.1 200 OK\r\n";
-                response += "Content-Type: " + Self::string(".json") + "\r\n";
-                response += "Content-Length: " + to_string(size) + "\r\n";
+                response += "Content-Type: text/plain\r\n";
+                response += "Content-Length: " + to_string(body.size()) + "\r\n";
+                response += "Access-Control-Allow-Origin: *\r\n";
                 response += "Connection: close\r\n\r\n";
+                response += body;
 
                 sendall(talkSocketId, response);
+                std::cout << "[request] response sent bytes=" << response.size() << endl;
                 break;
             }
         }
+    } else {
+        std::cout << "[request] rejected request action/path" << endl;
     }
 
     close(talkSocketId);
+    std::cout << "[request] closed socket=" << talkSocketId << endl;
     return nullptr;
 }
 
@@ -494,7 +533,6 @@ int main(int argc, char **argv) {
     }
 
     while (true) {
-
         talkSocket = accept(listenSocket, NULL, NULL);
 
         int *arg_socket = new int;

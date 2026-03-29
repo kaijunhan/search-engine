@@ -32,7 +32,7 @@ static constexpr float TLD_TIER_WEIGHT = 0.4;
 static constexpr float RESOURCE_NEST_WEIGHT = 0.5;
 static constexpr float NON_ALPHANUM_WEIGHT = -0.5;
 
-const float MAX_PRECRAWL_SCORE = calc_precrawl_score(0, 0, LinkTierList::S_tier, 0, 0);
+enum class LinkTierList : int { S_tier = 0, A_tier, B_tier, C_tier, D_tier, Valid_Count, Discard };
 
 enum class TokenType : char {
     Url = '#',
@@ -40,8 +40,6 @@ enum class TokenType : char {
     AnchorText = '$',
     EndOfDoc = '%',
 };
-
-enum class LinkTierList : int { S_tier = 0, A_tier, B_tier, C_tier, D_tier, Valid_Count, Discard };
 
 using DomainTierTable = Self::HashTable<Self::string, LinkTierList>;
 inline DomainTierTable makeDomainTierTable() {
@@ -87,6 +85,8 @@ inline float calc_precrawl_score(uint8_t dist_from_seed, uint8_t url_length, Lin
              ((MAX_NESTING_ALLOWED - resource_nest_measure) / MAX_NESTING_ALLOWED) +
          NON_ALPHANUM_WEIGHT * non_alphanum_chars));
 }
+
+const float MAX_PRECRAWL_SCORE = calc_precrawl_score(0, 0, LinkTierList::S_tier, 0, 0);
 
 inline LinkTierList generateTier(float score) {
     float static_score = 1 - score;
@@ -249,6 +249,8 @@ struct LinkData {
         const uint16_t align_minus1 = alignof(T) - 1;
         return (unpadded + align_minus1) & ~(align_minus1);
     }
+
+    class ParseLink {};
 
     LinkTierList getLinkTier(const Self::string &link, uint8_t dist_from_seed) const {
 
