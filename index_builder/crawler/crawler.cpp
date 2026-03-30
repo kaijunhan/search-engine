@@ -21,8 +21,7 @@ Self::string Crawler::crawl(const Self::string &link) {
     failure_reason = "";
 
     while (!redirect_link.empty() && redirects_followed < redirect_limit) {
-
-        ParseLink URL(redirect_link);
+        LinkData<PreCrawlData>::ParseLink URL(redirect_link);
         for (size_t i = 0; i < ban_list.size(); ++i) {
 
             if (URL.path.substr(URL.path.size() - ban_list[i].size()) == ban_list[i]) {

@@ -8,6 +8,7 @@
 #include <cstring>
 #include <iostream>
 #include <ostream>
+#include <random>
 
 // with ~2000 words per page, a 100k index chunk will be 200M words, well within 4B
 // uint32_t should suffice for WordPosition
@@ -52,16 +53,51 @@ inline DomainTierTable makeDomainTierTable() {
     table[".edu"] = LinkTierList::S_tier;
     table[".int"] = LinkTierList::S_tier;
     table[".mil"] = LinkTierList::S_tier;
+
+    table[".org"] = LinkTierList::A_tier;
     table[".net"] = LinkTierList::A_tier;
     table[".com"] = LinkTierList::A_tier;
-    table[".org"] = LinkTierList::A_tier;
+    table[".uk"] = LinkTierList::A_tier;
+    table[".ca"] = LinkTierList::A_tier;
+    table[".au"] = LinkTierList::A_tier;
+    table[".de"] = LinkTierList::A_tier;
+    table[".fr"] = LinkTierList::A_tier;
+    table[".jp"] = LinkTierList::A_tier;
+    table[".ch"] = LinkTierList::A_tier;
+    table[".nl"] = LinkTierList::A_tier;
+    table[".se"] = LinkTierList::A_tier;
+
+    table[".io"] = LinkTierList::B_tier;
+    table[".co"] = LinkTierList::B_tier;
+    table[".us"] = LinkTierList::B_tier;
+    table[".in"] = LinkTierList::B_tier;
+    table[".br"] = LinkTierList::B_tier;
+    table[".mx"] = LinkTierList::B_tier;
+    table[".cn"] = LinkTierList::B_tier;
+    table[".ru"] = LinkTierList::B_tier;
+    table[".za"] = LinkTierList::B_tier;
+
+    table[".info"] = LinkTierList::C_tier;
+    table[".biz"] = LinkTierList::C_tier;
+    table[".online"] = LinkTierList::C_tier;
+    table[".site"] = LinkTierList::C_tier;
+    table[".tech"] = LinkTierList::C_tier;
+    table[".store"] = LinkTierList::C_tier;
+    table[".xyz"] = LinkTierList::C_tier;
+    table[".top"] = LinkTierList::C_tier;
+
+    table[".tk"] = LinkTierList::D_tier;
+    table[".ml"] = LinkTierList::D_tier;
+    table[".ga"] = LinkTierList::D_tier;
+    table[".cf"] = LinkTierList::D_tier;
+    table[".gq"] = LinkTierList::D_tier;
 
     table.Optimize();
     return table;
 }
 static const DomainTierTable domain_tier_table = makeDomainTierTable();
 
-inline LinkTierList get_domain_tierlist(Self::string &domain) {
+inline LinkTierList get_domain_tierlist(const Self::string &domain) {
     auto it = domain_tier_table.Find(domain);
     if (it != nullptr) {
         return it->value;
@@ -112,6 +148,25 @@ inline LinkTierList generateTier(float score) {
         return LinkTierList::C_tier;
     }
     return LinkTierList::D_tier;
+}
+
+inline LinkTierList generateRandomTier() {
+    int random_int = std::rand() % static_cast<int>(LinkTierList::Valid_Count);
+
+    LinkTierList random_link = static_cast<LinkTierList>(random_int);
+    
+    switch (random_link) {
+        case LinkTierList::S_tier:
+            return LinkTierList::S_tier;
+        case LinkTierList::A_tier:
+            return LinkTierList::A_tier;
+        case LinkTierList::B_tier:
+            return LinkTierList::B_tier;
+        case LinkTierList::C_tier:
+            return LinkTierList::C_tier;
+        case LinkTierList::D_tier:
+            return LinkTierList::D_tier;
+    }
 }
 
 inline Self::string toString(const LinkTierList &tier) {

@@ -68,7 +68,7 @@ void *crawlerThread(void *arg) {
                 int remote_links = 0;
                 for (const auto &link_to_explore : parser.links) {
                     auto link_data =
-                        DiscoveredLink({static_cast<uint8_t>(dist + 1)}, link_to_explore.URL);
+                        DiscoveredLink{{static_cast<uint8_t>(dist + 1)}, link_to_explore.URL};
                     if (!shared.selection_queues.isLocal(link_data.getHostname())) {
                         shared.selection_queues.insertRemote(std::move(link_data));
                         remote_links++;
@@ -82,7 +82,7 @@ void *crawlerThread(void *arg) {
                         }
                         shared.frontier_bloom_filter.insert(link_to_explore.URL);
                     }
-                    shared.frontier_store.insert(link_data, link_data.getLinkTier());
+                    shared.frontier_store.insert(link_data, link_data.getLinkTier(link_data.link, link_data.data.dist_from_seed)); //TODO: verify that getLinkTier is called with correct parameters
                     new_links++;
                 }
                 SPDLOG_INFO("[thread {}] potential new_links={} bloom_hits={} remote={}", tid,
@@ -156,7 +156,7 @@ void *peerHandlerThread(void *arg) {
             break;
         }
         auto link = DiscoveredLink::read(buf, buf + sz);
-        frontier_store.insert(link, link.getLinkTier());
+        frontier_store.insert(link, link.getLinkTier(link.link, link.data.dist_from_seed)); //FIXME: verify that getLinkTier is called with correct parameters
         ++received;
     }
     SPDLOG_INFO("[peer_handler] done: inserted {}/{} links", received, count);
