@@ -82,7 +82,7 @@ void *crawlerThread(void *arg) {
                         }
                         shared.frontier_bloom_filter.insert(link_to_explore.URL);
                     }
-                    shared.frontier_store.insert(link_data, link_data.getLinkTier(link_data.link, link_data.data.dist_from_seed)); //TODO: verify that getLinkTier is called with correct parameters
+                    shared.frontier_store.insert(link_data, link_data.getLinkTier());
                     new_links++;
                 }
                 SPDLOG_INFO("[thread {}] potential new_links={} bloom_hits={} remote={}", tid,
@@ -156,7 +156,7 @@ void *peerHandlerThread(void *arg) {
             break;
         }
         auto link = DiscoveredLink::read(buf, buf + sz);
-        frontier_store.insert(link, link.getLinkTier(link.link, link.data.dist_from_seed)); //FIXME: verify that getLinkTier is called with correct parameters
+        frontier_store.insert(link, link.getLinkTier());
         ++received;
     }
     SPDLOG_INFO("[peer_handler] done: inserted {}/{} links", received, count);
