@@ -149,6 +149,7 @@ void IndexChunkWriter::writeLinks(const Self::string &folder) {
         fwrite(&size, sizeof(uint16_t), 1, f);
         uint16_t written = link_data.write(buf, buf + sizeof(buf));
         assert(written > 0);
+        fwrite(buf, sizeof(char), written, f);
         writeStrVec(accumulated_data[link_data.link].title);
         writeStrVec(accumulated_data[link_data.link].description);
     }
@@ -173,7 +174,7 @@ void IndexChunkWriter::writeRegularDictionary(const Self::string &folder) {
     DictionaryDiskHeader header{
         .num_tokens = num_tokens,
         .num_unique_tokens = inverted_word_index.GetUniqueKeys(),
-        .end_doc_posting_list_bytes = doc_ends.bytesRequired(),
+        .doc_end_posting_list_bytes = doc_ends.bytesRequired(),
     };
     fwrite(&header, sizeof(DictionaryDiskHeader), 1, f);
 
@@ -222,7 +223,7 @@ void IndexChunkWriter::writeAnchorDictionary(const Self::string &folder) {
     }
     // anchor_index and anchor_doc_end should be good now
     AnchorDictionaryDiskHeader header{
-        .end_doc_posting_list_bytes = anchor_doc_end.bytesRequired(),
+        .doc_end_posting_list_bytes = anchor_doc_end.bytesRequired(),
     };
 
     fwrite(&header, sizeof(AnchorDictionaryDiskHeader), 1, f);

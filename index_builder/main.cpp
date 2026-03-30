@@ -69,11 +69,11 @@ int main(int argc, char *argv[]) {
 
     config.print();
 
-    // handle rare case when we want a small index to test, we might create too many otherwise
+    // Handle rare case when we want a small index to test, we might create too many otherwise
     const auto num_threads = std::min(num_crawler_threads, config.total_num_links);
 
     SharedState state = {
-        .frontier_store = FrontierStore::make(working_folder),
+        .frontier_store = FrontierStore::make(config.frontier_folder),
         .selection_queues = SelectionQueues(machine_id, total_num_machines),
         .signal_mutex = {},
         .signal = MainThreadSignal::None,
@@ -81,7 +81,7 @@ int main(int argc, char *argv[]) {
         .refill_done_cv = {},
         .frontier_bloom_mutex = {},
         .frontier_bloom_filter = Bloomfilter(config.total_num_links * 2, bloom_filter_fp_rate),
-        .checkpoint_manager = {working_folder, config},
+        .checkpoint_manager = {config.index_folder, config},
         .receiver_done = std::atomic<bool>{false},
         .sender_sync = {static_cast<size_t>(total_num_machines)},
     };
@@ -153,6 +153,8 @@ int main(int argc, char *argv[]) {
         SPDLOG_INFO("[main] refill complete");
         return true;
     };
+
+    // Refill and spawn crawler threads
     refillSelectionQueues();
     pthread_t crawler_threads[num_threads];
     for (int i = 0; i < num_threads; ++i) {
@@ -169,9 +171,11 @@ int main(int argc, char *argv[]) {
             auto &sync_entry = state.sender_sync[i];
             {
                 Self::LockGuard guard(sync_entry.mutex);
-                sync_entry.action = SenderAction::Send;
+                if (sync_entry.timer.ready()) {
+                    sync_entry.action = SenderAction::Send;
+                    sync_entry.cv.signal();
+                }
             }
-            sync_entry.cv.signal();
         }
     };
     using TriggerFunc = decltype(triggerRemoteBuckets);
@@ -196,6 +200,7 @@ int main(int argc, char *argv[]) {
         }
         if (state.signal == MainThreadSignal::Done) {
             SPDLOG_INFO("[main] received Done signal, exiting loop");
+            state.refill_done_cv.broadcast(); // wake up any pending refill signals
             break;
         }
         SPDLOG_INFO("[main] received Refill signal");
@@ -216,20 +221,17 @@ int main(int argc, char *argv[]) {
         if (!refill_succeeded) {
             state.signal = MainThreadSignal::Empty;
             state.refill_done_cv.broadcast();
-            state.checkpoint_manager.forceSave(); // save whatever work has been done so far
             break;
         }
     }
 
     //////// graceful shutdown /////////
 
-    // Shutdown listener threads
-    if (listen_fd >= 0) {
-        state.receiver_done.store(true, std::memory_order_release);
-        shutdown(listen_fd, SHUT_RDWR);
-        pthread_join(recv_thread, nullptr);
-        close(listen_fd);
-        SPDLOG_INFO("[main] receiver thread joined");
+    // Shutdown crawler threads
+    assert(state.signal == MainThreadSignal::Done || state.signal == MainThreadSignal::Empty);
+    for (int i = 0; i < num_threads; ++i) {
+        pthread_join(crawler_threads[i], NULL);
+        SPDLOG_INFO("[main] crawler thread {} joined", i);
     }
 
     // Shutdown timer thread
@@ -261,11 +263,17 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    // Shutdown crawler threads
-    for (int i = 0; i < num_threads; ++i) {
-        pthread_join(crawler_threads[i], NULL);
-        SPDLOG_INFO("[main] crawler thread {} joined", i);
+    // Shutdown listener threads
+    if (listen_fd >= 0) {
+        state.receiver_done.store(true, std::memory_order_release);
+        shutdown(listen_fd, SHUT_RDWR);
+        pthread_join(recv_thread, nullptr);
+        close(listen_fd);
+        SPDLOG_INFO("[main] receiver thread joined");
     }
+
+    // save whatever extra work has been done so far
+    state.checkpoint_manager.forceSave(force_save_percentage);
 
     auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
                        std::chrono::steady_clock::now() - start)

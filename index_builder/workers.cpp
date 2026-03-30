@@ -1,6 +1,7 @@
 #include "workers.h"
 #include "HtmlParser.h"
 #include "crawler.h"
+#include "signals.h"
 #include <cassert>
 #include <netdb.h>
 #include <pthread.h>
@@ -29,11 +30,11 @@ void *crawlerThread(void *arg) {
                 shared.signal = MainThreadSignal::Refill;
                 shared.signal_cv.signal();
             }
-            while (shared.signal != MainThreadSignal::None &&
-                   shared.signal != MainThreadSignal::Empty) {
+            while (shared.signal == MainThreadSignal::Refill) {
                 shared.refill_done_cv.wait(shared.signal_mutex);
             }
-            if (shared.signal == MainThreadSignal::Empty) {
+            if (shared.signal == MainThreadSignal::Empty ||
+                shared.signal == MainThreadSignal::Done) {
                 break;
             }
             continue;
@@ -195,6 +196,27 @@ void *receiverThread(void *arg) {
     return nullptr;
 }
 
+SenderBackoffTimer::SenderBackoffTimer() : delay_ms(100), next_send_ms(0) {};
+
+void SenderBackoffTimer::success() {
+    delay_ms = 100;
+    next_send_ms = 0;
+}
+
+void SenderBackoffTimer::failure() {
+    // use exponential backoff here, and we next send when ready
+    delay_ms = std::min(delay_ms * 2, max_delay_ms);
+    next_send_ms = now() + delay_ms;
+}
+
+bool SenderBackoffTimer::ready() { return now() >= next_send_ms; }
+
+uint64_t SenderBackoffTimer::now() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
 bool tryDrainRemoteBucket(SelectionQueues &queues, int target, const PeerHost &peer) {
     if (queues.remoteBucketSize(target) == 0) {
         return false;
@@ -212,9 +234,44 @@ bool tryDrainRemoteBucket(SelectionQueues &queues, int target, const PeerHost &p
         freeaddrinfo(res);
         return false;
     }
-    if (connect(fd, res->ai_addr, res->ai_addrlen) == 0) {
-        queues.drainAndSend(target, fd);
+    int flags = fcntl(fd, F_GETFL, 0);
+    fcntl(fd, F_SETFL, flags | O_NONBLOCK); // set non-blocking connect flag
+
+    int ret = connect(fd, res->ai_addr, res->ai_addrlen);
+    if (ret < 0 && errno != EINPROGRESS) {
+        SPDLOG_WARN("[sender {}] connect failed: {}", target, strerror(errno));
+        close(fd);
+        freeaddrinfo(res);
+        return false;
     }
+
+    static constexpr auto timeout_limit_ms = 3000;
+
+    if (ret != 0) {
+        struct pollfd pfd{fd, POLLOUT, 0};
+        if (poll(&pfd, 1, timeout_limit_ms) <= 0 || !(pfd.revents & POLLOUT)) {
+            SPDLOG_WARN("[sender {}] connect timed out to {}:{}", target, peer.host.cstr(),
+                        peer.port);
+            close(fd);
+            freeaddrinfo(res);
+            return false;
+        }
+        int err = 0;
+        socklen_t errlen = sizeof(err);
+        getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &errlen);
+        if (err != 0) {
+            SPDLOG_WARN("[sender {}] connect error: {}", target, strerror(err));
+            close(fd);
+            freeaddrinfo(res);
+            return false;
+        }
+    }
+
+    fcntl(fd, F_SETFL, flags);
+    struct timeval tv{.tv_sec = 3, .tv_usec = 0};
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+
+    queues.drainAndSend(target, fd);
     close(fd);
     freeaddrinfo(res);
     return true;
@@ -239,8 +296,14 @@ void *senderThread(void *arg) {
         }
         sync_entry.action = SenderAction::Wait;
         guard.unlock();
-        tryDrainRemoteBucket(selection_queues, target, peer);
+        bool success = tryDrainRemoteBucket(selection_queues, target, peer);
         guard.lock();
+        if (success) {
+            sync_entry.timer.success();
+        } else {
+            // this allows exponential backoff
+            sync_entry.timer.failure();
+        }
     }
 
     SPDLOG_INFO("[sender {}] exiting", target);

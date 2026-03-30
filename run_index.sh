@@ -3,7 +3,7 @@
 set -e
 
 BUILD_DIR="build"
-NUMBER=1000
+NUMBER=100
 CHUNKS=1
 
 usage() {
@@ -88,10 +88,23 @@ cmake -DCMAKE_BUILD_TYPE=Release .. -Wno-dev
 make -j"$(nproc)" index
 
 if [[ "$MULTI" == 1 ]]; then
-    ./index --folder "$FOLDER0" --seed "$SEED0" --number "$NUMBER" --chunks "$CHUNKS" --machine 0 --hosts "$HOSTS0" > ../output0.txt 2>&1 &
-    ./index --folder "$FOLDER1" --seed "$SEED1" --number "$NUMBER" --chunks "$CHUNKS" --machine 1 --hosts "$HOSTS1" > ../output1.txt 2>&1 &
-    ./index --folder "$FOLDER2" --seed "$SEED2" --number "$NUMBER" --chunks "$CHUNKS" --machine 2 --hosts "$HOSTS2" > ../output2.txt 2>&1 &
-    wait
+    pids=()
+    ./index --folder "$FOLDER0" --seed "$SEED0" --number "$NUMBER" --chunks "$CHUNKS" --machine 0 --hosts "$HOSTS0" > ../output0.txt 2>&1 & pids+=($!)
+    ./index --folder "$FOLDER1" --seed "$SEED1" --number "$NUMBER" --chunks "$CHUNKS" --machine 1 --hosts "$HOSTS1" > ../output1.txt 2>&1 & pids+=($!)
+    ./index --folder "$FOLDER2" --seed "$SEED2" --number "$NUMBER" --chunks "$CHUNKS" --machine 2 --hosts "$HOSTS2" > ../output2.txt 2>&1 & pids+=($!)
+
+    all_ok=1
+    for pid in "${pids[@]}"; do
+        if ! wait "$pid"; then
+            echo "process $pid exited with error code $?"
+            all_ok=0
+        fi
+    done
+
+    if [[ "$all_ok" == 0 ]]; then
+        echo "one or more index processes failed"
+        exit 1
+    fi
 else
     ./index --folder "$FOLDER" --seed "$SEED" --number "$NUMBER" --chunks "$CHUNKS" --machine 0 --hosts "$HOSTS" > ../output.txt 2>&1
 fi

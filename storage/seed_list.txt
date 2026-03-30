@@ -405,7 +405,6 @@ https://www.sigsac.org
 https://www.sigsoft.org
 https://www.uml.edu
 https://www.sei.cmu.edu
-https://www.inria.fr
 https://www.mpi-inf.mpg.de
 https://www.mpi-sws.org
 https://www.microsoft.com/en-us/research

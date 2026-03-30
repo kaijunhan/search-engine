@@ -276,13 +276,7 @@ struct PreCrawlData {
     static constexpr float resource_nest_weight = 0.5;
     static constexpr float non_alphanum_weight = -0.5;
 
-    uint8_t dist_from_seed;        // normalize on max hops allowed
-    uint8_t url_length;            // higher is worse
-    LinkTierList tld_tier;         // lower tier is worse, .gov, .edu = s-tier, .com = a-tier, etc
-    uint8_t resource_nest_measure; // more nesting = worse, measured by seeing how many '/' are in
-                                   // the resource path
-    uint8_t non_alphanum_chars; // more special chars = worse, measured by going through the url and
-                                // matching against ascii ranges
+    uint8_t dist_from_seed; // normalize on max hops allowed
 
     static PreCrawlData read(const char *buf) { return {static_cast<uint8_t>(*buf)}; }
 
@@ -292,18 +286,6 @@ struct PreCrawlData {
         }
         *buf = dist_from_seed;
         return sizeof(dist_from_seed);
-    }
-
-    float score() {
-
-        return (seedlist_weight * (dist_from_seed / MAX_DIST_ALLOWED) +
-                url_length_weight * (url_length / MAX_URL_LENGTH_ALLOWED) +
-                tld_tier_weight * ((static_cast<float>(LinkTierList::Valid_Count) -
-                                    static_cast<uint8_t>(tld_tier)) /
-                                   static_cast<uint8_t>(LinkTierList::Valid_Count)) +
-                resource_nest_weight *
-                    ((MAX_NESTING_ALLOWED - resource_nest_measure) / MAX_NESTING_ALLOWED) +
-                non_alphanum_weight * non_alphanum_chars);
     }
 
     uint16_t encodingSize() const { return sizeof(dist_from_seed); }

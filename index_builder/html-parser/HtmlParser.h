@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Common.h"
+#include "HashTable.h"
 #include "HtmlTags.h"
 #include "StringLib.h"
 #include "VectorLib.h"
@@ -17,19 +19,41 @@ class Link {
 class HtmlParser {
   public:
     bool valid;
+    uint32_t num_unique_words;
     size_t original_html_size;
     Self::vector<Self::string> words, titleWords;
     Self::vector<Link> links;
     Self::vector<Self::string> description; // TODO: parse this
     Self::string base;
 
+    static inline const uint32_t average_num_words_per_page = 2048;
+
     // NOTE: we only parse if:
     // - its a valid title (ASCII only words)
     // - title length is < UINT8_MAX
     // - all words < UINT8_MAX
     HtmlParser(const char *buffer, size_t length) : valid(false), original_html_size(length) {
+        words.reserve(average_num_words_per_page);
         // NOTE: we must init all the vectors before we can call parse
-        valid = parse(buffer, length);
+        valid = parse(buffer, length) && (words.size() > 0 || titleWords.size() > 0);
+        // TODO: is there a better way to count unique words? Store only as a hashset as opposed to
+        // words/titleWords?
+        // NOTE: we need this before inserting into the index so we know where to insert previously,
+        // we computed unique words using indexer structures, but now for speed we want it here so
+        // inserting into each tier is multithreaded
+        Self::HashTable<Self::string, bool> unique_set(
+            [](const Self::string &a, const Self::string &b) { return a == b; },
+            [](const Self::string &key) { return strHash(key); }, words.size() + titleWords.size());
+        const auto countUniqueWords = [&](const Self::vector<Self::string> &vec) {
+            for (const auto &word : vec) {
+                if (unique_set.Find(word) == nullptr) {
+                    ++num_unique_words;
+                    unique_set[word] = true;
+                }
+            }
+        };
+        countUniqueWords(words);
+        countUniqueWords(titleWords);
     }
 
   private:

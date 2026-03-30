@@ -10,7 +10,7 @@ class Bloomfilter {
   public:
     inline static const uint32_t MAGIC_NUM = 0xABCD0123;
 
-    Bloomfilter(uint32_t num_objects, double false_positive_rate);
+    Bloomfilter(int num_objects, double false_positive_rate);
 
     Bloomfilter(const Self::string &filepath);
 
@@ -21,6 +21,8 @@ class Bloomfilter {
     void combine(const Bloomfilter &other);
 
     void clear();
+
+    uint32_t count();
 
     /**
      * Disk layout:
@@ -34,6 +36,7 @@ class Bloomfilter {
   private:
     size_t _num_bits;
     uint32_t num_hash_func;
+    uint32_t num_entries;
     // we pack data into uint64_t and provide get/set functions
     // each entry in data holds 64 entries
     // provides more control and easier to read/write to disk
@@ -41,7 +44,7 @@ class Bloomfilter {
     void setBit(size_t bit) { data[bit >> 6] |= (1ULL << (bit & 0x3F)); }
     bool getBit(size_t bit) const { return (data[bit >> 6] >> (bit & 0x3F)) & 1; }
 
-    inline size_t size_est(uint32_t num_obj, double false_positive_rate) {
+    inline size_t size_est(int num_obj, double false_positive_rate) {
         static double denom = pow(log(2), 2);
         return -num_obj * log(false_positive_rate) / denom;
     }

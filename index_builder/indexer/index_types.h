@@ -228,9 +228,9 @@ inline const Self::ValueSerializer<AnchorTextPostingList>
 struct DictionaryDiskHeader {
     std::size_t num_tokens;
     std::size_t num_unique_tokens;
-    std::size_t end_doc_posting_list_bytes;
+    std::size_t doc_end_posting_list_bytes;
 };
 
 struct AnchorDictionaryDiskHeader {
-    std::size_t end_doc_posting_list_bytes;
+    std::size_t doc_end_posting_list_bytes;
 };
