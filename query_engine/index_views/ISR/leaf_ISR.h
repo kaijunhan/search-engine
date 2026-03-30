@@ -186,8 +186,7 @@ class DocEndISR : public ISR {
      * EFFECT: updates curr to be == <num> if possible and returns curr.
      * otherwise returns the closest match (smallest delta between <num> and curr.pos)
      *
-     * Post layout: [size][delta][doc_num][<TitleWords>...]['\0']
-     * <TitleWords>: [len][char[]]
+     * Post layout: [size][delta][doc_num][<TitleWords><TitleWords><TitleWords>....]['\0'] <TitleWords> : [len][char[]]
      * Skip node offset points to [size] of the post at that skip node.
      */
     const DocEndView *seek(WordPosition num) override {
@@ -231,14 +230,14 @@ class DocEndISR : public ISR {
             uint32_t size = ReadUtf8(&next_post, posts_end);
             const auto *post_end = next_post + size;
             prev_post_delta = next_post;
-            curr.pos = static_cast<WordPosition>(ReadUtf8(&next_post, post_end));
-            curr.doc_num = static_cast<DocumentNumber>(ReadUtf8(&next_post, post_end));
+            curr.pos = static_cast<WordPosition>(ReadUtf8(&next_post, post_end)); // read pos then advance pointer
+            curr.doc_num = static_cast<DocumentNumber>(ReadUtf8(&next_post, post_end)); // read doc num then advance pointer
             curr.title_start = next_post;
             curr.title_end = post_end;
             next_post = post_end;
         }
 
-        // linear scan forward, tracking position before num to find closest match
+        // linear scan forward - tracking position before num to find closest match
         while (curr.pos < num) {
             WordPosition prev_pos = curr.pos;
             const Utf8 *saved_next = next_post;
@@ -246,13 +245,13 @@ class DocEndISR : public ISR {
             DocumentNumber saved_doc_num = curr.doc_num;
             const Utf8 *saved_title_start = curr.title_start;
             const Utf8 *saved_title_end = curr.title_end;
-            if (!next()) {
+            if (!next()) { // no more nodes left
                 return &curr;
             }
-            if (curr.pos == num) {
+            if (curr.pos == num) { // return exact match
                 return &curr;
             }
-            if (curr.pos > num) {
+            if (curr.pos > num) { // return the closest match 
                 if (num - prev_pos <= curr.pos - num) {
                     curr.pos = prev_pos;
                     curr.doc_num = saved_doc_num;
