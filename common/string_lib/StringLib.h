@@ -9,6 +9,8 @@
 #define INIT_CAPACITY 8;
 
 namespace Self {
+    class string_view;
+
     class string {
       public:
         static const size_t npos = -1;
@@ -50,6 +52,8 @@ namespace Self {
             }
             arr[_size] = '\0';
         }
+
+        string(string_view other);
 
         string(const string &other) { initFrom(other); }
 
@@ -146,6 +150,8 @@ namespace Self {
                 pushBack(*cstr++);
             }
         }
+
+        string &operator+=(const string_view &other);
 
         // Push Back
         // REQUIRES: Nothing
@@ -550,6 +556,18 @@ namespace Self {
             return npos;
         }
 
+        bool startsWith(string_view other) {
+            if (other.size() > _size) {
+                return false;
+            }
+            for (size_t i = 0; i < other.size(); ++i) {
+                if (_data[i] != other[i]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
       private:
         const char *_data;
         size_t _size;
@@ -567,5 +585,12 @@ namespace Self {
         }
         return is;
     }
+
+    inline string &string::operator+=(const string_view &other) {
+        append(other.data(), other.size());
+        return *this;
+    }
+
+    inline string::string(string_view other) : string(other.data(), other.size()) {};
 
 } // namespace Self

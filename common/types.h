@@ -2,6 +2,7 @@
 
 #include "hashing_structures/Common.h"
 #include "hashing_structures/HashTable.h"
+#include "smart_ptr/smart_ptr.h"
 #include "string_lib/StringLib.h"
 #include <cassert>
 #include <concepts>
@@ -43,11 +44,11 @@ enum class TokenType : char {
     EndOfDoc = '%',
 };
 
-using DomainTierTable = Self::HashTable<Self::string, LinkTierList>;
+using DomainTierTable = Self::HashTable<Self::string_view, LinkTierList>;
 inline DomainTierTable makeDomainTierTable() {
     static DomainTierTable table(
-        [](const Self::string &a, const Self::string &b) { return a == b; },
-        [](const Self::string &key) { return strHash(key); }, 128);
+        [](const Self::string_view &a, const Self::string_view &b) { return a == b; },
+        [](const Self::string_view &key) { return strHash(key); }, 128);
 
     // TODO: add more domains to their tiers
     table[".gov"] = LinkTierList::S_tier;
@@ -98,7 +99,7 @@ inline DomainTierTable makeDomainTierTable() {
 }
 static const DomainTierTable domain_tier_table = makeDomainTierTable();
 
-inline LinkTierList get_domain_tierlist(const Self::string &domain) {
+inline LinkTierList get_domain_tierlist(const Self::string_view domain) {
     auto it = domain_tier_table.Find(domain);
     if (it != nullptr) {
         return it->value;
@@ -125,22 +126,98 @@ inline float calc_precrawl_score(uint8_t dist_from_seed, uint8_t url_length, Lin
 
 const float MAX_PRECRAWL_SCORE = calc_precrawl_score(0, 0, LinkTierList::S_tier, 0, 0);
 
-class ParseLink {
+class ParsedUrl {
   public:
-    bool is_ssl;
-    Self::string hostname;
-    Self::string path;
-    Self::string port;
+    bool valid;
+    Self::string_view service;
+    Self::string_view host;
+    Self::string_view port;
+    Self::string_view path; // this path does NOT contain queries
+    Self::string_view queries;
 
-    ParseLink(const Self::string &url) {
-        is_ssl = url[4] == 's';
-        port = is_ssl ? "443" : "80";
+    // we use this instead of 4 strings for single allocation (new/delete) speed
+    ParsedUrl(const Self::string &url)
+        : valid(false), buf(Self::UniquePtr<char[]>::make(url.size() + 1)) {
+        memcpy(buf.get(), url.cstr(), url.size() + 1);
+        valid = parse(url.size());
+    }
 
-        size_t hostname_start = url.find(':') + 3;
-        size_t hostname_end = url.find('/', hostname_start);
+    // disable all copying/moving -> prevent string_views from becoming stale
+    ParsedUrl(const ParsedUrl &) = delete;
+    ParsedUrl &operator=(const ParsedUrl &) = delete;
+    ParsedUrl(ParsedUrl &&) = delete;
+    ParsedUrl &operator=(ParsedUrl &&) = delete;
 
-        hostname = url.substr(hostname_start, hostname_end - hostname_start);
-        path = url.substr(hostname_end + 1, url.find('?') - hostname_end - 1);
+  private:
+    Self::UniquePtr<char[]> buf;
+
+    /**
+     * Creates a null-terminated view of each part
+     * https://www.google.com:8080/resouceA?query=value
+     *      ^       host     ^port^  path  ^  queries
+     * these values are replaced with '\0'
+     */
+    bool parse(size_t url_len) {
+        int prev = 0;
+        int index = 0;
+        // move to first ':'
+        for (; buf[index] != '\0' && buf[index] != ':'; ++index) {
+        };
+        if (buf[index] == '\0') {
+            return false;
+        }
+        service = Self::string_view(&buf[prev], index - prev);
+        buf[index++] = '\0'; // replace ':'
+        // skip "//"
+        if (buf[index] == '/' && buf[index + 1] == '/') {
+            index += 2;
+        } else {
+            return false;
+        }
+        prev = index;
+        index += 4; // shortest hostname is smtg like a.ed
+        if (index >= url_len) {
+            return false;
+        }
+        // move to either ':' for port, or '/' for path
+        for (; buf[index] != '\0' && buf[index] != '/' && buf[index] != ':'; ++index) {
+        };
+
+        host = Self::string_view(&buf[prev], index - prev); // null-terminate later
+
+        if (buf[index] == ':') {
+            // found port
+            buf[index++] = '\0'; // null-terminated host
+            prev = index;
+            // adv to start of path
+            for (; buf[index] != '\0' && buf[index] != '/'; ++index) {
+            };
+            port = Self::string_view(&buf[prev], index - prev);
+        } else {
+            // no port, default to https/http
+            port = Self::string_view(service.size() >= 5 && service[4] == 's' ? "443" : "80");
+        }
+        buf[index++] = '\0'; // null-terminate host or port
+
+        if (index >= url_len) {
+            // end of url, no path found
+            return true;
+        }
+
+        prev = index;
+        for (; buf[index] != '\0' && buf[index] != '?'; ++index) {
+        };
+        path = Self::string_view(&buf[prev], index - prev);
+        if (index >= url_len) {
+            // no qeuries
+            return true;
+        }
+        assert(buf[index] == '?');
+        buf[index++] = '\0'; // ? -> '\0'
+        prev = index;
+        // rest are queries, and is alrdy null-terminated
+        queries = Self::string_view(&buf[prev]);
+        return true;
     }
 };
 
@@ -219,7 +296,7 @@ inline std::ostream &operator<<(std::ostream &os, const LinkTierList &tier) {
 
 template <typename T>
 concept Data =
-    requires(const T p, const char *buf, char *out, const char *end, Self::string_view link) {
+    requires(const T p, const char *buf, char *out, const char *end, const Self::string &link) {
         { T::read(buf) } -> std::same_as<T>;
         { p.write(out, end) } -> std::same_as<uint16_t>;
         { p.encodingSize() } -> std::same_as<uint16_t>;
@@ -394,33 +471,31 @@ struct PreCrawlData {
 
     uint16_t encodingSize() const { return sizeof(dist_from_seed); }
 
-    float score(Self::string_view link) const {
-        Self::string link_str(link.data(), link.size()); // TODO: tmp fix so it compiles, ideally
-                                                         // ParseLink doesn't create any copies
-        ParseLink url(link_str);
+    float score(const Self::string &link) const {
+        ParsedUrl url(link);
 
         // higher is worse
-        uint8_t url_length = url.hostname.size() + url.path.size();
+        uint8_t url_length = url.host.size() + url.path.size() +
+                             url.queries.size(); // TODO: this can overflow easily, need to check
         // lower tier is worse, .gov, .edu = s-tier, .com = a-tier, etc
-        LinkTierList tld_tier = get_domain_tierlist(url.hostname.substr(url.hostname.rfind('.')));
+        LinkTierList tld_tier = get_domain_tierlist(url.host);
         // more nesting = worse, measured by seeing how many '/' are in the resource path
         uint8_t resource_nest_measure = 0;
         // more special chars = worse, measured by going through the url and matching against ascii
         // ranges
         uint8_t non_alphanum_chars = 0;
 
-        for (size_t i = 0; i < url.hostname.size(); ++i) {
-            if (127 < url.hostname[i]) {
-                non_alphanum_chars++;
+        for (auto c : url.host) {
+            if (static_cast<int>(c) >= 128) [[unlikely]] {
+                ++non_alphanum_chars;
             }
         }
 
-        for (size_t i = 0; i < url.path.size(); ++i) {
-            if (url.path[i] == '/') {
-                resource_nest_measure++;
-            }
-            if (127 < url.path[i]) {
-                non_alphanum_chars++;
+        for (auto c : url.path) {
+            if (static_cast<int>(c) >= 128) [[unlikely]] {
+                ++non_alphanum_chars;
+            } else if (c == '/') {
+                ++resource_nest_measure;
             }
         }
 
@@ -461,7 +536,7 @@ struct StaticRankingData {
 
     uint16_t encodingSize() const { return sizeof(StaticRankingData); }
 
-    float score(Self::string_view link) const { return 0.5; }
+    float score(const Self::string &link) const { return 0.5; }
 
     friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {
         os << "dist=" << static_cast<int>(p.dist_from_seed) << ", has_robots=" << p.has_robots_file
