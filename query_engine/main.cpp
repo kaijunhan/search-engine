@@ -15,6 +15,7 @@
 #include <pthread.h>
 #include <semaphore.h>
 #include <spdlog/spdlog.h>
+#include <sstream>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -43,6 +44,12 @@ struct ChunkSearchTask {
     size_t matched_docs = 0;
     bool success = false;
     Self::string query;
+    std::vector<IndexedLinkView> matches;
+};
+
+struct RankedDocument {
+    Self::string url;
+    float static_score = 0.0f;
 };
 
 static constexpr uint32_t INDEX_CHUNK_MAGIC = 0x0498EEC5;
@@ -341,7 +348,7 @@ void *worker_thread(void *arg) {
     size_t local_match_count = 0;
     while (std::optional<IndexedLinkView> matching_document = constraint_solver.getNextDocument()) {
         local_match_count++;
-        // TODO: do something with matching documents
+        task->matches.push_back(std::move(matching_document.value()));
     }
 
     task->matched_docs = local_match_count;
@@ -454,20 +461,54 @@ void *handle_request(void *talkSocket) {
                     SPDLOG_INFO("[main] joined worker {}", chunk_idx);
                 }
 
+                //TODO: only using static score, need to use dynamic scoring
                 size_t successful_tasks = 0;
                 size_t total_matches = 0;
+                std::vector<RankedDocument> ranked_documents;
                 for (const auto &task : thread_args) {
                     if (task.success) {
                         successful_tasks++;
                         total_matches += task.matched_docs;
-                        // TODO: aggregate results from threads and write to response
+                        for (const auto &doc : task.matches) {
+                            const float score = doc.data->score(doc.link);
+
+                            RankedDocument ranked;
+                            ranked.url = doc.getLink();
+                            ranked.static_score = score;
+                            ranked_documents.push_back(std::move(ranked));
+                        }
                     }
                 }
 
                 SPDLOG_INFO("[main] workers done success={}/{} total_matches={}", successful_tasks,
                             thread_args.size(), total_matches);
 
-                Self::string body = "Todo: give the results from the ranker";
+                std::sort(ranked_documents.begin(), ranked_documents.end(),
+                    [](const RankedDocument &a, const RankedDocument &b) {
+                        if (a.static_score != b.static_score) {
+                            return a.static_score > b.static_score;
+                        }
+                        return a.url < b.url;
+                    });
+
+                std::ostringstream body_stream;
+                body_stream << "query: " << query.cstr() << "\n";
+                body_stream << "total_matches: " << total_matches << "\n";
+                body_stream << "ranked_results:\n";
+
+                if (ranked_documents.empty()) {
+                    body_stream << "(no matches)\n";
+                } else {
+                    const size_t max_results = std::min<size_t>(ranked_documents.size(), 50);
+                    for (size_t rank = 0; rank < max_results; ++rank) {
+                        body_stream << (rank + 1) << ". " << ranked_documents[rank].url.cstr()
+                                    << " | static=" << ranked_documents[rank].static_score
+                                    << "\n";
+                    }
+                }
+
+                const std::string body_std = body_stream.str();
+                Self::string body(body_std.c_str());
 
                 Self::string response;
                 response += "HTTP/1.1 200 OK\r\n";
