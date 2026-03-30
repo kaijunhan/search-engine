@@ -98,11 +98,10 @@ template <PostConcept PostType, typename Derived>
 class PostingListBase {
   public:
     size_t bytesRequired() const {
-        assert(index.skip_nodes.size() ==
-               0); // no other function anywhere should have touched skip nodes
-
         // Clear and recompute skip nodes
-        // index.skip_nodes.clear();
+        index.skip_nodes.clear();
+
+        assert(index.skip_nodes.size() == 0);
 
         cached_post_bytes = 0;
         uint32_t word_location = 0;
