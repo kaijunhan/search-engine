@@ -4,21 +4,21 @@
 #include <unistd.h>
 #include <lock.h>
 #include <atomic>
-#include <vector>
-#include <queue>
-#include <algorithm>
 #include <StringLib.h>
 #include <VectorLib.h>
+#include <PageObject.h>
+#include <PriorityQueueLib.h>
 
 //NOTE: SET THIS MANUALLY
 extern const uint64_t TIMELIMIT = 0;
 
 class CalculateScore {
-
-    uint32_t operator()(PageObject &page1, PageObject &page2);
+  public:
+    uint32_t operator()(Self::UniquePtr<PageObject> &page1, Self::UniquePtr<PageObject> &page2);
 
 };
 
+// Note: I switched from directly storing vectors of page objects to unique pointers of them so it can compile
 
 
 class QueryRanker {
@@ -30,10 +30,10 @@ class QueryRanker {
     Self::CV buffer_cv;
     
     //Intermediate page objects inserted in buffer to calculate dynamic score
-    Self::vector<PageObject> buffer;
+    Self::vector<Self::UniquePtr<PageObject>> buffer;
 
     //After dynamic score calculated, they are pushed to the priority queue
-    std::priority_queue<PageObject, std::vector<PageObject>, CalculateScore> pq;
+    Self::priority_queue<Self::UniquePtr<PageObject>, CalculateScore> pq;
 
   public:
 
@@ -47,7 +47,7 @@ class QueryRanker {
     void populate();
 
     void start_query();
-    void push_page(PageObject &&page);
+    void push_page(Self::UniquePtr<PageObject> &&page_ptr);
     void stop_query();
-    std::vector<PageObject> get_results(uint32_t num_results);
+    std::vector<Self::UniquePtr<PageObject>> get_results(uint32_t num_results);
 };

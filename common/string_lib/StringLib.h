@@ -5,7 +5,7 @@
 #include <cstring>  // for memcpy
 #include <iostream> // for ostream
 #include <string>
-#include "vector_lib/VectorLib.h"
+#include <VectorLib.h>
 
 #define INIT_CAPACITY 8;
 
@@ -440,7 +440,7 @@ namespace Self {
             arr[_size] = '\0';
         }
 
-        Self::vector<Self::string> split(char c) {
+        Self::vector<Self::string> split(char c) const {
             Self::vector<Self::string> items;
 
             size_t start = 0;

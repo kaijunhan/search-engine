@@ -352,11 +352,6 @@ struct LinkDataView {
     const T *data;
     Self::string_view link; // LinkCodec::view of url
 
-    // Probably temporary solution until PageObject is ironed out
-    // Currently filled in by contraint solver
-    WordPosition first_word_pos = 0;
-    WordPosition end_doc_pos = 0;
-
     LinkDataView(const char *buffer, const char *end) : data(reinterpret_cast<const T *>(buffer)) {
         assert(buffer && end);
         const uint16_t data_size = data->encodingSize();

@@ -1,9 +1,8 @@
 #include "ConstraintSolver.h"
 
-ConstraintSolver::ConstraintSolver(const Self::string &query, IndexChunkView &&index_chunk)
-    : root(UniquePtr<ISR>()), docEndISR(UniquePtr<DocEndISR>()), valid(false),
-      index_view(std::move(index_chunk)) {
-
+ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string &chunk_path)
+    : root(UniquePtr<ISR>()), docEndISR(UniquePtr<DocEndISR>()), valid(false), 
+      index_view(chunk_path), index_view_path(chunk_path) {
     const DictionaryView &dict = index_view.getDictionaryView();
     std::optional<Self::UniquePtr<ISR>> isr = QueryCompiler::compileISR(query, dict);
     if (!isr) {
@@ -18,13 +17,13 @@ ConstraintSolver::ConstraintSolver(const Self::string &query, IndexChunkView &&i
     setCurrentDocument();
 }
 
-std::optional<IndexedLinkView> ConstraintSolver::getNextDocument() {
+std::optional<Self::UniquePtr<PageObject>> ConstraintSolver::getNextDocument() {
     if (!valid) {
         return std::nullopt;
     }
     const DocumentNumber prev_id = doc_id;
-    const WordPosition prev_start = start_pos;
-    const DocumentNumber prev_end = stop_pos;
+    WordPosition prev_start = start_pos;
+    WordPosition prev_end = stop_pos;
 
     // Shift internal state to next document
     if (!root->seek(stop_pos + 1)) {
@@ -32,11 +31,12 @@ std::optional<IndexedLinkView> ConstraintSolver::getNextDocument() {
     }
     setCurrentDocument();
 
-    // Probably temporary solution until PageObject is ironed out
-    IndexedLinkView res = index_view.getLinksView().getUrl(prev_id);
-    res.first_word_pos = prev_start;
-    res.end_doc_pos = stop_pos;
-    return res;
+    return std::move(UniquePtr<PageObject>::make(
+        std::move(IndexChunkView(index_view_path)),
+        doc_id,
+        prev_start, 
+        stop_pos
+    ));
 }
 
 void ConstraintSolver::setCurrentDocument() {

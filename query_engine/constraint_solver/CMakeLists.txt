@@ -12,4 +12,5 @@ target_link_libraries(constraint_solver_lib
         common
         isr_lib
         compiler_lib
+        ranker_lib
 )

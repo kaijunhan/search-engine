@@ -340,15 +340,14 @@ void *worker_thread(void *arg) {
     SPDLOG_INFO("[worker] starting chunk={} query='{}'", task->chunk_path.cstr(),
                 task->query.cstr());
 
-    IndexChunkView indexChunk(task->chunk_path);
-    ConstraintSolver constraint_solver(task->query, std::move(indexChunk));
+    ConstraintSolver constraint_solver(task->query, task->chunk_path);
     if (!constraint_solver.isValid()) {
         SPDLOG_INFO("[worker] invalid query/chunk for chunk={}", task->chunk_path.cstr());
         task->success = false;
         return nullptr;
     }
     size_t local_match_count = 0;
-    while (std::optional<IndexedLinkView> matching_document = constraint_solver.getNextDocument()) {
+    while (std::optional<UniquePtr<PageObject>> matching_document = constraint_solver.getNextDocument()) {
         local_match_count++;
         task->matches.push_back(std::move(matching_document.value()));
     }
