@@ -36,7 +36,45 @@ class WordISR : public ISR {
     /**
      * EFFECT: updates curr_word to be >= <num> if possible and returns curr_word
      */
-    const WordView *seek(WordPosition num) override { return nullptr; } // TODO: Kai
+    const WordView *seek(WordPosition num) override { 
+        // already at or past the target
+        if (curr_word.pos >= num) {
+            return &curr_word;
+        }
+        // reach here means we know that the current word is less than the target 
+
+        // binary search skip nodes for the last node with word_location <= num
+        if (header->num_skip_nodes > 0) {
+            uint32_t lo = 0, hi = header->num_skip_nodes;
+            while (lo < hi) {
+                uint32_t mid = lo + (hi - lo) / 2;
+                if (skip_nodes[mid].word_location <= num) { 
+                    lo = mid + 1;
+                } else {
+                    hi = mid;
+                }
+            }
+            // lo is the first skip node with word_location > num
+            // lo - 1 is the last skip node with word_location <= num
+            if (lo > 0) {
+                const auto &node = skip_nodes[lo - 1];
+                // only jump if skip node is ahead of our current position
+                if (node.word_location > curr_word.pos) {
+                    curr_word.pos = node.word_location;
+                    next_post = posts_start + node.offset;
+                }
+            }
+        }
+
+        // linear scan forward until curr_word.pos >= num
+        while (curr_word.pos < num) {
+            if (!next()) {
+                return nullptr;
+            }
+        }
+
+        return &curr_word;
+    } 
 
     const WordView *next() override {
         if (next_post >= posts_end) {
