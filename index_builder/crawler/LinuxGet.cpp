@@ -318,21 +318,17 @@ CrawlResult SocketWrapper::recvData() {
         return {CrawlResult::Type::Error, Self::string("could not parse HTTP response header")};
     }
 
-    if (parsed_header.status_code == HttpResponseCode::NONE) {
+    switch (parsed_header.status_code) {
+    case HttpResponseCode::NONE:
         return {CrawlResult::Type::Error, Self::string("could not parse HTTP status code")};
-    }
-
-    if (parsed_header.status_code == HttpResponseCode::MOVED_PERMANENTLY) {
+    case HttpResponseCode::MOVED_PERMANENTLY:
         if (!parsed_header.location.empty()) {
             return {CrawlResult::Type::Redirect, Self::string(parsed_header.location)};
         }
         return {CrawlResult::Type::Error,
                 Self::string("301 received but no Location header found")};
-    }
-
-    if (parsed_header.status_code != HttpResponseCode::OK) {
-        return {CrawlResult::Type::Error,
-                Self::string("301 received but no Location header found")};
+    case HttpResponseCode::OK:
+        break;
     }
 
     // We have 200 OK at this point
