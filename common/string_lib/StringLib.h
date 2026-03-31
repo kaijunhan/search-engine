@@ -32,25 +32,17 @@ namespace Self {
         // MODIFIES: *this
         // EFFECTS: Creates a string with equivalent contents to cstr
         string(const char *cstr) {
-            _size = 0;
-            while (cstr[_size] != '\0')
-                _size++;
-
+            _size = strlen(cstr);
             _capacity = _size + 1;
             arr = new char[_capacity];
-            for (int i = 0; i < _size; ++i) {
-                arr[i] = cstr[i];
-            }
-            arr[_size] = '\0';
+            memcpy(arr, cstr, _capacity);
         }
 
         string(const char *cstr, size_t n) {
             _size = n;
             _capacity = n + 1;
             arr = new char[_capacity];
-            for (int i = 0; i < n; ++i) {
-                arr[i] = *cstr++;
-            }
+            memcpy(arr, cstr, n);
             arr[_size] = '\0';
         }
 
@@ -84,7 +76,7 @@ namespace Self {
             _size = other.size();
             _capacity = _size + 1;
             arr = new char[_capacity];
-            std::copy(other.begin(), other.end(), arr);
+            memcpy(arr, other.data(), _size);
             arr[_size] = '\0';
         }
 
@@ -407,28 +399,22 @@ namespace Self {
         }
 
         // Returns a newly constructed string object with its value initialized to a copy of a
-        // substring of this object. REQUIRES: MODIFIES: EFFECTS:
+        // substring of this object.
         string substr(size_t pos, size_t len = npos) const {
-            string result;
             if (pos >= _size) {
-                return result;
+                return string();
             }
-
             size_t max_len = _size - pos;
             if (len == npos || len > max_len) {
                 len = max_len;
             }
-
-            for (size_t i = pos; i < pos + len; ++i) {
-                result.pushBack(arr[i]);
-            }
-
-            return result;
+            return string(arr + pos, len);
         }
 
         void append(const char *buf, const char *end) {
             assert(buf && end && buf <= end);
-            const size_t new_size = _size + (end - buf);
+            const size_t len = end - buf;
+            const size_t new_size = _size + len;
             if (new_size + 1 > _capacity) {
                 size_t new_capacity = (_capacity == 0) ? 1 : _capacity;
                 while (new_size + 1 > new_capacity) {
@@ -436,9 +422,8 @@ namespace Self {
                 }
                 grow(new_capacity);
             }
-            while (buf < end) {
-                arr[_size++] = *buf++;
-            }
+            memcpy(arr + _size, buf, len);
+            _size = new_size;
             arr[_size] = '\0';
         }
 
@@ -457,12 +442,14 @@ namespace Self {
 
         void resize(size_t new_size, char c = '\0') {
             if (new_size + 1 > _capacity) {
-                reserve(new_size + 1);
+                size_t new_capacity = (_capacity == 0) ? 1 : _capacity;
+                while (new_capacity < new_size + 1) {
+                    new_capacity *= 2;
+                }
+                grow(new_capacity);
             }
             if (new_size > _size) {
-                for (size_t i = _size; i < new_size; ++i) {
-                    arr[i] = c;
-                }
+                memset(arr + _size, c, new_size - _size);
             }
             _size = new_size;
             arr[_size] = '\0';
@@ -505,12 +492,7 @@ namespace Self {
             _size = other._size;
             _capacity = _size + 1;
             arr = new char[_capacity];
-            arr[_size] = '\0';
-            int i = 0;
-            for (const char c : other) {
-                arr[i] = c;
-                ++i;
-            }
+            memcpy(arr, other.arr, _capacity);
         }
     };
 

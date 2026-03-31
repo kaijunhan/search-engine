@@ -532,7 +532,10 @@ struct StaticRankingData {
 
     uint16_t encodingSize() const { return sizeof(StaticRankingData); }
 
-    float score(const Self::string &link) const { return 0.5; }
+    // TODO: fix this, currently random to test writing out across many tiers
+    float score(const Self::string &link) const {
+        return static_cast<float>(rand() % 100) / 100.0f;
+    }
 
     friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {
         os << "dist=" << static_cast<int>(p.dist_from_seed) << ", has_robots=" << p.has_robots_file

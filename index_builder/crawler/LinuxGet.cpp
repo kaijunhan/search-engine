@@ -307,6 +307,7 @@ CrawlResult SocketWrapper::recvData() {
     if (body_offset < 0) {
         return {CrawlResult::Type::Error, Self::string("error receiving header")};
     }
+    assert(response_header.size() - body_offset < 512); // readHeaderOverflow
     // move the overflow body data if present
     // reserve more space than needed since we are gonna push in later anyways
     content_buffer.reserve(response_header.size());

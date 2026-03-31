@@ -98,7 +98,7 @@ CheckpointManager::CheckpointManager(const Self::string &folder, const Config &c
 
 WorkerAction CheckpointManager::addParsedPage(HtmlParser &&parser,
                                               DiscoveredLink &&discovered_link) {
-    if (num_chunks_written.load(std::memory_order_acquire) > config.num_chunks) {
+    if (num_chunks_written.load(std::memory_order_acquire) >= config.num_chunks) {
         return WorkerAction::Exit; // no need for Done signal -> prior thread must have had it alrdy
     }
     // create an IndexedLink
