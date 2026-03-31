@@ -1,24 +1,23 @@
 #include "ranker.h"
 #include "tokenstream.h"
 
-extern uint64_t timelimit;
-
-uint32_t CalculateScore::operator()(Self::UniquePtr<PageObject> &page1,
-                                    Self::UniquePtr<PageObject> &page2) {
+bool CalculateScore::operator()(const Self::UniquePtr<RankedDocument> &page1,
+                                    const Self::UniquePtr<RankedDocument> &page2) {
 
     /*
     TODO: Account for case when they are equal
     */
 
-    return page1->get_score() < page2->get_score();
+    return page1->score < page2->score;
 }
 
 void *start_timer(void *arg) {
-    if (timelimit > 0) {
-        sleep(timelimit);
+    if (TIMELIMIT > 0) {
+        sleep(TIMELIMIT);
         auto is_dead = reinterpret_cast<std::atomic<bool> *>(arg);
         *is_dead = true;
     }
+    return nullptr;
 }
 
 void QueryRanker::populate() {
@@ -29,11 +28,17 @@ void QueryRanker::populate() {
         while (buffer.empty()) {
             buffer_cv.wait(buffer_mutex);
         }
-        Self::UniquePtr<PageObject> matched_page = std::move(buffer.back());
+
+        buffer_done.emplaceBack(std::move(buffer.back()));
         buffer.popBack();
-        matched_page->calculate_score(flattened_query);
+        const Self::UniquePtr<PageObject>& matched_page = buffer_done.back();
+
+        Self::UniquePtr<RankedDocument> result = Self::UniquePtr<RankedDocument>::make();
+        result->score = matched_page->calculate_score(flattened_query);
+        result->url = matched_page->get_link_data().link;
+        pq.push(std::move(result));
+
         buffer_mutex.unlock();
-        pq.push(std::move(matched_page));
     }
 }
 
@@ -45,7 +50,7 @@ void *populate_helper(void *arg) {
     return nullptr;
 }
 
-QueryRanker::QueryRanker(Self::string &query) {
+QueryRanker::QueryRanker(const Self::string &query) {
 
     TokenStream stream(query);
     Self::string token;
@@ -92,9 +97,9 @@ void QueryRanker::stop_query() {
     // TODO: Signal a CV if need be for the front end
 }
 
-std::vector<Self::UniquePtr<PageObject>> QueryRanker::get_results(uint32_t num_results) {
+std::vector<Self::UniquePtr<RankedDocument>> QueryRanker::get_results(uint32_t num_results) {
 
-    std::vector<Self::UniquePtr<PageObject>> results;
+    std::vector<Self::UniquePtr<RankedDocument>> results;
 
     uint32_t pq_len = pq.size();
 

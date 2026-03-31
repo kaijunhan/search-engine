@@ -10,11 +10,17 @@
 #include <unistd.h>
 
 // NOTE: SET THIS MANUALLY
-extern const uint64_t TIMELIMIT = 0;
+inline constexpr uint64_t TIMELIMIT = 0;
+
+struct RankedDocument {
+    Self::string_view url;
+    Self::vector<Self::string_view> description;
+    int score;
+};
 
 class CalculateScore {
   public:
-    uint32_t operator()(Self::UniquePtr<PageObject> &page1, Self::UniquePtr<PageObject> &page2);
+    bool operator()(const Self::UniquePtr<RankedDocument> &page1, const Self::UniquePtr<RankedDocument> &page2);
 };
 
 // Note: I switched from directly storing vectors of page objects to unique pointers of them so it
@@ -31,11 +37,15 @@ class QueryRanker {
     // Intermediate page objects inserted in buffer to calculate dynamic score
     Self::vector<Self::UniquePtr<PageObject>> buffer;
 
+    // Keeps the unique pointers in scope so the PageObjects stay alive
+    // This is necessary so the shared pointers don't fall out of scope, rendering string views invalid
+    Self::vector<Self::UniquePtr<PageObject>> buffer_done;
+
     // After dynamic score calculated, they are pushed to the priority queue
-    Self::priority_queue<Self::UniquePtr<PageObject>, CalculateScore> pq;
+    Self::priority_queue<Self::UniquePtr<RankedDocument>, CalculateScore> pq;
 
   public:
-    QueryRanker(Self::string &query);
+    QueryRanker(const Self::string &query);
 
     /*
     This function will pop an PageObject from the buffer, calculate its score,
@@ -46,5 +56,5 @@ class QueryRanker {
     void start_query();
     void push_page(Self::UniquePtr<PageObject> &&page_ptr);
     void stop_query();
-    std::vector<Self::UniquePtr<PageObject>> get_results(uint32_t num_results);
+    std::vector<Self::UniquePtr<RankedDocument>> get_results(uint32_t num_results);
 };

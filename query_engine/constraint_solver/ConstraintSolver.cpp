@@ -1,8 +1,9 @@
 #include "ConstraintSolver.h"
 
 ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string &chunk_path)
-    : root(UniquePtr<ISR>()), docEndISR(UniquePtr<DocEndISR>()), valid(false),
-      index_view_path(chunk_path), index_view(Self::SharedPtr<IndexChunkView>::make(chunk_path)) {
+    : root(UniquePtr<ISR>()), docEndISR(UniquePtr<DocEndISR>()),
+      index_view(Self::SharedPtr<IndexChunkView>::make(chunk_path)),
+      doc_id(0), start_pos(0), stop_pos(0), valid(false) {
 
     const DictionaryView &dict = index_view->getDictionaryView();
     if (!(docEndISR = UniquePtr<DocEndISR>::make(dict.openDocEndISR()))) {
@@ -10,19 +11,19 @@ ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string
         return;
     }
 
-    std::optional<Self::UniquePtr<ISR>> isr = QueryCompiler::compileISR(query, dict);
+    Self::UniquePtr<ISR> isr = QueryCompiler::compileISR(query, dict);
     if (!isr) {
         std::cerr << "Unable to create root isr." << std::endl;
         return;
     }
-    root = std::move(isr.value());
+    root = std::move(isr);
     root->seek(0);
     setCurrentDocument();
 }
 
-std::optional<Self::UniquePtr<PageObject>> ConstraintSolver::getNextDocument() {
+Self::UniquePtr<PageObject> ConstraintSolver::getNextDocument() {
     if (!valid) {
-        return std::nullopt;
+        return Self::UniquePtr<PageObject>();
     }
     const DocumentNumber prev_id = doc_id;
     WordPosition prev_start = start_pos;

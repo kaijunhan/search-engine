@@ -41,25 +41,6 @@ struct SearchQuery {
     Self::string value;
 };
 
-// struct ChunkSearchTask {
-//     Self::string chunk_path;
-//     size_t matched_docs = 0;
-//     bool success = false;
-//     Self::string query;
-//     Self::vector<Self::UniquePtr<PageObject>> matches;
-
-//     ChunkSearchTask() = default;
-//     ChunkSearchTask(ChunkSearchTask &&) noexcept = default;
-//     ChunkSearchTask &operator=(ChunkSearchTask &&) noexcept = default;
-//     ChunkSearchTask(const ChunkSearchTask &) = delete;
-//     ChunkSearchTask &operator=(const ChunkSearchTask &) = delete;
-// };
-
-struct RankedDocument {
-    Self::string url;
-    float static_score = 0.0f;
-};
-
 struct SharedState {
     const Self::string *query = nullptr;
     const Self::vector<Self::string> *chunk_paths = nullptr;
@@ -67,7 +48,7 @@ struct SharedState {
     pthread_mutex_t result_mutex = PTHREAD_MUTEX_INITIALIZER;
     size_t successful_tasks = 0;
     size_t total_matches = 0;
-    Self::vector<RankedDocument> ranked_documents;
+    Self::vector<UniquePtr<RankedDocument>> ranked_documents;
 };
 
 static constexpr uint32_t INDEX_CHUNK_MAGIC = 0x0498EEC5;
@@ -342,21 +323,19 @@ void *worker_thread(void *arg) {
             continue;
         }
 
-        size_t local_match_count = 0;
-        Self::vector<RankedDocument> local_ranked_documents;
-        while (std::optional<UniquePtr<PageObject>> matching_document = constraint_solver.getNextDocument()) {
-            local_match_count++;
+        QueryRanker ranker(*state->query);
 
-            RankedDocument ranked;
-            ranked.url = matching_document.value()->getLink();
-            ranked.static_score = matching_document.value()->get_static_score();
-            local_ranked_documents.pushBack(std::move(ranked));
+        size_t local_match_count = 0;
+        while (UniquePtr<PageObject> matching_document = std::move(constraint_solver.getNextDocument())) {
+            local_match_count++;
+            ranker.push_page(std::move(matching_document));
         }
 
         pthread_mutex_lock(&state->result_mutex);
         state->successful_tasks++;
         state->total_matches += local_match_count;
-        for (auto &ranked : local_ranked_documents) {
+        auto results = ranker.get_results(50); //TODO: decide how many results to pull
+        for (auto &ranked : results ){ 
             state->ranked_documents.pushBack(std::move(ranked));
         }
         pthread_mutex_unlock(&state->result_mutex);
@@ -463,30 +442,21 @@ void *handle_request(void *talkSocket) {
                 // TODO: only using static score, need to use dynamic scoring
                 size_t successful_tasks = request_state.successful_tasks;
                 size_t total_matches = request_state.total_matches;
-                Self::vector<RankedDocument> ranked_documents(std::move(request_state.ranked_documents));
 
                 SPDLOG_INFO("[main] workers done success={}/{} total_matches={}", successful_tasks, index_locations.size(), total_matches);
-
-                std::sort(ranked_documents.begin(), ranked_documents.end(),
-                          [](const RankedDocument &a, const RankedDocument &b) {
-                              if (a.static_score != b.static_score) {
-                                  return a.static_score > b.static_score;
-                              }
-                              return a.url < b.url;
-                          });
 
                 std::ostringstream body_stream;
                 body_stream << "query: " << query.cstr() << "\n";
                 body_stream << "total_matches: " << total_matches << "\n";
                 body_stream << "ranked_results:\n";
 
-                if (ranked_documents.empty()) {
+                if (request_state.ranked_documents.empty()) {
                     body_stream << "(no matches)\n";
                 } else {
-                    const size_t max_results = std::min<size_t>(ranked_documents.size(), 50);
+                    const size_t max_results = std::min<size_t>(request_state.ranked_documents.size(), 50);
                     for (size_t rank = 0; rank < max_results; ++rank) {
-                        body_stream << (rank + 1) << ". " << ranked_documents[rank].url.cstr()
-                                    << " | static=" << ranked_documents[rank].static_score << "\n";
+                        body_stream << (rank + 1) << ". " << request_state.ranked_documents[rank]->url
+                                    << " | static=" << request_state.ranked_documents[rank]->score << "\n";
                     }
                 }
 
