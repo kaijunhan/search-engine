@@ -101,7 +101,7 @@ if [[ "$MULTI" == 1 ]]; then
     ./index --folder "$FOLDER2" --seed "$SEED2" --number "$NUMBER" --chunks "$CHUNKS" --machine 2 --hosts "$HOSTS2" > ../output2.txt 2>&1 &
     wait
 else
-    /index --folder "$FOLDER" --seed "$SEED" --number "$NUMBER" --chunks "$CHUNKS" --machine 0 --hosts "$HOSTS" > ../output.txt 2>&1
+    ./index --folder "$FOLDER" --seed "$SEED" --number "$NUMBER" --chunks "$CHUNKS" --machine 0 --hosts "$HOSTS" > ../output.txt 2>&1
 fi
 
 # ./index -h
