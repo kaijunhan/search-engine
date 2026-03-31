@@ -22,6 +22,8 @@ class Bloomfilter {
 
     void clear();
 
+    uint32_t count();
+
     /**
      * Disk layout:
      * uint32_t MAGIC_NUM
@@ -34,6 +36,7 @@ class Bloomfilter {
   private:
     size_t _num_bits;
     uint32_t num_hash_func;
+    uint32_t num_entries;
     // we pack data into uint64_t and provide get/set functions
     // each entry in data holds 64 entries
     // provides more control and easier to read/write to disk

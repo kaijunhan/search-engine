@@ -2,7 +2,8 @@
 
 Bloomfilter::Bloomfilter(int num_objects, double false_positive_rate)
     : _num_bits(size_est(num_objects, false_positive_rate)),
-      num_hash_func((_num_bits * log(2)) / num_objects), data((_num_bits + 63) / 64) {}
+      num_hash_func((_num_bits * log(2)) / num_objects), num_entries(0),
+      data((_num_bits + 63) / 64) {}
 
 Bloomfilter::Bloomfilter(const Self::string &filepath) {
     FILE *f = fopen(filepath.cstr(), "rb");
@@ -18,6 +19,7 @@ Bloomfilter::Bloomfilter(const Self::string &filepath) {
     }
     fread(&num_hash_func, sizeof(uint32_t), 1, f);
     fread(&_num_bits, sizeof(size_t), 1, f);
+    fread(&num_entries, sizeof(uint32_t), 1, f);
 
     size_t num_words = (_num_bits + 63) / 64;
     data.resize(num_words);
@@ -32,6 +34,7 @@ void Bloomfilter::insert(const Self::string &s) {
         curr_bit = (h1 + (i * h2)) % _num_bits;
         setBit(curr_bit);
     }
+    ++num_entries;
 }
 
 bool Bloomfilter::contains(const Self::string &s) {
@@ -52,6 +55,7 @@ void Bloomfilter::combine(const Bloomfilter &other) {
     for (size_t i = 0; i < data.size(); ++i) {
         data[i] |= other.data[i];
     }
+    num_entries += other.num_entries;
 }
 
 void Bloomfilter::write(const Self::string &filepath) {
@@ -64,7 +68,7 @@ void Bloomfilter::write(const Self::string &filepath) {
     fwrite(&placeholder, sizeof(uint32_t), 1, f);
     fwrite(&num_hash_func, sizeof(uint32_t), 1, f);
     fwrite(&_num_bits, sizeof(size_t), 1, f);
-
+    fwrite(&num_entries, sizeof(uint32_t), 1, f);
     fwrite(data.data(), sizeof(uint64_t), data.size(), f);
     fclose(f);
 
@@ -82,3 +86,5 @@ void Bloomfilter::clear() {
         d = 0;
     }
 }
+
+uint32_t Bloomfilter::count() { return num_entries; }

@@ -3,7 +3,9 @@ add_subdirectory(html-parser)
 add_subdirectory(indexer)
 add_subdirectory(frontier)
 
-add_executable(index main.cpp workers.cpp)
+file(GLOB MAIN_SOURCES *.cpp)
+
+add_executable(index ${MAIN_SOURCES})
 
 target_link_libraries(index
     PUBLIC

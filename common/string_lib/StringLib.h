@@ -1,15 +1,17 @@
 #pragma once
 
+#include <VectorLib.h>
 #include <cassert>
 #include <cstddef>  // for size_t
 #include <cstring>  // for memcpy
 #include <iostream> // for ostream
 #include <string>
-#include <VectorLib.h>
 
 #define INIT_CAPACITY 8;
 
 namespace Self {
+    class string_view;
+
     class string {
       public:
         static const size_t npos = -1;
@@ -52,7 +54,31 @@ namespace Self {
             arr[_size] = '\0';
         }
 
+        string(string_view other);
+
         string(const string &other) { initFrom(other); }
+
+        string(string &&other) noexcept
+            : _size(other._size), _capacity(other._capacity), arr(other.arr) {
+            other._size = 0;
+            other._capacity = 0;
+            other.arr = nullptr;
+        }
+
+        string &operator=(string &&other) noexcept {
+            if (this != &other) {
+                // delete self and take over other
+                delete[] arr;
+                arr = other.arr;
+                _size = other._size;
+                _capacity = other._capacity;
+                // reset other for safety
+                other.arr = nullptr;
+                other._size = 0;
+                other._capacity = 0;
+            }
+            return *this;
+        }
 
         string(const std::string &other) {
             _size = other.size();
@@ -147,6 +173,8 @@ namespace Self {
                 pushBack(*cstr++);
             }
         }
+
+        string &operator+=(const string_view &other);
 
         // Push Back
         // REQUIRES: Nothing
@@ -445,14 +473,13 @@ namespace Self {
 
             size_t start = 0;
             size_t idx = this->find(c);
-            while(idx != Self::string::npos) {
+            while (idx != Self::string::npos) {
                 items.emplaceBack(this->substr(start, idx));
                 start = idx + 1;
                 this->find(c, start);
             }
 
             items.emplaceBack(this->substr(start));
-
 
             return items;
         }
@@ -568,6 +595,18 @@ namespace Self {
             return npos;
         }
 
+        bool startsWith(string_view other) {
+            if (other.size() > _size) {
+                return false;
+            }
+            for (size_t i = 0; i < other.size(); ++i) {
+                if (_data[i] != other[i]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
       private:
         const char *_data;
         size_t _size;
@@ -585,5 +624,12 @@ namespace Self {
         }
         return is;
     }
+
+    inline string &string::operator+=(const string_view &other) {
+        append(other.data(), other.size());
+        return *this;
+    }
+
+    inline string::string(string_view other) : string(other.data(), other.size()) {};
 
 } // namespace Self

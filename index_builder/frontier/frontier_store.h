@@ -45,8 +45,6 @@ class FrontierStore {
 
   private:
     FrontierStore(const Self::string &path); // private constructor
-    template <typename T>
-    friend class Self::UniquePtr;
     std::atomic<size_t> _size;
     const Self::string folder;
     Self::UniquePtr<DiskQueue> queues[NUM_TIERS];

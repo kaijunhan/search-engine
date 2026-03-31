@@ -15,7 +15,7 @@ class DictionaryView {
     DictionaryView(const uint8_t *buffer)
         : header(reinterpret_cast<const DictionaryDiskHeader *>(buffer)),
           end_doc_plv_start(buffer + sizeof(DictionaryDiskHeader)), inverted_index_blob(nullptr) {
-        buffer += sizeof(DictionaryDiskHeader) + header->end_doc_posting_list_bytes;
+        buffer += sizeof(DictionaryDiskHeader) + header->doc_end_posting_list_bytes;
         inverted_index_blob = reinterpret_cast<const Self::GenericHashBlob *>(buffer);
     }
 

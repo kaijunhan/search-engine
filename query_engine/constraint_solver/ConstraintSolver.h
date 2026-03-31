@@ -1,15 +1,15 @@
 #pragma once
 
 #include "Node.h"
+#include "PageObject.h"
 #include "QueryCompiler.h"
 #include "index_views.h"
 #include "leaf_ISR.h"
-#include "smart_ptr.h"
 #include "shared_ptr.h"
+#include "smart_ptr.h"
 #include "types.h"
 #include <cassert>
 #include <optional>
-#include "PageObject.h"
 
 class ConstraintSolver {
   public:

@@ -264,25 +264,20 @@ void testCrashDuringInsert(const string &base, int iterations) {
 void testMagicNumberCommit(const string &base) {
     const string filepath = base + "/bloom_magic.dat";
 
-    // simulate crash after data written but before magic number committed
-    // by manually writing without the magic number
     {
-        Bloomfilter bf(1000, 0.01);
-        bf.insert(Self::string("https://example.com"));
-
         FILE *f = fopen(filepath.c_str(), "wb");
         assert(f);
-        uint32_t placeholder = 0; // no magic number
+        uint32_t placeholder = 0; // no magic number — simulates crash before commit
         fwrite(&placeholder, sizeof(uint32_t), 1, f);
-        // write rest of data manually... just write garbage after placeholder
         uint32_t num_hash = 7;
         fwrite(&num_hash, sizeof(uint32_t), 1, f);
         size_t num_bits = 9585;
         fwrite(&num_bits, sizeof(size_t), 1, f);
+        uint32_t num_entries = 1;
+        fwrite(&num_entries, sizeof(uint32_t), 1, f);
         fclose(f);
     }
 
-    // reading should throw due to missing magic number
     bool threw = false;
     try {
         Bloomfilter loaded(Self::string(filepath.c_str()));

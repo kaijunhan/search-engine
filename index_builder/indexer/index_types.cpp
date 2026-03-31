@@ -1,10 +1,11 @@
 #include "index_types.h"
+#include "types.h"
 #include <cassert>
 #include <cstdint>
 #include <cstring>
 
-size_t PostingList::PostingListBytesRequired(const PostingList &pl) { 
-    size_t total =  pl.bytesRequired(); 
+size_t PostingList::PostingListBytesRequired(const PostingList &pl) {
+    size_t total = pl.bytesRequired();
     pl.cached_posting_list_size = pl.cached_post_bytes;
     return total;
 }
@@ -27,11 +28,10 @@ void PostingList::insertPost(WordPosition pos, DocumentNumber curr_doc) {
     }
 }
 
-void EndDocPostingList::insertDocEnd(WordPosition pos, DocumentNumber curr_doc,
-                                     Self::vector<Self::string> &&title) {
-    posts.emplaceBack(pos, curr_doc, title);
+void DocEndPostingList::insertDocEnd(WordPosition pos, DocumentNumber curr_doc) {
+    posts.emplaceBack(pos, curr_doc);
 }
 
-char *EndDocPostingList::write(char *buffer, char *end) {
-    return PostingListBase::write(buffer, end);
+void AnchorTextPostingList::insertPost(WordPosition pos, uint8_t freq) {
+    posts.emplaceBack(pos, freq);
 }

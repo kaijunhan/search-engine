@@ -2,11 +2,25 @@
 
 #include "BloomFilter.h"
 #include "checkpoint_manager.h"
-#include "frontier/frontier_store.h"
+#include "frontier_store.h"
+#include "helpers.h"
 #include "selection_queues.h"
 #include "signals.h"
 #include <netdb.h>
 #include <sys/poll.h>
+
+struct SenderBackoffTimer {
+    uint32_t delay_ms;
+    uint64_t next_send_ms;
+
+    static constexpr uint32_t max_delay_ms = 60000;
+
+    SenderBackoffTimer();
+    void success();
+    void failure();
+    bool ready();
+    uint64_t now();
+};
 
 /**
 Represents all shared state between threads
@@ -34,6 +48,7 @@ struct SharedState {
         Self::Mutex mutex;
         Self::CV cv;
         SenderAction action;
+        SenderBackoffTimer timer;
     };
     alignas(64) Self::vector<SenderSyncEntry> sender_sync; // indexed by machine ID
 };

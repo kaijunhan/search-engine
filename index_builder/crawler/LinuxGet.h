@@ -1,6 +1,8 @@
 #pragma once
 
 #include "StringLib.h"
+#include "crawler.h"
+#include "types.h"
 #include <cstring>
 #include <netdb.h>
 #include <openssl/ssl.h>
@@ -9,8 +11,15 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-Self::string buildGetHTTPReq(const char *host, const char *path);
+inline void to_lower(Self::string &str) {
+    for (char &c : str) {
+        if (c >= 'A' && c <= 'Z') {
+            c += 32;
+        }
+    }
+}
 
+Self::string buildGetHTTPReq(const ParsedUrl &parsed_url);
 
 class AddrInfoWrapper {
   public:
@@ -25,30 +34,63 @@ class AddrInfoWrapper {
     addrinfo hints;
 };
 
-class SocketWrapper {
+enum class HttpResponseCode : uint16_t {
+    NONE = 0,
+    OK = 200,
+    MOVED_PERMANENTLY = 301,
+};
+
+struct HttpHeaderParser {
+    bool valid;
+    HttpResponseCode status_code;
+    uint32_t content_length;
+
+    Self::string_view
+        transfer_encoding; // note: we do not support multiple encodings like gzip, chunked
+    Self::string_view content_encoding;
+    Self::string_view content_type;
+    Self::string_view location;
+
+    Self::string header;
+
+    HttpHeaderParser(Self::string &&header)
+        : valid(false), status_code(HttpResponseCode::NONE), content_length(0), transfer_encoding(),
+          content_encoding(), content_type(), header(std::move(header)) {
+        to_lower(
+            header); // lowercase everything once TODO: might be better to do it on the fly though
+
+        valid = parse();
+    };
 
   private:
-    Self::string *failure_reason;
-    void socket_init();
-    void socket_shutdown();
+    bool parse();
+};
 
-    int recv_wrapper(void *dest, size_t n);
-    int send_wrapper(const void *dest, size_t n);
-
-    int read_until_header_end(Self::string &buffer);
-
+class SocketWrapper {
   public:
     int fd;
     bool is_ssl;
-    SSL_CTX *ssl_ctx;
     SSL *ssl;
 
-    SocketWrapper(bool is_ssl_socket, Self::string *reason);
+    SocketWrapper(bool is_ssl_socket);
     ~SocketWrapper();
 
     bool connectToAddrInfo(addrinfo *address, const char *hostname);
 
     bool sendData(const Self::string &data);
 
-    Self::string recvData(Self::string &redirect_link);
+    CrawlResult recvData();
+
+  private:
+    void socket_init();
+    void socket_shutdown();
+
+    int recv_wrapper(void *dest, size_t n);
+    int send_wrapper(const void *dest, size_t n);
+
+    /**
+     * Reads header and maybe some parts of the body, returning the offset into buffer that counts
+     * for the body if valid, -1 if invalid
+     */
+    int readHeaderOverflow(Self::string &buffer);
 };

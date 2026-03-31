@@ -31,7 +31,7 @@ using std::to_string;
 Self::vector<Self::string> index_locations;
 
 // curl -v "http://127.0.0.1:8080/search?q=cat+bird"
-//TODO: Deploy on a cloud
+// TODO: Deploy on a cloud
 
 #define MIME_SIZE 66
 
@@ -48,10 +48,10 @@ struct ChunkSearchTask {
     std::vector<Self::UniquePtr<PageObject>> matches;
 
     ChunkSearchTask() = default;
-    ChunkSearchTask(ChunkSearchTask&&) noexcept = default;
-    ChunkSearchTask& operator=(ChunkSearchTask&&) noexcept = default;
-    ChunkSearchTask(const ChunkSearchTask&) = delete;
-    ChunkSearchTask& operator=(const ChunkSearchTask&) = delete;
+    ChunkSearchTask(ChunkSearchTask &&) noexcept = default;
+    ChunkSearchTask &operator=(ChunkSearchTask &&) noexcept = default;
+    ChunkSearchTask(const ChunkSearchTask &) = delete;
+    ChunkSearchTask &operator=(const ChunkSearchTask &) = delete;
 };
 
 struct RankedDocument {
@@ -329,7 +329,8 @@ void *worker_thread(void *arg) {
         return nullptr;
     }
     size_t local_match_count = 0;
-    while (std::optional<UniquePtr<PageObject>> matching_document = constraint_solver.getNextDocument()) {
+    while (std::optional<UniquePtr<PageObject>> matching_document =
+               constraint_solver.getNextDocument()) {
         local_match_count++;
         task->matches.push_back(std::move(matching_document.value()));
     }
@@ -444,7 +445,7 @@ void *handle_request(void *talkSocket) {
                     SPDLOG_INFO("[main] joined worker {}", chunk_idx);
                 }
 
-                //TODO: only using static score, need to use dynamic scoring
+                // TODO: only using static score, need to use dynamic scoring
                 size_t successful_tasks = 0;
                 size_t total_matches = 0;
                 std::vector<RankedDocument> ranked_documents;
@@ -465,12 +466,12 @@ void *handle_request(void *talkSocket) {
                             thread_args.size(), total_matches);
 
                 std::sort(ranked_documents.begin(), ranked_documents.end(),
-                    [](const RankedDocument &a, const RankedDocument &b) {
-                        if (a.static_score != b.static_score) {
-                            return a.static_score > b.static_score;
-                        }
-                        return a.url < b.url;
-                    });
+                          [](const RankedDocument &a, const RankedDocument &b) {
+                              if (a.static_score != b.static_score) {
+                                  return a.static_score > b.static_score;
+                              }
+                              return a.url < b.url;
+                          });
 
                 std::ostringstream body_stream;
                 body_stream << "query: " << query.cstr() << "\n";
@@ -483,8 +484,7 @@ void *handle_request(void *talkSocket) {
                     const size_t max_results = std::min<size_t>(ranked_documents.size(), 50);
                     for (size_t rank = 0; rank < max_results; ++rank) {
                         body_stream << (rank + 1) << ". " << ranked_documents[rank].url.cstr()
-                                    << " | static=" << ranked_documents[rank].static_score
-                                    << "\n";
+                                    << " | static=" << ranked_documents[rank].static_score << "\n";
                     }
                 }
 
@@ -540,7 +540,6 @@ int main(int argc, char **argv) {
     from command line.
     */
 
-
     int listenSocket, talkSocket;
 
     struct sockaddr_in listenAddress, talkAddress;
@@ -580,7 +579,6 @@ int main(int argc, char **argv) {
 
     close(listenSocket);
 }
-
 
 // For testing purposes; delete later
 // int main(){

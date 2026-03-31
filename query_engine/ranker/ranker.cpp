@@ -3,8 +3,8 @@
 
 extern uint64_t timelimit;
 
-
-uint32_t CalculateScore::operator()(Self::UniquePtr<PageObject> &page1, Self::UniquePtr<PageObject> &page2) {
+uint32_t CalculateScore::operator()(Self::UniquePtr<PageObject> &page1,
+                                    Self::UniquePtr<PageObject> &page2) {
 
     /*
     TODO: Account for case when they are equal
@@ -13,22 +13,20 @@ uint32_t CalculateScore::operator()(Self::UniquePtr<PageObject> &page1, Self::Un
     return page1->get_score() < page2->get_score();
 }
 
-
-void* start_timer(void *arg) {
-    if(timelimit > 0) {
+void *start_timer(void *arg) {
+    if (timelimit > 0) {
         sleep(timelimit);
-        auto is_dead = reinterpret_cast<std::atomic<bool>*>(arg);
+        auto is_dead = reinterpret_cast<std::atomic<bool> *>(arg);
         *is_dead = true;
     }
 }
 
-
 void QueryRanker::populate() {
-    
-    while(!is_dead) {
+
+    while (!is_dead) {
         buffer_mutex.lock();
-        
-        while(buffer.empty()) {
+
+        while (buffer.empty()) {
             buffer_cv.wait(buffer_mutex);
         }
         Self::UniquePtr<PageObject> matched_page = std::move(buffer.back());
@@ -36,15 +34,12 @@ void QueryRanker::populate() {
         matched_page->calculate_score(flattened_query);
         buffer_mutex.unlock();
         pq.push(std::move(matched_page));
-        
     }
-    
 }
 
+void *populate_helper(void *arg) {
 
-void* populate_helper(void *arg) {
-
-    QueryRanker *ranker = reinterpret_cast<QueryRanker*>(arg);
+    QueryRanker *ranker = reinterpret_cast<QueryRanker *>(arg);
     ranker->populate();
 
     return nullptr;
@@ -55,8 +50,8 @@ QueryRanker::QueryRanker(Self::string &query) {
     TokenStream stream(query);
     Self::string token;
 
-    // TokenStream does not yet have empty or TryToTakeNonWord; commented out so it can compile for now
-    // while(!stream.empty()) {
+    // TokenStream does not yet have empty or TryToTakeNonWord; commented out so it can compile for
+    // now while(!stream.empty()) {
     //     if(stream.TryToTakeWord(token)) {
     //         flattened_query += token;
     //         flattened_query += " ";
@@ -72,7 +67,6 @@ QueryRanker::QueryRanker(Self::string &query) {
     pthread doesn't know how to handle, hence this get around.
     */
     pthread_create(&populate_thread, NULL, populate_helper, this);
-
 }
 
 /*
@@ -86,18 +80,17 @@ void QueryRanker::start_query() {
 }
 
 void QueryRanker::push_page(Self::UniquePtr<PageObject> &&page_ptr) {
-    if(!is_dead) {
+    if (!is_dead) {
         buffer_mutex.lock();
         buffer.emplaceBack(std::move(page_ptr));
         buffer_mutex.unlock();
         buffer_cv.signal();
     }
-    
 }
 
 void QueryRanker::stop_query() {
     is_dead = true;
-    //TODO: Signal a CV if need be for the front end
+    // TODO: Signal a CV if need be for the front end
 }
 
 std::vector<Self::UniquePtr<PageObject>> QueryRanker::get_results(uint32_t num_results) {
@@ -106,7 +99,7 @@ std::vector<Self::UniquePtr<PageObject>> QueryRanker::get_results(uint32_t num_r
 
     uint32_t pq_len = pq.size();
 
-    for(int i = 0; i < std::min(num_results, pq_len); ++i) {
+    for (int i = 0; i < std::min(num_results, pq_len); ++i) {
         results.emplace_back(std::move(pq.pop()));
     }
 

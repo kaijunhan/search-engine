@@ -23,7 +23,7 @@ size_t bin_search(const Self::vector<WordPosition> &container, WordPosition targ
     return container[right];
 }
 
-uint32_t PageObject::calculate_dynamic_score(const Self::string& query) {
+uint32_t PageObject::calculate_dynamic_score(const Self::string &query) {
 
     /*
     When calculating distance, it will be normalized off of the length of
@@ -104,8 +104,8 @@ uint32_t PageObject::calculate_dynamic_score(const Self::string& query) {
     how many words in the query were matched to the document
     */
     uint64_t UPPER_BOUND = num_non_rarest_words_in_doc * (doc_end - doc_start);
-    return
-        ((UPPER_BOUND - distance_score) / (float) UPPER_BOUND) * ((num_non_rarest_words_in_doc + 1) / (float) words.size());
+    return ((UPPER_BOUND - distance_score) / (float)UPPER_BOUND) *
+           ((num_non_rarest_words_in_doc + 1) / (float)words.size());
 }
 
 uint32_t PageObject::calculate_static_score() {
@@ -114,7 +114,7 @@ uint32_t PageObject::calculate_static_score() {
     return 0;
 }
 
-uint32_t PageObject::calculate_score(const Self::string& query) {
+uint32_t PageObject::calculate_score(const Self::string &query) {
     if (!dynamic_score) {
         dynamic_score = calculate_dynamic_score(query);
     }

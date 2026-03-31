@@ -3,6 +3,16 @@
 #include <utility>
 namespace Self {
     template <class T>
+    struct DefaultDeleter {
+        void operator()(T *ptr) const { delete ptr; }
+    };
+
+    template <class T>
+    struct DefaultDeleter<T[]> {
+        void operator()(T *ptr) const { delete[] ptr; }
+    };
+
+    template <class T, class Deleter = DefaultDeleter<T>>
     class UniquePtr {
       public:
         T &operator*() const { return *data; }
@@ -18,7 +28,11 @@ namespace Self {
         }
 
         UniquePtr() : data(nullptr) {}
-        ~UniquePtr() { delete data; }
+        ~UniquePtr() {
+            if (data)
+                Deleter{}(data);
+        }
+
         // delete copy constructor and copy assignment
         UniquePtr(const UniquePtr &) = delete;
         UniquePtr &operator=(const UniquePtr &) = delete;
@@ -59,4 +73,36 @@ namespace Self {
       private:
         T *data;
     };
+
+    template <class T>
+    class UniquePtr<T[]> {
+      public:
+        T &operator[](std::size_t i) const { return data[i]; }
+        T *get() const { return data; }
+
+        UniquePtr() : data(nullptr) {}
+        ~UniquePtr() { delete[] data; }
+
+        UniquePtr(const UniquePtr &) = delete;
+        UniquePtr &operator=(const UniquePtr &) = delete;
+
+        UniquePtr(UniquePtr &&other) noexcept : data(other.data) { other.data = nullptr; }
+        UniquePtr &operator=(UniquePtr &&other) noexcept {
+            if (this != &other) {
+                delete[] data;
+                data = other.data;
+                other.data = nullptr;
+            }
+            return *this;
+        }
+
+        static UniquePtr<T[]> make(std::size_t size) { return UniquePtr<T[]>(new T[size]); }
+
+        operator bool() const { return data != nullptr; }
+
+      private:
+        explicit UniquePtr(T *ptr) : data(ptr) {}
+        T *data;
+    };
+
 } // namespace Self

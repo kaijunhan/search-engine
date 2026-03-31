@@ -1,7 +1,7 @@
 #pragma once
 
 #include "BloomFilter.h"
-#include "frontier/frontier_store.h"
+#include "frontier_store.h"
 #include <spdlog/spdlog.h>
 #include <sys/stat.h>
 

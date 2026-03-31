@@ -4,50 +4,137 @@
 #include "HtmlParser.h"
 #include "StringLib.h"
 #include "index_types.h"
+#include "types.h"
 #include <cstdint>
-#include <cstring>
 
 class IndexChunkWriter {
   public:
     static constexpr uint32_t MAGIC_NUM = 0x0498EEC5;
 
-    /**
-     * REQUIRES: parsed_object is valid
-     * MODIFIES: <inverted_word_index> and <discovered_link>
-     * EFFECT: stores HTML of a link into our index
-     * RETURNS: true if successfully inserted
-     */
-    bool insert(HtmlParser &&parsed_object, DiscoveredLink &&discovered_link);
-
-    /**
-     * MODIFIES: all member variables, disk
-     * EFFECTS: writes an index chunk to disk, resets variables for next chunk
-     * NOTE: index chunk contains both urls and the inverted word index
-     *
-      --- DISK LAYOUT ---
-     uint32_t num_link_data;               // number of links in this chunk
-     Fileoffset offsets[num_link_data + 1] <- used to index
-     IndexedLink[offset[num_link_data]] <- Static rank data and urls laid out contiguously
-     // start of dictionary
-     DictionaryDiskHeader info
-     EndDocPostingList doc_ends
-     generic hash_blob inverted_word_index
-     */
-    void write(const Self::string &filepath);
+    static inline const Self::string links_filename = "links.dat";
+    static inline const Self::string anchor_filename = "anchor_dict.dat";
+    static inline const Self::string dictionary_filename = "dict.dat";
 
     IndexChunkWriter(uint32_t expected_num_links_per_chunk);
 
+    /**
+     * REQUIRES: parsed_object is valid
+     * MODIFIES: <inverted_word_index> and <index_link>
+     * EFFECT: stores HTML of a link into our index
+     * RETURNS: true if successfully inserted
+     */
+    bool insert(HtmlParser &&parsed_object, IndexedLink &&index_link);
+
+    /**
+     * Add this anchor text if from->to is not seen before
+     * Does not guarantee it appears in index, it only appears if the corresponding link is indexed
+     */
+    bool addAnchorText(const Link &to, const Self::string &from);
+
+    /**
+     * MODIFIES: disk
+     * EFFECTS: writes 3 files out to folder, a links file, a regular dictionary, an anchor text
+     * dictionary. Resets states for next chunk
+     */
+    void write(const Self::string &folder);
+
+    /**
+     * Clear contents
+     */
+    void reset();
+
   private:
+    struct AccumulatedLinkData {
+        static inline const uint32_t expected_anchor_phrases_per_link = 16;
+
+        Self::HashTable<Self::string, uint32_t> anchor_phrases;
+        Self::vector<Self::string> title;
+        Self::vector<Self::string> description;
+        StaticRankingData static_ranking;
+
+        AccumulatedLinkData()
+            : anchor_phrases([](const Self::string &a, const Self::string &b) { return a == b; },
+                             [](const Self::string &key) { return strHash(key); },
+                             expected_anchor_phrases_per_link),
+              title(), description(), static_ranking() {}
+    };
+
     std::size_t num_tokens;
-    Self::vector<IndexedLink> indexed_links;
+    DocEndPostingList doc_ends;
+    Self::vector<Self::string> indexed_links;
+    // stores links -> accumulated data
+    Self::HashTable<Self::string, AccumulatedLinkData> accumulated_data;
+    // stores to\0from of any anchor text inserted -> prevent duplication
+    Self::HashTable<Self::string, bool> anchor_text_check;
     Self::HashTable<Self::string, PostingList> inverted_word_index;
-    EndDocPostingList doc_ends;
 
     // just to rep end_token in a string
     static inline const Self::string end_token =
         Self::string(1, static_cast<char>(TokenType::EndOfDoc));
     static inline const Self::string title_token =
         Self::string(1, static_cast<char>(TokenType::Title));
+    static inline const Self::string anchor_token =
+        Self::string(1, static_cast<char>(TokenType::AnchorText));
+
     static inline const uint32_t average_num_unique_words_per_page = 1024;
+    static inline const uint32_t average_anchors_per_link = 50;
+    static inline const uint32_t average_outgoing_links_per_page = 50;
     static inline const double hashtable_load_factor = 1.5;
+
+    static Self::string joinWithNull(const Self::vector<Self::string> &words) {
+        Self::string key;
+        for (size_t i = 0; i < words.size(); ++i) {
+            if (i > 0)
+                key += '\0';
+            key += words[i];
+        }
+        return key;
+    }
+
+    static Self::vector<Self::string> splitByNull(const Self::string &key) {
+        Self::vector<Self::string> words;
+        Self::string current;
+        for (char c : key) {
+            if (c == '\0') {
+                words.pushBack(current);
+                current = Self::string();
+            } else {
+                current += c;
+            }
+        }
+        if (!current.empty()) {
+            words.pushBack(current);
+        }
+        return words;
+    }
+
+    /**
+     * NOTE: writeLinks is a committing write -> MAGIC will appear at the top and is written last
+     *--- LINK FILE LAYOUT ---
+     * uint32_t magic
+     * uint32_t num_links
+     * Fileoffset offsets[num_links + 1]
+     * entries[num_links]:
+     *   uint16_t indexed_link_size
+     *   IndexedLink (StaticRankingData + char[link_len])
+     *   uint8_t title_word_count (0 if empty)
+     *   { uint8_t word_len, char[word_len] } [title_word_count]
+     *   uint8_t desc_word_count (0 if empty)
+     *   { uint8_t word_len, char[word_len] } [desc_word_count]
+     */
+    void writeLinks(const Self::string &folder);
+
+    /**
+     * DictionaryDiskHeader info
+     * DocEndPostingList doc_ends
+     * generic hash_blob inverted_word_index
+     */
+    void writeRegularDictionary(const Self::string &folder);
+
+    /**
+     * AnchorTextDictionaryDiskHeader info
+     * DocEndPostingList doc_ends
+     * generic hash_blob anchor_index
+     */
+    void writeAnchorDictionary(const Self::string &folder);
 };

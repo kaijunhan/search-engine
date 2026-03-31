@@ -1,7 +1,7 @@
 #include "ConstraintSolver.h"
 
 ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string &chunk_path)
-    : root(UniquePtr<ISR>()), docEndISR(UniquePtr<DocEndISR>()), valid(false), 
+    : root(UniquePtr<ISR>()), docEndISR(UniquePtr<DocEndISR>()), valid(false),
       index_view_path(chunk_path), index_view(Self::SharedPtr<IndexChunkView>::make(chunk_path)) {
 
     std::cout << index_view->getLinksView().getUrl(50) << std::endl;
@@ -35,12 +35,7 @@ std::optional<Self::UniquePtr<PageObject>> ConstraintSolver::getNextDocument() {
     }
     setCurrentDocument();
 
-    return std::move(UniquePtr<PageObject>::make(
-        index_view,
-        doc_id,
-        prev_start, 
-        stop_pos
-    ));
+    return std::move(UniquePtr<PageObject>::make(index_view, doc_id, prev_start, stop_pos));
 }
 
 void ConstraintSolver::setCurrentDocument() {

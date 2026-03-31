@@ -10,7 +10,7 @@ add_executable(test_circular_buffer test_circular_buffer.cpp)
 add_executable(test_bloom_filter test_bloom_filter.cpp)
 add_executable(test_hashtable test_hashtable.cpp)
 add_executable(test_types test_types.cpp)
-add_executable(test_indexer test_indexer.cpp)
+add_executable(test_index_chunk_writer test_index_chunk_writer.cpp)
 
 target_link_libraries(test_disk_queue PRIVATE common disk_queue)
 target_link_libraries(test_disk_queue_recovery PRIVATE common disk_queue)
@@ -22,7 +22,7 @@ target_link_libraries(test_circular_buffer PRIVATE common circular_buffer)
 target_link_libraries(test_bloom_filter PRIVATE common bloom_filter)
 target_link_libraries(test_hashtable PRIVATE common hashing_structures)
 target_link_libraries(test_types PRIVATE common)
-target_link_libraries(test_indexer PRIVATE common indexer html_parser)
+target_link_libraries(test_index_chunk_writer PRIVATE common indexer html_parser)
 
 foreach(target ${TEST_TARGETS})
     set_target_properties(${target} PROPERTIES
