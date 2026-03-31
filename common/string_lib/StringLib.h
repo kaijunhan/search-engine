@@ -1,5 +1,6 @@
 #pragma once
 
+#include <VectorLib.h>
 #include <cassert>
 #include <cstddef>  // for size_t
 #include <cstring>  // for memcpy
@@ -465,6 +466,22 @@ namespace Self {
             }
             _size = new_size;
             arr[_size] = '\0';
+        }
+
+        Self::vector<Self::string> split(char c) const {
+            Self::vector<Self::string> items;
+
+            size_t start = 0;
+            size_t idx = this->find(c);
+            while (idx != Self::string::npos) {
+                items.emplaceBack(this->substr(start, idx));
+                start = idx + 1;
+                this->find(c, start);
+            }
+
+            items.emplaceBack(this->substr(start));
+
+            return items;
         }
 
         void clear() { resize(0); }

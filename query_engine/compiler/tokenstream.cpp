@@ -118,6 +118,21 @@ bool TokenStream::TryToTakeWord(Self::string &found_word) {
     return true;
 }
 
+bool TokenStream::TryToTakeNonWord(Self::string &s) {
+    Token *tok = CurrentToken();
+    if (!tok || tok->GetTokenType() == TokenWord) {
+        return false;
+    }
+    TakeToken();
+
+    s = tok->TokenString();
+
+    delete tok;
+    return true;
+}
+
+bool TokenStream::empty() { return !CurrentToken(); }
+
 bool TokenStream::Match(QueryTokenType t) {
     Token *tok = CurrentToken();
     if (!tok || tok->GetTokenType() != t) {

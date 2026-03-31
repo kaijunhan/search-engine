@@ -15,6 +15,7 @@
 #include <pthread.h>
 #include <semaphore.h>
 #include <spdlog/spdlog.h>
+#include <sstream>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -26,7 +27,7 @@ using std::cerr;
 using std::endl;
 using std::to_string;
 
-Self::string query = "+(cat OR \"red fox\") AND -(dog || wolf) bird \"polar bear\"";
+Self::vector<Self::string> index_locations;
 
 // curl -v "http://127.0.0.1:8080/search?q=cat+bird"
 // TODO: Deploy on a cloud
@@ -43,6 +44,18 @@ struct ChunkSearchTask {
     size_t matched_docs = 0;
     bool success = false;
     Self::string query;
+    std::vector<Self::UniquePtr<PageObject>> matches;
+
+    ChunkSearchTask() = default;
+    ChunkSearchTask(ChunkSearchTask &&) noexcept = default;
+    ChunkSearchTask &operator=(ChunkSearchTask &&) noexcept = default;
+    ChunkSearchTask(const ChunkSearchTask &) = delete;
+    ChunkSearchTask &operator=(const ChunkSearchTask &) = delete;
+};
+
+struct RankedDocument {
+    Self::string url;
+    float static_score = 0.0f;
 };
 
 static constexpr uint32_t INDEX_CHUNK_MAGIC = 0x0498EEC5;
@@ -253,31 +266,9 @@ std::vector<Self::string> get_index_chunk_files() {
         return stat(path.cstr(), &st) == 0 && S_ISDIR(st.st_mode);
     };
 
-    std::vector<Self::string> storage_roots = {
-        Self::string(RootDirectory) + "/storage",
-        Self::string(RootDirectory) + "/../storage",
+    std::vector<Self::string> directories = {
+        Self::string(RootDirectory) + "/storage/working/index",
     };
-
-    std::vector<Self::string> directories;
-
-    for (const Self::string &storage_root : storage_roots) {
-        Self::string working_folder = storage_root + "/working";
-
-        if (!is_directory(working_folder)) {
-            continue;
-        }
-
-        std::vector<Self::string> tier_folders = {
-            working_folder + "/A_tier", working_folder + "/B_tier", working_folder + "/C_tier",
-            working_folder + "/D_tier", working_folder + "/S_tier",
-        };
-
-        for (const auto &tier_folder : tier_folders) {
-            if (is_directory(tier_folder)) {
-                directories.push_back(tier_folder);
-            }
-        }
-    }
 
     for (const auto &dir_path : directories) {
         DIR *dir = opendir(dir_path.cstr());
@@ -291,7 +282,7 @@ std::vector<Self::string> get_index_chunk_files() {
                 continue;
             }
 
-            if (strncmp(entry->d_name, "chunk_", 6) != 0) {
+            if (strncmp(entry->d_name, "index_chunk", 11) != 0) {
                 continue;
             }
 
@@ -328,17 +319,17 @@ void *worker_thread(void *arg) {
     SPDLOG_INFO("[worker] starting chunk={} query='{}'", task->chunk_path.cstr(),
                 task->query.cstr());
 
-    IndexChunkView indexChunk(task->chunk_path);
-    ConstraintSolver constraint_solver(task->query, std::move(indexChunk));
+    ConstraintSolver constraint_solver(task->query, task->chunk_path);
     if (!constraint_solver.isValid()) {
         SPDLOG_INFO("[worker] invalid query/chunk for chunk={}", task->chunk_path.cstr());
         task->success = false;
         return nullptr;
     }
     size_t local_match_count = 0;
-    while (std::optional<IndexedLinkView> matching_document = constraint_solver.getNextDocument()) {
+    while (std::optional<UniquePtr<PageObject>> matching_document =
+               constraint_solver.getNextDocument()) {
         local_match_count++;
-        // TODO: do something with matching documents
+        task->matches.push_back(std::move(matching_document.value()));
     }
 
     task->matched_docs = local_match_count;
@@ -451,20 +442,51 @@ void *handle_request(void *talkSocket) {
                     SPDLOG_INFO("[main] joined worker {}", chunk_idx);
                 }
 
+                // TODO: only using static score, need to use dynamic scoring
                 size_t successful_tasks = 0;
                 size_t total_matches = 0;
+                std::vector<RankedDocument> ranked_documents;
                 for (const auto &task : thread_args) {
                     if (task.success) {
                         successful_tasks++;
                         total_matches += task.matched_docs;
-                        // TODO: aggregate results from threads and write to response
+                        for (const auto &doc : task.matches) {
+                            RankedDocument ranked;
+                            ranked.url = doc->getLink();
+                            ranked.static_score = doc->get_static_score();
+                            ranked_documents.push_back(std::move(ranked));
+                        }
                     }
                 }
 
                 SPDLOG_INFO("[main] workers done success={}/{} total_matches={}", successful_tasks,
                             thread_args.size(), total_matches);
 
-                Self::string body = "Todo: give the results from the ranker";
+                std::sort(ranked_documents.begin(), ranked_documents.end(),
+                          [](const RankedDocument &a, const RankedDocument &b) {
+                              if (a.static_score != b.static_score) {
+                                  return a.static_score > b.static_score;
+                              }
+                              return a.url < b.url;
+                          });
+
+                std::ostringstream body_stream;
+                body_stream << "query: " << query.cstr() << "\n";
+                body_stream << "total_matches: " << total_matches << "\n";
+                body_stream << "ranked_results:\n";
+
+                if (ranked_documents.empty()) {
+                    body_stream << "(no matches)\n";
+                } else {
+                    const size_t max_results = std::min<size_t>(ranked_documents.size(), 50);
+                    for (size_t rank = 0; rank < max_results; ++rank) {
+                        body_stream << (rank + 1) << ". " << ranked_documents[rank].url.cstr()
+                                    << " | static=" << ranked_documents[rank].static_score << "\n";
+                    }
+                }
+
+                const std::string body_std = body_stream.str();
+                Self::string body(body_std.c_str());
 
                 Self::string response;
                 response += "HTTP/1.1 200 OK\r\n";
@@ -510,6 +532,11 @@ int main(int argc, char **argv) {
             *r = 0;
     }
 
+    /*
+    TODO: Initialize index_locations global var with values passed
+    from command line.
+    */
+
     int listenSocket, talkSocket;
 
     struct sockaddr_in listenAddress, talkAddress;
@@ -549,3 +576,10 @@ int main(int argc, char **argv) {
 
     close(listenSocket);
 }
+
+// For testing purposes; delete later
+// int main(){
+//     Self::string query = "+(cat OR \"red fox\") AND -(dog || wolf) bird \"polar bear\"";
+//     Self::string chunk_loc = "./storage/working/index/index_chunk000.dat";
+//     ConstraintSolver cs(query, chunk_loc);
+// }
