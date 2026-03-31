@@ -1,0 +1,37 @@
+User-agent:  LinuxGet
+User-agent: ZEBRA
+User-agent: xx
+Disallow: /foo
+Allow:  /foo/bar
+sitemap:  https://foo.x:50/y.xml
+Allow:  /foo/*ze*bra
+Crawl-delay: 5
+
+User-agent: aeiou
+User-agent: *
+User-agent: X
+Disallow: z*rk
+Allow:  zork
+Disallow:  fu*Libar
+
+Allow:  fubar
+Allow: tessa 
+Disallow: tessalee 
+Crawl-delay: 7
+Crawl-delay: 67
+Crawl-delay: 9
+
+User-agent: nicole_hamilton
+disallow:  /a%3cd.html
+disallow:  /a%2fb.html
+SiteMap:  http://zork.com/map.xml
+
+disallow:  /a%2e.b
+disallow:  /b.c
+Crawl-delay: 69
+
+User-agent: ZZ
+disallow: /tmp
+
+User-agent: YY
+disallow: /tmp/

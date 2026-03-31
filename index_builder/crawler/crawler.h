@@ -2,6 +2,7 @@
 
 #include "StringLib.h"
 #include "VectorLib.h"
+#include "Robots.h"
 #include <cstdint>
 
 class Crawler {
