@@ -21,25 +21,30 @@ void *start_timer(void *arg) {
 }
 
 void QueryRanker::populate() {
-
-    while (!is_dead) {
+    while (true) {
         buffer_mutex.lock();
 
-        while (buffer.empty()) {
+        while (buffer.empty() && !is_dead) {
             buffer_cv.wait(buffer_mutex);
+        }
+        if (is_dead && buffer.empty()) {
+            buffer_mutex.unlock();
+            break;
         }
 
         Self::UniquePtr<PageObject> matched_page = std::move(buffer.back());
         buffer.popBack();
+        buffer_mutex.unlock();
 
         Self::UniquePtr<RankedDocument> result = Self::UniquePtr<RankedDocument>::make(
             matched_page->get_link_data().link,
             matched_page->calculate_score(flattened_query),
             std::move(matched_page)
         );
-        pq.push(std::move(result));
 
-        buffer_mutex.unlock();
+        pq_mutex.lock();
+        pq.push(std::move(result));
+        pq_mutex.unlock();
     }
 }
 
@@ -102,11 +107,13 @@ std::vector<Self::UniquePtr<RankedDocument>> QueryRanker::get_results(uint32_t n
 
     std::vector<Self::UniquePtr<RankedDocument>> results;
 
+    pq_mutex.lock();
     uint32_t pq_len = pq.size();
 
     for (int i = 0; i < std::min(num_results, pq_len); ++i) {
         results.emplace_back(std::move(pq.pop()));
     }
+    pq_mutex.unlock();
 
     return results;
 }
