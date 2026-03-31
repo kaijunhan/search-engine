@@ -17,8 +17,6 @@ void *crawlerThread(void *arg) {
 
     delete state;
     Crawler crawler;
-    Self::string link;
-    uint8_t dist;
 
     SPDLOG_INFO("[thread {}] started", tid);
 
@@ -41,14 +39,14 @@ void *crawlerThread(void *arg) {
         }
 
         {
-            dist = data->data.dist_from_seed;
-            link = data->link;
+            auto &dist = data->data.dist_from_seed;
+            auto &link = data->link;
             SPDLOG_INFO("[thread {}] crawling: [{}] dist={}", tid, link.cstr(), (int)dist);
 
-            auto crawl_result = crawler.crawl(link);
-            if (crawl_result.size() == 0) {
-                SPDLOG_INFO("[thread {}] crawl failed on [{}]: {}", tid, link.cstr(),
-                            crawler.failure_reason.cstr());
+            auto [type, crawl_result] = crawler.crawl(link);
+            if (type == CrawlResult::Type::Error) {
+                SPDLOG_WARN("[thread {}] crawl failed on [{}]: {}", tid, link.cstr(),
+                            crawl_result.cstr());
                 continue;
             }
 
@@ -69,7 +67,7 @@ void *crawlerThread(void *arg) {
                 int remote_links = 0;
                 for (const auto &link_to_explore : parser.links) {
                     auto link_data =
-                        DiscoveredLink({static_cast<uint8_t>(dist + 1)}, link_to_explore.URL);
+                        DiscoveredLink{{static_cast<uint8_t>(dist + 1)}, link_to_explore.URL};
                     if (!shared.selection_queues.isLocal(link_data.getHostname())) {
                         shared.selection_queues.insertRemote(std::move(link_data));
                         remote_links++;

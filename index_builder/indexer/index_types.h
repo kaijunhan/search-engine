@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <cstring>
 
+#define SKIP_NODE_INTERVAL 128
+
 //////////// regular posting list types //////////////
 
 struct PostingListDiskHeader {
@@ -80,27 +82,37 @@ template <PostConcept PostType, typename Derived>
 class PostingListBase {
   public:
     size_t bytesRequired() const {
+        // Clear and recompute skip nodes
+        index.skip_nodes.clear();
+
+        assert(index.skip_nodes.size() == 0);
+
+        cached_post_bytes = 0;
+        uint32_t word_location = 0;
+
+        for (size_t i = 0; i < posts.size(); ++i) {
+            if (i > 0 && i % SKIP_NODE_INTERVAL == 0) {
+                index.skip_nodes.pushBack(
+                    {word_location, static_cast<uint32_t>(cached_post_bytes)});
+            }
+            word_location += posts[i].delta;
+            cached_post_bytes += posts[i].bytesUTF8();
+        }
+
         auto header = static_cast<const Derived *>(this)->makeHeader();
         size_t total = sizeof(header);
         total += index.skip_nodes.size() * sizeof(Index::SkipNode);
-        for (const auto &post : posts)
-            total += post.bytesUTF8();
+        total += cached_post_bytes;
         return total;
     }
 
-    char *write(char *buffer, char *end) const { // TODO: Kai, check this write function
+    char *write(char *buffer, char *end) const {
         auto header = static_cast<const Derived *>(this)->makeHeader();
         // copy the header into buffer
         std::memcpy(buffer, &header, sizeof(header));
         buffer += sizeof(header);
 
-        // TODO: Kai - right now we don't add skip_nodes anywhere. We probably only know at time of
-        // write how many skip nodes to add, so consider doing this here
-        // this write function is for both PostingList and DocEndPostingList, so any changes changes
-        // the way both write. For #skip_nodes, its probably dependent on number of posts? maybe for
-        // every x posts we must have a skip node
-
-        // copy index
+        // copy skip nodes (populated by bytesRequired())
         size_t skip_bytes = index.skip_nodes.size() * sizeof(Index::SkipNode);
         if (skip_bytes > 0) {
             memcpy(buffer, index.skip_nodes.data(), skip_bytes);
@@ -133,7 +145,8 @@ class PostingListBase {
     }
 
   protected:
-    Index index;
+    mutable Index index;
+    mutable uint32_t cached_post_bytes = 0;
     Self::vector<PostType> posts;
 };
 
@@ -167,13 +180,14 @@ class PostingList : public PostingListBase<Post, PostingList> {
   private:
     friend PostingListBase;
     PostingListDiskHeader makeHeader() const {
-        // TODO: Kai update for posting_list_size member
         return PostingListDiskHeader{
+            .posting_list_size = cached_posting_list_size,
             .num_doc_occurrences = num_doc_occurrences,
             .num_skip_nodes = static_cast<uint32_t>(index.skip_nodes.size()),
             .num_posts = static_cast<uint32_t>(posts.size()),
         };
     }
+    mutable uint32_t cached_posting_list_size = 0;
     uint32_t num_doc_occurrences;
     DocumentNumber prev_doc; // only needed for counting, don't write to memory
 };

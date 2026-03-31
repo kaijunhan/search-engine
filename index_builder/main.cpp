@@ -158,7 +158,7 @@ int main(int argc, char *argv[]) {
     refillSelectionQueues();
     pthread_t crawler_threads[num_threads];
     for (int i = 0; i < num_threads; ++i) {
-        auto *args = new CrawlerThreadArgs(i, config, state);
+        auto *args = new CrawlerThreadArgs{i, config, state};
         pthread_create(crawler_threads + i, NULL, crawlerThread, args);
     }
 

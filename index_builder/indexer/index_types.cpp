@@ -4,7 +4,11 @@
 #include <cstdint>
 #include <cstring>
 
-size_t PostingList::PostingListBytesRequired(const PostingList &pl) { return pl.bytesRequired(); }
+size_t PostingList::PostingListBytesRequired(const PostingList &pl) {
+    size_t total = pl.bytesRequired();
+    pl.cached_posting_list_size = pl.cached_post_bytes;
+    return total;
+}
 
 char *PostingList::WritePostingList(char *buffer, char *bufferEnd, const PostingList &pl) {
     // ensure we allocated a buffer of appropriate size

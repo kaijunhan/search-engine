@@ -7,8 +7,9 @@ NUMBER=100
 CHUNKS=1
 
 usage() {
-    echo "Usage: $0 [-r] [-m] [--number <n>] [--chunks <n>]"
+    echo "Usage: $0 [-r] [-d] [-m] [--number <n>] [--chunks <n>]"
     echo "  -r  force full rebuild (default: incremental)"
+    echo "  -d  debug mode (Debug build, output to terminal)"
     echo "  -m  multi-process mode (3 processes with numbered files)"
     echo "      single-process mode uses hosts.txt, seed_list.txt, ./storage/working/"
     exit 1
@@ -16,10 +17,12 @@ usage() {
 
 FORCE_REBUILD=0
 MULTI=0
+DEBUG=0
 
 while [[ "$#" -gt 0 ]]; do
     case $1 in
         -r) FORCE_REBUILD=1 ;;
+        -d) DEBUG=1 ;;
         -m) MULTI=1 ;;
         --number)
             [[ -z "$2" ]] && { echo "Missing value for --number"; usage; }
@@ -84,8 +87,13 @@ fi
 
 mkdir -p "$BUILD_DIR"
 cd "$BUILD_DIR"
-cmake -DCMAKE_BUILD_TYPE=Release .. -Wno-dev
-make -j"$(nproc)" index
+if [[ "$DEBUG" == 1 ]]; then
+    BUILD_TYPE="Debug"
+else
+    BUILD_TYPE="Release"
+fi
+cmake -DCMAKE_BUILD_TYPE=$BUILD_TYPE .. -Wno-dev
+make -j"$(sysctl -n hw.ncpu)" index
 
 if [[ "$MULTI" == 1 ]]; then
     pids=()

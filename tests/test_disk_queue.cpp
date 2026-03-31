@@ -45,7 +45,7 @@ void testPushPopSingle(const string &base) {
     const string folder = base + "/single";
     initFolder(folder);
     DiskQueue q(folder);
-    DiscoveredLink in(PreCrawlData{1}, "https://testurl.com");
+    DiscoveredLink in{PreCrawlData{1}, "https://testurl.com"};
     q.push(in);
     assert(q.size() == 1);
     DiscoveredLink out = q.pop();
@@ -61,7 +61,7 @@ void testFIFOOrder(const string &base) {
     DiskQueue q(folder);
     vector<DiscoveredLink> inserted;
     for (int i = 0; i < 10; ++i) {
-        DiscoveredLink d({static_cast<uint8_t>(i)}, "https://url" + to_string(i) + ".com");
+        DiscoveredLink d{{static_cast<uint8_t>(i)}, "https://url" + to_string(i) + ".com"};
         q.push(d);
         inserted.push_back(d);
     }
@@ -82,7 +82,7 @@ void testSizeTracking(const string &base) {
     DiskQueue q(folder);
     assert(q.size() == 0);
     for (int i = 0; i < 100; ++i) {
-        q.push(DiscoveredLink({1}, "https://testurl.com"));
+        q.push(DiscoveredLink{{1}, "https://testurl.com"});
         assert(q.size() == (size_t)(i + 1));
     }
     for (int i = 99; i >= 0; --i) {
@@ -98,8 +98,8 @@ void testLargeVolume(const string &base) {
     DiskQueue q(folder);
     const int N = 1000;
     for (int i = 0; i < N; ++i) {
-        q.push(DiscoveredLink({static_cast<uint8_t>(i % 256)},
-                              "https://testurl" + to_string(i) + ".com"));
+        q.push(DiscoveredLink{{static_cast<uint8_t>(i % 256)},
+                              "https://testurl" + to_string(i) + ".com"});
     }
     assert(q.size() == N);
     for (int i = 0; i < N; ++i) {
@@ -117,8 +117,8 @@ void testPersistence(const string &base) {
     {
         DiskQueue q(folder);
         for (int i = 0; i < 10; ++i) {
-            q.push(DiscoveredLink({static_cast<uint8_t>(i)},
-                                  "https://persist" + to_string(i) + ".com"));
+            q.push(DiscoveredLink{{static_cast<uint8_t>(i)},
+                                  "https://persist" + to_string(i) + ".com"});
         }
         assert(q.size() == 10);
     }
@@ -141,7 +141,7 @@ void testInterleavedPushPop(const string &base) {
     DiskQueue q(folder);
     vector<DiscoveredLink> expected;
     for (int i = 0; i < 5; ++i) {
-        DiscoveredLink d({static_cast<uint8_t>(i)}, "https://url" + to_string(i) + ".com");
+        DiscoveredLink d{{static_cast<uint8_t>(i)}, "https://url" + to_string(i) + ".com"};
         q.push(d);
         expected.push_back(d);
     }
@@ -151,7 +151,7 @@ void testInterleavedPushPop(const string &base) {
         expected.erase(expected.begin());
     }
     for (int i = 5; i < 10; ++i) {
-        DiscoveredLink d({static_cast<uint8_t>(i)}, "https://url" + to_string(i) + ".com");
+        DiscoveredLink d{{static_cast<uint8_t>(i)}, "https://url" + to_string(i) + ".com"};
         q.push(d);
         expected.push_back(d);
     }

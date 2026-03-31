@@ -2,12 +2,15 @@
 
 #include "hashing_structures/Common.h"
 #include "hashing_structures/HashTable.h"
+#include "smart_ptr/smart_ptr.h"
 #include "string_lib/StringLib.h"
 #include <cassert>
+#include <concepts>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
 #include <ostream>
+#include <random>
 
 // with ~2000 words per page, a 100k index chunk will be 200M words, well within 4B
 // uint32_t should suffice for WordPosition
@@ -25,6 +28,15 @@ const float MAX_URL_LENGTH_ALLOWED = 100;
 // directory
 const float MAX_NESTING_ALLOWED = 10;
 
+// Weights for static scoring:
+static constexpr float SEEDLIST_WEIGHT = 0.75;
+static constexpr float URL_LENGTH_WEIGHT = 0.3;
+static constexpr float TLD_TIER_WEIGHT = 0.4;
+static constexpr float RESOURCE_NEST_WEIGHT = 0.5;
+static constexpr float NON_ALPHANUM_WEIGHT = -0.5;
+
+enum class LinkTierList : int { S_tier = 0, A_tier, B_tier, C_tier, D_tier, Valid_Count, Discard };
+
 enum class TokenType : char {
     Url = '#',
     Title = '@',
@@ -32,29 +44,62 @@ enum class TokenType : char {
     EndOfDoc = '%',
 };
 
-enum class LinkTierList : int { S_tier = 0, A_tier, B_tier, C_tier, D_tier, Valid_Count, Discard };
-
-using DomainTierTable = Self::HashTable<Self::string, LinkTierList>;
+using DomainTierTable = Self::HashTable<Self::string_view, LinkTierList>;
 inline DomainTierTable makeDomainTierTable() {
     static DomainTierTable table(
-        [](const Self::string &a, const Self::string &b) { return a == b; },
-        [](const Self::string &key) { return strHash(key); }, 128);
+        [](const Self::string_view &a, const Self::string_view &b) { return a == b; },
+        [](const Self::string_view &key) { return strHash(key); }, 128);
 
     // TODO: add more domains to their tiers
     table[".gov"] = LinkTierList::S_tier;
     table[".edu"] = LinkTierList::S_tier;
     table[".int"] = LinkTierList::S_tier;
     table[".mil"] = LinkTierList::S_tier;
+
+    table[".org"] = LinkTierList::A_tier;
     table[".net"] = LinkTierList::A_tier;
     table[".com"] = LinkTierList::A_tier;
-    table[".org"] = LinkTierList::A_tier;
+    table[".uk"] = LinkTierList::A_tier;
+    table[".ca"] = LinkTierList::A_tier;
+    table[".au"] = LinkTierList::A_tier;
+    table[".de"] = LinkTierList::A_tier;
+    table[".fr"] = LinkTierList::A_tier;
+    table[".jp"] = LinkTierList::A_tier;
+    table[".ch"] = LinkTierList::A_tier;
+    table[".nl"] = LinkTierList::A_tier;
+    table[".se"] = LinkTierList::A_tier;
+
+    table[".io"] = LinkTierList::B_tier;
+    table[".co"] = LinkTierList::B_tier;
+    table[".us"] = LinkTierList::B_tier;
+    table[".in"] = LinkTierList::B_tier;
+    table[".br"] = LinkTierList::B_tier;
+    table[".mx"] = LinkTierList::B_tier;
+    table[".cn"] = LinkTierList::B_tier;
+    table[".ru"] = LinkTierList::B_tier;
+    table[".za"] = LinkTierList::B_tier;
+
+    table[".info"] = LinkTierList::C_tier;
+    table[".biz"] = LinkTierList::C_tier;
+    table[".online"] = LinkTierList::C_tier;
+    table[".site"] = LinkTierList::C_tier;
+    table[".tech"] = LinkTierList::C_tier;
+    table[".store"] = LinkTierList::C_tier;
+    table[".xyz"] = LinkTierList::C_tier;
+    table[".top"] = LinkTierList::C_tier;
+
+    table[".tk"] = LinkTierList::D_tier;
+    table[".ml"] = LinkTierList::D_tier;
+    table[".ga"] = LinkTierList::D_tier;
+    table[".cf"] = LinkTierList::D_tier;
+    table[".gq"] = LinkTierList::D_tier;
 
     table.Optimize();
     return table;
 }
 static const DomainTierTable domain_tier_table = makeDomainTierTable();
 
-inline LinkTierList get_domain_tierlist(Self::string &domain) {
+inline LinkTierList get_domain_tierlist(const Self::string_view domain) {
     auto it = domain_tier_table.Find(domain);
     if (it != nullptr) {
         return it->value;
@@ -62,8 +107,122 @@ inline LinkTierList get_domain_tierlist(Self::string &domain) {
     return LinkTierList::Discard;
 }
 
-inline LinkTierList generateRandomTier() {
-    uint16_t number = rand() % 100;
+inline float calc_precrawl_score(uint8_t dist_from_seed, uint8_t url_length, LinkTierList tld_tier,
+                                 uint8_t resource_nest_measure, uint8_t non_alphanum_chars) {
+
+    // Max taken because non_alphanum_chars can make score go negative
+    // TODO: PLEASE SANITY CHECK THIS CALCULATION AS WELL
+    return std::max(
+        0.0f,
+        (SEEDLIST_WEIGHT * ((MAX_DIST_ALLOWED - dist_from_seed) / MAX_DIST_ALLOWED) +
+         URL_LENGTH_WEIGHT * ((MAX_URL_LENGTH_ALLOWED - url_length) / MAX_URL_LENGTH_ALLOWED) +
+         TLD_TIER_WEIGHT *
+             ((static_cast<float>(LinkTierList::Valid_Count) - static_cast<uint8_t>(tld_tier)) /
+              static_cast<uint8_t>(LinkTierList::Valid_Count)) +
+         RESOURCE_NEST_WEIGHT *
+             ((MAX_NESTING_ALLOWED - resource_nest_measure) / MAX_NESTING_ALLOWED) +
+         NON_ALPHANUM_WEIGHT * non_alphanum_chars));
+}
+
+const float MAX_PRECRAWL_SCORE = calc_precrawl_score(0, 0, LinkTierList::S_tier, 0, 0);
+
+class ParsedUrl {
+  public:
+    bool valid;
+    Self::string_view service;
+    Self::string_view host;
+    Self::string_view port;
+    Self::string_view path; // this path does NOT contain queries
+    Self::string_view queries;
+
+    // we use this instead of 5 strings for single allocation (new/delete) speed
+    ParsedUrl(const Self::string &url)
+        : valid(false), buf(Self::UniquePtr<char[]>::make(url.size() + 1)) {
+        memcpy(buf.get(), url.cstr(), url.size() + 1);
+        valid = parse(url.size());
+    }
+
+    // disable all copying/moving -> prevent string_views from becoming stale
+    ParsedUrl(const ParsedUrl &) = delete;
+    ParsedUrl &operator=(const ParsedUrl &) = delete;
+    ParsedUrl(ParsedUrl &&) = delete;
+    ParsedUrl &operator=(ParsedUrl &&) = delete;
+
+  private:
+    Self::UniquePtr<char[]> buf;
+
+    /**
+     * Creates a null-terminated view of each part
+     * https://www.google.com:8080/resouceA?query=value
+     * servc^       host     ^port^  path  ^  queries
+     * these values are replaced with '\0'
+     */
+    bool parse(size_t url_len) {
+        int prev = 0;
+        int index = 0;
+        // move to first ':'
+        for (; buf[index] != '\0' && buf[index] != ':'; ++index) {
+        };
+        if (buf[index] == '\0') {
+            return false;
+        }
+        service = Self::string_view(&buf[prev], index - prev);
+        buf[index++] = '\0'; // replace ':'
+        // skip "//"
+        if (buf[index] == '/' && buf[index + 1] == '/') {
+            index += 2;
+        } else {
+            return false;
+        }
+        prev = index;
+        index += 4; // shortest hostname is smtg like a.ed
+        if (index >= url_len) {
+            return false;
+        }
+        // move to either ':' for port, or '/' for path
+        for (; buf[index] != '\0' && buf[index] != '/' && buf[index] != ':'; ++index) {
+        };
+
+        host = Self::string_view(&buf[prev], index - prev); // null-terminate later
+
+        if (buf[index] == ':') {
+            // found port
+            buf[index++] = '\0'; // null-terminated host
+            prev = index;
+            // adv to start of path
+            for (; buf[index] != '\0' && buf[index] != '/'; ++index) {
+            };
+            port = Self::string_view(&buf[prev], index - prev);
+        } else {
+            // no port, default to https/http
+            port = Self::string_view(service.size() >= 5 && service[4] == 's' ? "443" : "80");
+        }
+        buf[index++] = '\0'; // null-terminate host or port
+
+        if (index >= url_len) {
+            // end of url, no path found
+            return true;
+        }
+
+        prev = index;
+        for (; buf[index] != '\0' && buf[index] != '?'; ++index) {
+        };
+        path = Self::string_view(&buf[prev], index - prev);
+        if (index >= url_len) {
+            // no qeuries
+            return true;
+        }
+        assert(buf[index] == '?');
+        buf[index++] = '\0'; // ? -> '\0'
+        prev = index;
+        // rest are queries, and is alrdy null-terminated
+        queries = Self::string_view(&buf[prev]);
+        return true;
+    }
+};
+
+inline LinkTierList generateTier(float score) {
+    float static_score = 1 - score;
     /*
     Adjust probabilities as needed
     Current probabilities are:
@@ -73,19 +232,40 @@ inline LinkTierList generateRandomTier() {
     C-tier: 15%
     D-tier: 5%
     */
-    if (number < 35) {
+    if (static_score < .35f) {
         return LinkTierList::S_tier;
     }
-    if (number < 60) {
+    if (static_score < .60f) {
         return LinkTierList::A_tier;
     }
-    if (number < 80) {
+    if (static_score < 80) {
         return LinkTierList::B_tier;
     }
-    if (number < 95) {
+    if (static_score < 95) {
         return LinkTierList::C_tier;
     }
     return LinkTierList::D_tier;
+}
+
+inline LinkTierList generateRandomTier() {
+    int random_int = std::rand() % static_cast<int>(LinkTierList::Valid_Count);
+
+    LinkTierList random_link = static_cast<LinkTierList>(random_int);
+
+    switch (random_link) {
+    case LinkTierList::S_tier:
+        return LinkTierList::S_tier;
+    case LinkTierList::A_tier:
+        return LinkTierList::A_tier;
+    case LinkTierList::B_tier:
+        return LinkTierList::B_tier;
+    case LinkTierList::C_tier:
+        return LinkTierList::C_tier;
+    case LinkTierList::D_tier:
+        return LinkTierList::D_tier;
+    default:
+        return LinkTierList::Discard;
+    }
 }
 
 inline Self::string toString(const LinkTierList &tier) {
@@ -115,11 +295,13 @@ inline std::ostream &operator<<(std::ostream &os, const LinkTierList &tier) {
 }
 
 template <typename T>
-concept Data = requires(T p, const char *buf, char *out, const char *end) {
-    { T::read(buf) } -> std::same_as<T>;
-    { p.write(out, end) } -> std::same_as<uint16_t>;
-    { p.encodingSize() } -> std::same_as<uint16_t>;
-};
+concept Data =
+    requires(const T p, const char *buf, char *out, const char *end, const Self::string &link) {
+        { T::read(buf) } -> std::same_as<T>;
+        { p.write(out, end) } -> std::same_as<uint16_t>;
+        { p.encodingSize() } -> std::same_as<uint16_t>;
+        { p.score(link) } -> std::same_as<float>;
+    };
 
 /**
  * Single source of truth for URL encoding/decoding to a buffer
@@ -224,7 +406,11 @@ struct LinkData {
         return (unpadded + align_minus1) & ~(align_minus1);
     }
 
-    LinkTierList getLinkTier() const { return generateRandomTier(); } // TODO
+    LinkTierList getLinkTier() const {
+
+        // TODO: this score is normalized, but we may not need that
+        return generateTier(data.score(link));
+    }
 
     Self::string_view getHostname() const { return LinkCodec::hostname(link); }
 
@@ -270,13 +456,8 @@ struct LinkDataView {
 };
 
 struct PreCrawlData {
-    static constexpr float seedlist_weight = 0.75;
-    static constexpr float url_length_weight = 0.3;
-    static constexpr float tld_tier_weight = 0.4;
-    static constexpr float resource_nest_weight = 0.5;
-    static constexpr float non_alphanum_weight = -0.5;
 
-    uint8_t dist_from_seed; // normalize on max hops allowed
+    uint8_t dist_from_seed;
 
     static PreCrawlData read(const char *buf) { return {static_cast<uint8_t>(*buf)}; }
 
@@ -289,6 +470,40 @@ struct PreCrawlData {
     }
 
     uint16_t encodingSize() const { return sizeof(dist_from_seed); }
+
+    float score(const Self::string &link) const {
+        ParsedUrl url(link);
+
+        // higher is worse
+        uint8_t url_length = url.host.size() + url.path.size() +
+                             url.queries.size(); // TODO: this can overflow easily, need to check
+        // lower tier is worse, .gov, .edu = s-tier, .com = a-tier, etc
+        LinkTierList tld_tier = get_domain_tierlist(url.host);
+        // more nesting = worse, measured by seeing how many '/' are in the resource path
+        uint8_t resource_nest_measure = 0;
+        // more special chars = worse, measured by going through the url and matching against ascii
+        // ranges
+        uint8_t non_alphanum_chars = 0;
+
+        for (auto c : url.host) {
+            if (static_cast<int>(c) >= 128) [[unlikely]] {
+                ++non_alphanum_chars;
+            }
+        }
+
+        for (auto c : url.path) {
+            if (static_cast<int>(c) >= 128) [[unlikely]] {
+                ++non_alphanum_chars;
+            } else if (c == '/') {
+                ++resource_nest_measure;
+            }
+        }
+
+        // normalize over max precrawl score
+        return calc_precrawl_score(dist_from_seed, url_length, tld_tier, resource_nest_measure,
+                                   non_alphanum_chars) /
+               MAX_PRECRAWL_SCORE;
+    }
 
     friend std::ostream &operator<<(std::ostream &os, const PreCrawlData &p) {
         os << "Distance: " << static_cast<int>(p.dist_from_seed);
@@ -321,6 +536,8 @@ struct StaticRankingData {
     }
 
     uint16_t encodingSize() const { return sizeof(StaticRankingData); }
+
+    float score(const Self::string &link) const { return 0.5; }
 
     friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {
         os << "dist=" << static_cast<int>(p.dist_from_seed) << ", has_robots=" << p.has_robots_file

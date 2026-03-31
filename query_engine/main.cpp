@@ -14,6 +14,7 @@
 #include <netdb.h>
 #include <pthread.h>
 #include <semaphore.h>
+#include <spdlog/spdlog.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -28,6 +29,8 @@ using std::to_string;
 Self::string query = "+(cat OR \"red fox\") AND -(dog || wolf) bird \"polar bear\"";
 
 // curl -v "http://127.0.0.1:8080/search?q=cat+bird"
+// TODO: Deploy on a cloud
+
 #define MIME_SIZE 66
 
 struct SearchQuery {
@@ -265,11 +268,8 @@ std::vector<Self::string> get_index_chunk_files() {
         }
 
         std::vector<Self::string> tier_folders = {
-            working_folder + "/A_tier",
-            working_folder + "/B_tier",
-            working_folder + "/C_tier",
-            working_folder + "/D_tier",
-            working_folder + "/S_tier", 
+            working_folder + "/A_tier", working_folder + "/B_tier", working_folder + "/C_tier",
+            working_folder + "/D_tier", working_folder + "/S_tier",
         };
 
         for (const auto &tier_folder : tier_folders) {
@@ -325,17 +325,26 @@ void *worker_thread(void *arg) {
     if (!task)
         return nullptr;
 
+    SPDLOG_INFO("[worker] starting chunk={} query='{}'", task->chunk_path.cstr(),
+                task->query.cstr());
+
     IndexChunkView indexChunk(task->chunk_path);
     ConstraintSolver constraint_solver(task->query, std::move(indexChunk));
     if (!constraint_solver.isValid()) {
+        SPDLOG_INFO("[worker] invalid query/chunk for chunk={}", task->chunk_path.cstr());
         task->success = false;
         return nullptr;
     }
+    size_t local_match_count = 0;
     while (std::optional<IndexedLinkView> matching_document = constraint_solver.getNextDocument()) {
+        local_match_count++;
         // TODO: do something with matching documents
     }
 
+    task->matched_docs = local_match_count;
     task->success = true;
+    SPDLOG_INFO("[worker] finished chunk={} matched_docs={}", task->chunk_path.cstr(),
+                task->matched_docs);
     return nullptr;
 }
 
@@ -344,16 +353,19 @@ void *handle_request(void *talkSocket) {
     int talkSocketId = *temp_socket;
     delete temp_socket;
 
+    SPDLOG_INFO("[main] accepted socket={}", talkSocketId);
+
     Self::string request_header;
     char buf;
     Self::string bufStr;
-
     while (!(request_header.size() >= 2 && (request_header[request_header.size() - 2] == '\r' &&
                                             request_header[request_header.size() - 1] == '\n'))) {
 
         recv(talkSocketId, &buf, 1, MSG_WAITALL);
         request_header.pushBack(buf);
     }
+
+    SPDLOG_INFO("[main] request line='{}'", request_header.cstr());
 
     /*
     Example for how a GET request from a browser would look like
@@ -370,6 +382,9 @@ void *handle_request(void *talkSocket) {
 
     Self::string path = remaining_str.substr(0, remaining_str.find("?"));
     Self::string search_query = remaining_str.substr(remaining_str.find("?") + 1);
+
+    SPDLOG_INFO("[main] parsed action={} path={} raw_query='{}'", action.cstr(), path.cstr(),
+                search_query.cstr());
 
     Self::vector<SearchQuery> query_items;
     size_t key_delimiter = search_query.find('=');
@@ -389,7 +404,10 @@ void *handle_request(void *talkSocket) {
         key_delimiter = search_query.find('=');
     }
 
+    SPDLOG_INFO("[main] parsed query_items={}", query_items.size());
+
     if (action == "GET" && SafePath(path.cstr())) {
+        SPDLOG_INFO("[main] valid GET path");
 
         for (size_t i = 0; i < query_items.size(); ++i) {
             if (query_items[i].key == "q") {
@@ -405,7 +423,10 @@ void *handle_request(void *talkSocket) {
 
                 Self::string query = UnencodeUrlEncoding(value.substr(0));
 
+                SPDLOG_INFO("[main] decoded query='{}'", query.cstr());
+
                 std::vector<Self::string> index_chunk_files = get_index_chunk_files();
+                SPDLOG_INFO("[main] chunk files found={}", index_chunk_files.size());
 
                 std::vector<ChunkSearchTask> thread_args;
                 thread_args.reserve(index_chunk_files.size());
@@ -419,38 +440,58 @@ void *handle_request(void *talkSocket) {
 
                 std::vector<pthread_t> threads(thread_args.size());
                 for (size_t chunk_idx = 0; chunk_idx < thread_args.size(); ++chunk_idx) {
+                    SPDLOG_INFO("[main] launching worker {} chunk={}", chunk_idx,
+                                thread_args[chunk_idx].chunk_path.cstr());
                     pthread_create(&threads[chunk_idx], nullptr, worker_thread,
                                    &thread_args[chunk_idx]);
                 }
 
                 for (size_t chunk_idx = 0; chunk_idx < threads.size(); ++chunk_idx) {
                     pthread_join(threads[chunk_idx], nullptr);
+                    SPDLOG_INFO("[main] joined worker {}", chunk_idx);
                 }
 
+                size_t successful_tasks = 0;
+                size_t total_matches = 0;
                 for (const auto &task : thread_args) {
                     if (task.success) {
+                        successful_tasks++;
+                        total_matches += task.matched_docs;
                         // TODO: aggregate results from threads and write to response
                     }
                 }
 
+                SPDLOG_INFO("[main] workers done success={}/{} total_matches={}", successful_tasks,
+                            thread_args.size(), total_matches);
+
+                Self::string body = "Todo: give the results from the ranker";
+
                 Self::string response;
-                size_t size = 0;
                 response += "HTTP/1.1 200 OK\r\n";
-                response += "Content-Type: " + Self::string(".json") + "\r\n";
-                response += "Content-Length: " + to_string(size) + "\r\n";
+                response += "Content-Type: text/plain\r\n";
+                response += "Content-Length: " + to_string(body.size()) + "\r\n";
+                response += "Access-Control-Allow-Origin: *\r\n";
                 response += "Connection: close\r\n\r\n";
+                response += body;
 
                 sendall(talkSocketId, response);
+                SPDLOG_INFO("[main] response sent bytes={}", response.size());
                 break;
             }
         }
+    } else {
+        SPDLOG_INFO("[main] rejected request action/path");
     }
 
     close(talkSocketId);
+    SPDLOG_INFO("[main] closed socket={}", talkSocketId);
     return nullptr;
 }
 
 int main(int argc, char **argv) {
+    spdlog::set_pattern("[%H:%M:%S.%e] [%^%l%$] %v");
+    spdlog::set_level(spdlog::level::debug);
+
     if (argc != 3) {
         cerr << "Usage:  " << argv[0] << " port rootdirectory" << endl;
         return 1;
@@ -494,8 +535,9 @@ int main(int argc, char **argv) {
     }
 
     while (true) {
-
+        SPDLOG_INFO("[main] listening for incoming requests on port {}", port);
         talkSocket = accept(listenSocket, NULL, NULL);
+        SPDLOG_INFO("[main] request received on socket {}", talkSocket);
 
         int *arg_socket = new int;
         *arg_socket = talkSocket;

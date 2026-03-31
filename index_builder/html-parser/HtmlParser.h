@@ -13,7 +13,7 @@ class Link {
     Self::string URL;
     Self::vector<Self::string> anchorText;
 
-    Link(Self::string URL) : URL(URL) {}
+    Link(Self::string URL) : URL(std::move(URL)) {}
 };
 
 class HtmlParser {
@@ -91,8 +91,6 @@ class HtmlParser {
         char prev_char;
         const char *p = buffer;
 
-        auto isWhiteSpace = [](char c) { return ws_table[static_cast<unsigned char>(c)]; };
-
         auto advToTokenEnd = [&](const char *&c) {
             while (c < end && !(in_tag && *c == '>') && *c != '<' &&
                    !ws_table[static_cast<unsigned char>(*c)])
@@ -148,7 +146,7 @@ class HtmlParser {
                     (curr_action == DesiredAction::Embed || curr_action == DesiredAction::Base))
                     in_link = false;
             }
-            if (isWhiteSpace(*p) || *p == '<')
+            if (ws_table[static_cast<unsigned char>(*p)] || *p == '<')
                 continue;
 
             if (prev_char == '<') {
@@ -270,11 +268,11 @@ class HtmlParser {
                     p = url_end + 1;
 
                     if (curr_action == DesiredAction::Base) {
-                        base = std::string(url_start, url_end - url_start);
+                        base = Self::string(url_start, url_end - url_start);
                     } else {
                         if (isValidUrl(url_start, url_end)) {
                             url_detected = true;
-                            links.emplaceBack(std::string(url_start, url_end - url_start));
+                            links.emplaceBack(Self::string(url_start, url_end - url_start));
                         }
                     }
                 } else {

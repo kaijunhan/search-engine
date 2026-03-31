@@ -533,6 +533,153 @@ void testLinkTierListToString() {
 }
 
 // -----------------------------------------------------------------------
+// ParsedURL test
+// -----------------------------------------------------------------------
+
+void test_basic_https() {
+    Self::string url("https://www.google.com/path?query=value");
+    ParsedUrl parsed(url);
+    assert(parsed.valid);
+    assert(parsed.service == Self::string_view("https"));
+    assert(parsed.host == Self::string_view("www.google.com"));
+    assert(parsed.port == Self::string_view("443"));
+    assert(parsed.path == Self::string_view("path"));
+    assert(parsed.queries == Self::string_view("query=value"));
+    printf("test_basic_https passed\n");
+}
+
+void test_basic_http() {
+    Self::string url("http://example.com/index.html");
+    ParsedUrl parsed(url);
+    assert(parsed.valid);
+    assert(parsed.service == Self::string_view("http"));
+    assert(parsed.host == Self::string_view("example.com"));
+    assert(parsed.port == Self::string_view("80"));
+    assert(parsed.path == Self::string_view("index.html"));
+    assert(parsed.queries == Self::string_view(""));
+    printf("test_basic_http passed\n");
+}
+
+void test_explicit_port() {
+    Self::string url("https://example.com:8080/resource");
+    ParsedUrl parsed(url);
+    assert(parsed.valid);
+    assert(parsed.host == Self::string_view("example.com"));
+    assert(parsed.port == Self::string_view("8080"));
+    assert(parsed.path == Self::string_view("resource"));
+    assert(parsed.queries == Self::string_view(""));
+    printf("test_explicit_port passed\n");
+}
+
+void test_no_path() {
+    Self::string url("https://example.com");
+    ParsedUrl parsed(url);
+    assert(parsed.valid);
+    assert(parsed.host == Self::string_view("example.com"));
+    assert(parsed.port == Self::string_view("443"));
+    assert(parsed.path == Self::string_view(""));
+    assert(parsed.queries == Self::string_view(""));
+    printf("test_no_path passed\n");
+}
+
+void test_no_query() {
+    Self::string url("https://example.com/path/to/resource");
+    ParsedUrl parsed(url);
+    assert(parsed.valid);
+    assert(parsed.path == Self::string_view("path/to/resource"));
+    assert(parsed.queries == Self::string_view(""));
+    printf("test_no_query passed\n");
+}
+
+void test_multiple_queries() {
+    Self::string url("https://example.com/search?q=hello&lang=en&page=2");
+    ParsedUrl parsed(url);
+    assert(parsed.valid);
+    assert(parsed.path == Self::string_view("search"));
+    assert(parsed.queries == Self::string_view("q=hello&lang=en&page=2"));
+    printf("test_multiple_queries passed\n");
+}
+
+void test_short_hostname() {
+    Self::string url("https://t.co/abc");
+    ParsedUrl parsed(url);
+    assert(parsed.valid);
+    assert(parsed.host == Self::string_view("t.co"));
+    assert(parsed.path == Self::string_view("abc"));
+    printf("test_short_hostname passed\n");
+}
+
+void test_malformed_no_scheme() {
+    Self::string url("www.google.com/path");
+    ParsedUrl parsed(url);
+    assert(!parsed.valid);
+    printf("test_malformed_no_scheme passed\n");
+}
+
+void test_malformed_no_slashes() {
+    Self::string url("https:example.com/path");
+    ParsedUrl parsed(url);
+    assert(!parsed.valid);
+    printf("test_malformed_no_slashes passed\n");
+}
+
+void test_explicit_port_with_query() {
+    Self::string url("http://api.example.com:3000/v1/users?id=42&active=true");
+    ParsedUrl parsed(url);
+    assert(parsed.valid);
+    assert(parsed.host == Self::string_view("api.example.com"));
+    assert(parsed.port == Self::string_view("3000"));
+    assert(parsed.path == Self::string_view("v1/users"));
+    assert(parsed.queries == Self::string_view("id=42&active=true"));
+    printf("test_explicit_port_with_query passed\n");
+}
+
+void test_trailing_slash() {
+    Self::string url("https://www.vanderbilt.edu/postdoc/current-opportunities/");
+    ParsedUrl parsed(url);
+    assert(parsed.valid);
+    assert(parsed.host == Self::string_view("www.vanderbilt.edu"));
+    assert(parsed.path == Self::string_view("postdoc/current-opportunities/"));
+    assert(parsed.queries == Self::string_view(""));
+    printf("test_trailing_slash passed\n");
+}
+
+void test_html_encoded_query() {
+    Self::string url("https://fairwayjockey.com/collections/"
+                     "golf-clubs?utm_source=golfcom&#038;utm_medium=homepage");
+    ParsedUrl parsed(url);
+    assert(parsed.valid);
+    assert(parsed.host == Self::string_view("fairwayjockey.com"));
+    assert(parsed.path == Self::string_view("collections/golf-clubs"));
+    assert(!parsed.queries.empty());
+    printf("test_html_encoded_query passed\n");
+}
+
+void test_hyphenated_path() {
+    Self::string url("https://www.ntu.edu.sg/news/detail/"
+                     "ntu-and-uob-launch-innovation-hub-to-spark-90-start-ups-in-five-years");
+    ParsedUrl parsed(url);
+    assert(parsed.valid);
+    assert(parsed.host == Self::string_view("www.ntu.edu.sg"));
+    assert(
+        parsed.path ==
+        Self::string_view(
+            "news/detail/ntu-and-uob-launch-innovation-hub-to-spark-90-start-ups-in-five-years"));
+    assert(parsed.queries == Self::string_view(""));
+    printf("test_hyphenated_path passed\n");
+}
+
+void test_html_file_path() {
+    Self::string url("https://registrar.berkeley.edu/Registration/feesched.html");
+    ParsedUrl parsed(url);
+    assert(parsed.valid);
+    assert(parsed.host == Self::string_view("registrar.berkeley.edu"));
+    assert(parsed.path == Self::string_view("Registration/feesched.html"));
+    assert(parsed.queries == Self::string_view(""));
+    printf("test_html_file_path passed\n");
+}
+
+// -----------------------------------------------------------------------
 // main
 // -----------------------------------------------------------------------
 
@@ -590,6 +737,23 @@ int main() {
 
     // Misc
     testLinkTierListToString();
+
+    // ParsedUrl tests
+    test_basic_https();
+    test_basic_http();
+    test_explicit_port();
+    test_no_path();
+    test_no_query();
+    test_multiple_queries();
+    test_short_hostname();
+    test_malformed_no_scheme();
+    test_malformed_no_slashes();
+    test_explicit_port_with_query();
+    test_trailing_slash();
+    test_html_encoded_query();
+    test_hyphenated_path();
+    test_html_file_path();
+    printf("\nAll ParsedUrl tests passed!\n");
 
     cout << "All types tests passed!\n";
     return 0;
