@@ -586,10 +586,3 @@ int main(int argc, char **argv) {
 
     close(listenSocket);
 }
-
-// For testing purposes; delete later
-// int main(){
-//     Self::string query = "+(cat OR \"red fox\") AND -(dog || wolf) bird \"polar bear\"";
-//     Self::string chunk_loc = "./storage/working/index/index_chunk000.dat";
-//     ConstraintSolver cs(query, chunk_loc);
-// }
