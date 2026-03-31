@@ -22,6 +22,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include <vector>
+#include "ranker.h"
 
 using std::cerr;
 using std::endl;
@@ -319,6 +320,8 @@ void *worker_thread(void *arg) {
     SPDLOG_INFO("[worker] starting chunk={} query='{}'", task->chunk_path.cstr(),
                 task->query.cstr());
 
+    //start_query();
+    
     ConstraintSolver constraint_solver(task->query, task->chunk_path);
     if (!constraint_solver.isValid()) {
         SPDLOG_INFO("[worker] invalid query/chunk for chunk={}", task->chunk_path.cstr());

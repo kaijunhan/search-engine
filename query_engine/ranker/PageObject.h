@@ -1,3 +1,5 @@
+#pragma once
+
 #include "types.h"
 #include <VectorLib.h>
 #include <index_views.h>
