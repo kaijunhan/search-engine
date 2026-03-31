@@ -260,34 +260,9 @@ std::vector<Self::string> get_index_chunk_files() {
         return stat(path.cstr(), &st) == 0 && S_ISDIR(st.st_mode);
     };
 
-    std::vector<Self::string> storage_roots = {
-        Self::string(RootDirectory) + "/storage",
-        Self::string(RootDirectory) + "/../storage",
+    std::vector<Self::string> directories = {
+        Self::string(RootDirectory) + "/storage/working/index",
     };
-
-    std::vector<Self::string> directories;
-
-    for (const Self::string &storage_root : storage_roots) {
-        Self::string working_folder = storage_root + "/working";
-
-        if (!is_directory(working_folder)) {
-            continue;
-        }
-
-        std::vector<Self::string> tier_folders = {
-            working_folder + "/A_tier",
-            working_folder + "/B_tier",
-            working_folder + "/C_tier",
-            working_folder + "/D_tier",
-            working_folder + "/S_tier", 
-        };
-
-        for (const auto &tier_folder : tier_folders) {
-            if (is_directory(tier_folder)) {
-                directories.push_back(tier_folder);
-            }
-        }
-    }
 
     for (const auto &dir_path : directories) {
         DIR *dir = opendir(dir_path.cstr());
@@ -301,7 +276,7 @@ std::vector<Self::string> get_index_chunk_files() {
                 continue;
             }
 
-            if (strncmp(entry->d_name, "chunk_", 6) != 0) {
+            if (strncmp(entry->d_name, "index_chunk", 11) != 0) {
                 continue;
             }
 
