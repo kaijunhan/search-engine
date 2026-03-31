@@ -296,6 +296,13 @@ Self::string gzip_decompress(Self::string &buff) {
     return decompressed;
 }
 
+bool isRedirect(const Self::string& response_header){
+    return response_header.find("301 Moved Permanently") != Self::string::npos ||
+        response_header.find("302 Found") != Self::string::npos ||
+        response_header.find("302 Moved Temporarily") != Self::string::npos ||
+        response_header.find("307 Temporary Redirect") != Self::string::npos;
+}
+
 CrawlResult SocketWrapper::recvData() {
     static constexpr auto avg_header_len = 1024;
     Self::string response_header;
