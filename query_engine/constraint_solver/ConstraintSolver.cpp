@@ -2,17 +2,21 @@
 
 ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string &chunk_path)
     : root(UniquePtr<ISR>()), docEndISR(UniquePtr<DocEndISR>()), valid(false), 
-      index_view(chunk_path), index_view_path(chunk_path) {
-    const DictionaryView &dict = index_view.getDictionaryView();
+      index_view_path(chunk_path), index_view(Self::SharedPtr<IndexChunkView>::make(chunk_path)) {
+
+    std::cout << index_view->getLinksView().getUrl(50) << std::endl;
+    const DictionaryView &dict = index_view->getDictionaryView();
+    if (!(docEndISR = UniquePtr<DocEndISR>::make(dict.openDocEndISR()))) {
+        std::cerr << "Unable to create end doc isr." << std::endl;
+        return;
+    }
+
     std::optional<Self::UniquePtr<ISR>> isr = QueryCompiler::compileISR(query, dict);
     if (!isr) {
+        std::cerr << "Unable to create root isr." << std::endl;
         return;
     }
     root = std::move(isr.value());
-
-    if (!(docEndISR = UniquePtr<DocEndISR>::make(dict.openDocEndISR()))) {
-        return;
-    }
     root->seek(0);
     setCurrentDocument();
 }
@@ -32,7 +36,7 @@ std::optional<Self::UniquePtr<PageObject>> ConstraintSolver::getNextDocument() {
     setCurrentDocument();
 
     return std::move(UniquePtr<PageObject>::make(
-        std::move(IndexChunkView(index_view_path)),
+        index_view,
         doc_id,
         prev_start, 
         stop_pos

@@ -27,8 +27,6 @@ using std::cerr;
 using std::endl;
 using std::to_string;
 
-Self::string query = "+(cat OR \"red fox\") AND -(dog || wolf) bird \"polar bear\"";
-
 Self::vector<Self::string> index_locations;
 
 // curl -v "http://127.0.0.1:8080/search?q=cat+bird"
@@ -46,7 +44,13 @@ struct ChunkSearchTask {
     size_t matched_docs = 0;
     bool success = false;
     Self::string query;
-    std::vector<IndexedLinkView> matches;
+    std::vector<Self::UniquePtr<PageObject>> matches;
+
+    ChunkSearchTask() = default;
+    ChunkSearchTask(ChunkSearchTask&&) noexcept = default;
+    ChunkSearchTask& operator=(ChunkSearchTask&&) noexcept = default;
+    ChunkSearchTask(const ChunkSearchTask&) = delete;
+    ChunkSearchTask& operator=(const ChunkSearchTask&) = delete;
 };
 
 struct RankedDocument {
@@ -471,11 +475,9 @@ void *handle_request(void *talkSocket) {
                         successful_tasks++;
                         total_matches += task.matched_docs;
                         for (const auto &doc : task.matches) {
-                            const float score = doc.data->score(doc.link);
-
                             RankedDocument ranked;
-                            ranked.url = doc.getLink();
-                            ranked.static_score = score;
+                            ranked.url = doc->getLink();
+                            ranked.static_score = doc->get_static_score();
                             ranked_documents.push_back(std::move(ranked));
                         }
                     }
@@ -600,3 +602,11 @@ int main(int argc, char **argv) {
 
     close(listenSocket);
 }
+
+
+// For testing purposes; delete later
+// int main(){
+//     Self::string query = "+(cat OR \"red fox\") AND -(dog || wolf) bird \"polar bear\"";
+//     Self::string chunk_loc = "./storage/working/index/index_chunk000.dat";
+//     ConstraintSolver cs(query, chunk_loc);
+// }

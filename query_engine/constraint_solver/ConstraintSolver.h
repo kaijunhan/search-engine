@@ -5,6 +5,7 @@
 #include "index_views.h"
 #include "leaf_ISR.h"
 #include "smart_ptr.h"
+#include "shared_ptr.h"
 #include "types.h"
 #include <cassert>
 #include <optional>
@@ -28,7 +29,7 @@ class ConstraintSolver {
   private:
     Self::UniquePtr<ISR> root;
     Self::UniquePtr<DocEndISR> docEndISR;
-    IndexChunkView index_view;
+    Self::SharedPtr<IndexChunkView> index_view;
     Self::string index_view_path;
     WordPosition start_pos = 0;
     WordPosition stop_pos = 0;

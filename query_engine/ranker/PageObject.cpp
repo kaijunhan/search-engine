@@ -53,7 +53,7 @@ uint32_t PageObject::calculate_dynamic_score(const Self::string& query) {
     // Create representation of posting lists in the query
     for (size_t i = 0; i < words.size(); ++i) {
 
-        auto isr_result = index.getDictionaryView().openISR(words[i].data());
+        auto isr_result = index->getDictionaryView().openISR(words[i].data());
         if (isr_result.has_value()) {
 
             WordISR word_isr = isr_result.value();
@@ -109,6 +109,7 @@ uint32_t PageObject::calculate_dynamic_score(const Self::string& query) {
 }
 
 uint32_t PageObject::calculate_static_score() {
+    const StaticRankingData static_data = *link_view.data;
     // TODO
     return 0;
 }
@@ -119,11 +120,6 @@ uint32_t PageObject::calculate_score(const Self::string& query) {
     }
 
     // TODO: Can make this a linear combination
-    return static_score + dynamic_score;
-}
-
-
-uint32_t PageObject::get_score() {
-    // TODO
-    return 0;
+    score = static_score + dynamic_score;
+    return score;
 }
