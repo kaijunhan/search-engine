@@ -83,16 +83,6 @@ void IndexChunkWriter::write(const Self::string &folder) {
     writeAnchorDictionary(folder);
     // NOTE: write anchor before links, links is committing and changes internal state
     writeLinks(folder);
-    reset();
-}
-
-void IndexChunkWriter::reset() {
-    num_tokens = 0;
-    doc_ends = DocEndPostingList();
-    indexed_links.clear();
-    accumulated_data.clear();
-    anchor_text_check.clear();
-    inverted_word_index.clear();
 }
 
 void IndexChunkWriter::writeLinks(const Self::string &folder) {

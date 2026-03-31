@@ -38,11 +38,6 @@ class IndexChunkWriter {
      */
     void write(const Self::string &folder);
 
-    /**
-     * Clear contents
-     */
-    void reset();
-
   private:
     struct AccumulatedLinkData {
         static inline const uint32_t expected_anchor_phrases_per_link = 16;

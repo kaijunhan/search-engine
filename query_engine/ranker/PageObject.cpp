@@ -23,7 +23,7 @@ size_t bin_search(const Self::vector<WordPosition> &container, WordPosition targ
     return container[right];
 }
 
-uint32_t PageObject::calculate_dynamic_score(const Self::string &query) {
+uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
 
     /*
     When calculating distance, it will be normalized off of the length of
@@ -108,18 +108,20 @@ uint32_t PageObject::calculate_dynamic_score(const Self::string &query) {
            ((num_non_rarest_words_in_doc + 1) / (float)words.size());
 }
 
-uint32_t PageObject::calculate_static_score() {
-    const StaticRankingData static_data = *link_view.data;
+uint32_t PageObject::calculate_static_score() const {
+    const StaticRankingData static_data = *get_link_data().data;
     // TODO
     return 0;
 }
 
-uint32_t PageObject::calculate_score(const Self::string &query) {
-    if (!dynamic_score) {
-        dynamic_score = calculate_dynamic_score(query);
-    }
+uint32_t PageObject::calculate_score(const Self::string &query) const {
+    // // TODO: Can make this a linear combination
+    // return calculate_static_score() + calculate_dynamic_score(query);
 
-    // TODO: Can make this a linear combination
-    score = static_score + dynamic_score;
-    return score;
+    // For now just return static score for testing
+    return calculate_static_score();
+}
+
+IndexedLinkView PageObject::get_link_data() const {
+    return index->getLinksView().getUrl(doc_id);
 }

@@ -5,7 +5,6 @@
 #include "HtmlTags.h"
 #include "StringLib.h"
 #include "VectorLib.h"
-#include <array>
 #include <cstdint>
 
 class Link {
@@ -13,8 +12,30 @@ class Link {
     Self::string URL;
     Self::vector<Self::string> anchorText;
 
-    Link(Self::string URL) : URL(std::move(URL)) {}
+    Link(Self::string &&URL) : URL(std::move(URL)) {}
 };
+
+// NOTE: this provides the fastest possible lookup time
+// other options include std::array, or manually defining all 256 entries
+// in release builds std::array and this are probably the same, but here
+// we explicitly incur near 0 overhead for [] accesses
+struct BoolTable {
+    bool data[256];
+    constexpr BoolTable() : data{} {}
+    __attribute__((always_inline)) constexpr bool operator[](unsigned char c) const {
+        return data[c];
+    }
+};
+
+static constexpr auto make_table = [](std::initializer_list<unsigned char> chars) {
+    BoolTable t{};
+    for (auto c : chars)
+        t.data[c] = true;
+    return t;
+};
+
+static constexpr BoolTable ws_table = make_table({'\t', '\n', '\v', '\f', '\r', ' '});
+static constexpr BoolTable ws_or_tag_table = make_table({'\t', '\n', '\v', '\f', '\r', ' ', '<'});
 
 class HtmlParser {
   public:
@@ -26,14 +47,13 @@ class HtmlParser {
     Self::vector<Self::string> description; // TODO: parse this
     Self::string base;
 
-    static inline const uint32_t average_num_words_per_page = 2048;
-
     // NOTE: we only parse if:
     // - its a valid title (ASCII only words)
     // - title length is < UINT8_MAX
     // - all words < UINT8_MAX
     HtmlParser(const char *buffer, size_t length) : valid(false), original_html_size(length) {
-        words.reserve(average_num_words_per_page);
+        words.reserve(length / 8);
+        titleWords.reserve(32);
         // NOTE: we must init all the vectors before we can call parse
         valid = parse(buffer, length) && (words.size() > 0 || titleWords.size() > 0);
         // TODO: is there a better way to count unique words? Store only as a hashset as opposed to
@@ -69,16 +89,6 @@ class HtmlParser {
         if (length == 0) {
             return false;
         }
-        static constexpr auto ws_table = []() {
-            std::array<bool, 256> t{};
-            t['\t'] = true;
-            t['\n'] = true;
-            t['\v'] = true;
-            t['\f'] = true;
-            t['\r'] = true;
-            t[' '] = true;
-            return t;
-        }();
 
         bool in_link = false;
         bool in_title = false;
@@ -92,16 +102,16 @@ class HtmlParser {
         const char *p = buffer;
 
         auto advToTokenEnd = [&](const char *&c) {
-            while (c < end && !(in_tag && *c == '>') && *c != '<' &&
-                   !ws_table[static_cast<unsigned char>(*c)])
+            while (c < end && !(in_tag && *c == '>') &&
+                   !ws_or_tag_table[static_cast<unsigned char>(*c)])
                 ++c;
         };
         auto advToWordEnd = [&](const char *&c) {
-            while (c < end && *c != '<' && !ws_table[static_cast<unsigned char>(*c)])
+            while (c < end && !ws_or_tag_table[static_cast<unsigned char>(*c)])
                 ++c;
         };
         auto advToWordEndValid = [&](const char *&c) {
-            while (c < end && *c != '<' && !ws_table[static_cast<unsigned char>(*c)]) {
+            while (c < end && !ws_or_tag_table[static_cast<unsigned char>(*c)]) {
                 if (static_cast<int>(*c) >= 128) {
                     // https://www.asciitable.com/
                     // we only support regular ASCII

@@ -18,21 +18,19 @@ class ConstraintSolver {
     // Input: DocBoundaries object to be overwritten
     // Modifies: changes internal state to point to next doc
     // Returns: returns current doc if it exists (before internal state was changed)
-    std::optional<Self::UniquePtr<PageObject>> getNextDocument();
-
-    ~ConstraintSolver() = default;
+    Self::UniquePtr<PageObject> getNextDocument();
 
     bool isValid() { return valid; }
 
   private:
+    WordPosition start_pos;
+    WordPosition stop_pos;
+    DocumentNumber doc_id;
+    bool valid;
+    
     Self::UniquePtr<ISR> root;
     Self::UniquePtr<DocEndISR> docEndISR;
     Self::SharedPtr<IndexChunkView> index_view;
-    Self::string index_view_path;
-    WordPosition start_pos = 0;
-    WordPosition stop_pos = 0;
-    DocumentNumber doc_id = 0;
-    bool valid = false;
 
     // Updates internal state (valid and doc info) to match state of root isr
     void setCurrentDocument();
