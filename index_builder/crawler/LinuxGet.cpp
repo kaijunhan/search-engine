@@ -296,11 +296,16 @@ Self::string gzip_decompress(Self::string &buff) {
     return decompressed;
 }
 
-bool isRedirect(const Self::string& response_header){
-    return response_header.find("301 Moved Permanently") != Self::string::npos ||
-        response_header.find("302 Found") != Self::string::npos ||
-        response_header.find("302 Moved Temporarily") != Self::string::npos ||
-        response_header.find("307 Temporary Redirect") != Self::string::npos;
+Self::string HttpResponseCodeString(HttpResponseCode code) {
+    switch (code) {
+        case HttpResponseCode::NONE: return "Unknown";
+        case HttpResponseCode::OK: return "200";
+        case HttpResponseCode::MOVED_PERMANENTLY: return "301";
+        case HttpResponseCode::MOVED_TEMPORARILY: return "302";
+        case HttpResponseCode::SEE_OTHER: return "303";
+        case HttpResponseCode::TEMPORARY_REDIRECT: return "307";
+        default: return "Unknown";
+    }
 }
 
 CrawlResult SocketWrapper::recvData() {
@@ -326,16 +331,19 @@ CrawlResult SocketWrapper::recvData() {
     }
 
     switch (parsed_header.status_code) {
-    case HttpResponseCode::NONE:
-        return {CrawlResult::Type::Error, Self::string("could not parse HTTP status code")};
-    case HttpResponseCode::MOVED_PERMANENTLY:
-        if (!parsed_header.location.empty()) {
-            return {CrawlResult::Type::Redirect, Self::string(parsed_header.location)};
-        }
-        return {CrawlResult::Type::Error,
-                Self::string("301 received but no Location header found")};
-    case HttpResponseCode::OK:
-        break;
+        case HttpResponseCode::NONE:
+            return {CrawlResult::Type::Error, Self::string("could not parse HTTP status code")};
+        case HttpResponseCode::MOVED_PERMANENTLY:
+        case HttpResponseCode::MOVED_TEMPORARILY:
+        case HttpResponseCode::TEMPORARY_REDIRECT:
+        case HttpResponseCode::SEE_OTHER:
+            if (!parsed_header.location.empty()) {
+                return {CrawlResult::Type::Redirect, Self::string(parsed_header.location)};
+            }
+            return {CrawlResult::Type::Error,
+                HttpResponseCodeString(parsed_header.status_code) + " received but no Location header found"};
+        case HttpResponseCode::OK:
+            break;
     }
 
     // We have 200 OK at this point

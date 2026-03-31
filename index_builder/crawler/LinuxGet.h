@@ -38,6 +38,9 @@ enum class HttpResponseCode : uint16_t {
     NONE = 0,
     OK = 200,
     MOVED_PERMANENTLY = 301,
+    MOVED_TEMPORARILY = 302,
+    SEE_OTHER = 303,
+    TEMPORARY_REDIRECT = 307,
 };
 
 struct HttpHeaderParser {
