@@ -67,8 +67,6 @@ class HtmlParser {
         char prev_char;
         const char *p = buffer;
 
-        auto isWhiteSpace = [](char c) { return ws_table[static_cast<unsigned char>(c)]; };
-
         auto advToTokenEnd = [&](const char *&c) {
             while (c < end && !(in_tag && *c == '>') && *c != '<' &&
                    !ws_table[static_cast<unsigned char>(*c)])
@@ -124,7 +122,7 @@ class HtmlParser {
                     (curr_action == DesiredAction::Embed || curr_action == DesiredAction::Base))
                     in_link = false;
             }
-            if (isWhiteSpace(*p) || *p == '<')
+            if (ws_table[static_cast<unsigned char>(*p)] || *p == '<')
                 continue;
 
             if (prev_char == '<') {

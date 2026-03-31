@@ -135,7 +135,7 @@ class ParsedUrl {
     Self::string_view path; // this path does NOT contain queries
     Self::string_view queries;
 
-    // we use this instead of 4 strings for single allocation (new/delete) speed
+    // we use this instead of 5 strings for single allocation (new/delete) speed
     ParsedUrl(const Self::string &url)
         : valid(false), buf(Self::UniquePtr<char[]>::make(url.size() + 1)) {
         memcpy(buf.get(), url.cstr(), url.size() + 1);
@@ -154,7 +154,7 @@ class ParsedUrl {
     /**
      * Creates a null-terminated view of each part
      * https://www.google.com:8080/resouceA?query=value
-     *      ^       host     ^port^  path  ^  queries
+     * servc^       host     ^port^  path  ^  queries
      * these values are replaced with '\0'
      */
     bool parse(size_t url_len) {
