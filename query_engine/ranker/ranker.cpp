@@ -50,15 +50,14 @@ QueryRanker::QueryRanker(Self::string &query) {
     TokenStream stream(query);
     Self::string token;
 
-    // TokenStream does not yet have empty or TryToTakeNonWord; commented out so it can compile for
-    // now while(!stream.empty()) {
-    //     if(stream.TryToTakeWord(token)) {
-    //         flattened_query += token;
-    //         flattened_query += " ";
-    //     } else {
-    //         stream.TryToTakeNonWord(token);
-    //     }
-    // }
+    while(!stream.empty()) {
+        if(stream.TryToTakeWord(token)) {
+            flattened_query += token;
+            flattened_query += " ";
+        } else {
+            stream.TryToTakeNonWord(token);
+        }
+    }
 
     pthread_t populate_thread;
     /*

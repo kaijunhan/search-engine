@@ -4,7 +4,6 @@ ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string
     : root(UniquePtr<ISR>()), docEndISR(UniquePtr<DocEndISR>()), valid(false),
       index_view_path(chunk_path), index_view(Self::SharedPtr<IndexChunkView>::make(chunk_path)) {
 
-    std::cout << index_view->getLinksView().getUrl(50) << std::endl;
     const DictionaryView &dict = index_view->getDictionaryView();
     if (!(docEndISR = UniquePtr<DocEndISR>::make(dict.openDocEndISR()))) {
         std::cerr << "Unable to create end doc isr." << std::endl;

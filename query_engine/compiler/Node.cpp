@@ -164,6 +164,7 @@ Self::string Phrase::debugString(size_t indent) const {
 std::optional<UniquePtr<ISR>> SearchWord::genISR(const DictionaryView &dict) const {
     auto isr = dict.openISR(text.cstr());
     if (!isr) {
+        std::cerr << "Failed to open ISR for " << text << std::endl;
         return std::nullopt;
     }
     return UniquePtr<WordISR>::make(std::move(*isr));

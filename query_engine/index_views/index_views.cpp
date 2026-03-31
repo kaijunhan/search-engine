@@ -9,10 +9,12 @@
 
 std::optional<WordISR> DictionaryView::openISR(const char *token) const {
     if (!inverted_index_blob) {
+        std::cerr << "Error: inverted_index_blob is nullptr" << std::endl;
         return std::nullopt;
     }
     const Self::GenericSerialTuple *tuple = inverted_index_blob->Find(token);
     if (!tuple) {
+        std::cerr << "Error: inverted_index_blob does not contain " << token << std::endl;
         return std::nullopt;
     }
 
