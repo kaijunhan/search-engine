@@ -7,6 +7,7 @@
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
+#include <cxxopts.hpp>
 #include <dirent.h>
 #include <fcntl.h>
 #include <fstream>
@@ -61,7 +62,7 @@ struct RankedDocument {
 
 static constexpr uint32_t INDEX_CHUNK_MAGIC = 0x0498EEC5;
 
-char *RootDirectory;
+Self::string RootDirectory;
 
 //  Multipurpose Internet Mail Extensions (MIME) types
 
@@ -268,7 +269,7 @@ std::vector<Self::string> get_index_chunk_files() {
     };
 
     std::vector<Self::string> directories = {
-        Self::string(RootDirectory) + "/storage/working/index",
+        RootDirectory + "/storage/working/index",
     };
 
     for (const auto &dir_path : directories) {
@@ -517,22 +518,24 @@ int main(int argc, char **argv) {
     spdlog::set_pattern("[%H:%M:%S.%e] [%^%l%$] %v");
     spdlog::set_level(spdlog::level::debug);
 
-    if (argc != 3) {
-        cerr << "Usage:  " << argv[0] << " port rootdirectory" << endl;
-        return 1;
+    cxxopts::Options options("QueryEngine", "Serves search queries over HTTP");
+
+    options.add_options()
+        ("h,help", "Print help")
+        ("p,port", "Port to listen on", cxxopts::value<int>())
+        ("r,rootdirectory", "Project root directory", cxxopts::value<std::string>());
+    // clang-format on
+    auto parsed_options = options.parse(argc, argv);
+    if (parsed_options["help"].as<bool>()) {
+        std::cout << options.help() << endl;
+        return 0;
     }
 
-    int port = atoi(argv[1]);
-    RootDirectory = argv[2];
+    const auto port = parsed_options["port"].as<int>();
+    RootDirectory = parsed_options["rootdirectory"].as<std::string>();
 
-    char *r = RootDirectory;
-    if (*r) {
-        do
-            r++;
-        while (*r);
-        r--;
-        if (*r == '/')
-            *r = 0;
+    if (!RootDirectory.empty() && RootDirectory[RootDirectory.size() - 1] == '/') {
+        RootDirectory.popBack();
     }
 
     /*

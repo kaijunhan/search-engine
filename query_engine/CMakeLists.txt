@@ -8,6 +8,7 @@ add_executable(query main.cpp)
 target_link_libraries(query
     PUBLIC
         common
+    cxxopts::cxxopts
         compiler_lib
         isr_lib
         ranker_lib
