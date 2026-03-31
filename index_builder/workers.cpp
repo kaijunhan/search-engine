@@ -42,10 +42,10 @@ void *crawlerThread(void *arg) {
             auto &link = data->link;
             SPDLOG_INFO("[thread {}] crawling: [{}] dist={}", tid, link.cstr(), (int)dist);
 
-            auto crawl_result = crawler.crawl(link);
-            if (crawl_result.size() == 0) {
-                SPDLOG_INFO("[thread {}] crawl failed on [{}]: {}", tid, link.cstr(),
-                            crawler.failure_reason.cstr());
+            auto [type, crawl_result] = crawler.crawl(link);
+            if (type == CrawlResult::Type::Error) {
+                SPDLOG_WARN("[thread {}] crawl failed on [{}]: {}", tid, link.cstr(),
+                            crawl_result.cstr());
                 continue;
             }
 

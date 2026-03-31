@@ -21,8 +21,6 @@ class Crawler {
     Self::HashTable<Self::string_view, bool> ban_list;
 
   public:
-    Self::string failure_reason;
-
     Crawler()
         : ban_list([](const Self::string_view &a, const Self::string_view &b) { return a == b; },
                    [](const Self::string_view &key) { return strHash(key); }, num_file_extensions) {
@@ -46,5 +44,5 @@ class Crawler {
      * @EFFECTS: crawl specified link via HTTPS and TCP
      * @RETURNS: a buffer containing all of the contents of the HTML page crawled
      */
-    Self::string crawl(const Self::string &link);
+    CrawlResult crawl(const Self::string &link);
 };

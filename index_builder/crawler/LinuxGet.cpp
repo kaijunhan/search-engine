@@ -121,10 +121,7 @@ int SocketWrapper::send_wrapper(const void *dest, size_t n) {
 
 // FIXME: Got rid of initializer list, could this lead to performance overhead?
 // This just looks way cleaner if we use the functions that we have already defined.
-SocketWrapper::SocketWrapper(bool is_ssl_socket, Self::string &reason)
-    : is_ssl(is_ssl_socket), failure_reason(reason) {
-    socket_init();
-}
+SocketWrapper::SocketWrapper(bool is_ssl_socket) : is_ssl(is_ssl_socket) { socket_init(); }
 
 SocketWrapper::~SocketWrapper() { socket_shutdown(); }
 
@@ -141,7 +138,7 @@ bool SocketWrapper::connectToAddrInfo(addrinfo *address, const char *hostname) {
 
         int ret = connect(fd, curr_addr->ai_addr, curr_addr->ai_addrlen);
         if (ret < 0 && errno != EINPROGRESS) {
-            failure_reason = Self::string("connect failed: ") + Self::string(strerror(errno));
+            SPDLOG_WARN("[SocketWrapper] connect failed for {}: {}", hostname, strerror(errno));
             fcntl(fd, F_SETFL, flags);
             continue;
         }
@@ -149,7 +146,7 @@ bool SocketWrapper::connectToAddrInfo(addrinfo *address, const char *hostname) {
         if (ret != 0) {
             struct pollfd pfd{fd, POLLOUT, 0};
             if (poll(&pfd, 1, 3000) <= 0 || !(pfd.revents & POLLOUT)) {
-                failure_reason = "connect timed out";
+                SPDLOG_WARN("[SocketWrapper] connect timed out to {}", hostname);
                 fcntl(fd, F_SETFL, flags);
                 continue;
             }
@@ -157,7 +154,7 @@ bool SocketWrapper::connectToAddrInfo(addrinfo *address, const char *hostname) {
             socklen_t errlen = sizeof(err);
             getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &errlen);
             if (err != 0) {
-                failure_reason = Self::string("connect failed: ") + Self::string(strerror(err));
+                SPDLOG_WARN("[SocketWrapper] connect failed for {}: {}", hostname, strerror(err));
                 fcntl(fd, F_SETFL, flags);
                 continue;
             }
@@ -165,17 +162,15 @@ bool SocketWrapper::connectToAddrInfo(addrinfo *address, const char *hostname) {
         fcntl(fd, F_SETFL, flags);
 
         if (!is_ssl) {
-            failure_reason = "";
             return true;
         }
         int ssl_ret = SSL_connect(ssl);
         if (ssl_ret > 0) {
-            failure_reason = "";
             return true;
         }
         char err_buf[256];
         ERR_error_string_n(ERR_get_error(), err_buf, sizeof(err_buf));
-        failure_reason = Self::string("SSL handshake failed: ") + Self::string(err_buf);
+        SPDLOG_WARN("[SocketWrapper] SSL handshake failed for {}: {}", hostname, err_buf);
     }
     return false;
 }
@@ -188,7 +183,7 @@ bool SocketWrapper::sendData(const Self::string &data) {
         if (sent == -1) {
             if (errno == EINTR)
                 continue;
-            failure_reason = "Error while trying to send HTTP request";
+            SPDLOG_WARN("[SocketWrapper] send failed: {}", strerror(errno));
             return false;
         }
         total += sent;
@@ -203,13 +198,14 @@ int SocketWrapper::readHeaderOverflow(Self::string &buffer) {
         // recv in chunks -> faster
         int n = recv_wrapper(buf, sizeof(buf));
         if (n <= 0) {
-            failure_reason = "Error while receiving bytes for the \"header\" OR \"chunked\" data";
+            SPDLOG_WARN("[SocketWrapper] error while receiving header/chunked data: {}",
+                        strerror(errno));
             return -1;
         }
         buffer.append(buf, n); // unfortunately we have to search buffer and not buf since header
                                // can be read in different chunks
         if (buffer.size() > MAX_BYTES_ALLOWED) [[unlikely]] {
-            failure_reason = "Content Length exceeds MAX_BYTES_ALLOWED";
+            SPDLOG_WARN("[SocketWrapper] content length exceeds MAX_BYTES_ALLOWED");
             return -1;
         }
         // header can appear anywhere from [size - (n+3), size)
@@ -232,7 +228,7 @@ int SocketWrapper::readHeaderOverflow(Self::string &buffer) {
     return -1;
 }
 
-Self::string gzip_decompress(Self::string &buff, Self::string &failure_reason) {
+Self::string gzip_decompress(Self::string &buff) {
 
     int ret;
     unsigned have;
@@ -247,7 +243,7 @@ Self::string gzip_decompress(Self::string &buff, Self::string &failure_reason) {
 
     ret = inflateInit2(&strm, 16 + MAX_WBITS); // 16 + MAX_WBITS for gzip
     if (ret != Z_OK) {
-        failure_reason = "Error while decompressing Gzip";
+        SPDLOG_WARN("[gzip] error while decompressing gzip");
         return "";
     }
 
@@ -280,7 +276,7 @@ Self::string gzip_decompress(Self::string &buff, Self::string &failure_reason) {
             case Z_DATA_ERROR:
             case Z_MEM_ERROR:
                 inflateEnd(&strm);
-                failure_reason = "Memory Error while decompressing Gzip";
+                SPDLOG_WARN("[gzip] memory error while decompressing gzip");
                 return "";
             }
 
@@ -293,7 +289,7 @@ Self::string gzip_decompress(Self::string &buff, Self::string &failure_reason) {
     inflateEnd(&strm);
 
     if (decompressed.size() >= MAX_BYTES_ALLOWED) {
-        failure_reason = "size of unzipped file exceed MAX_BYTES_ALLOWED";
+        SPDLOG_WARN("[gzip] size of unzipped file exceeds MAX_BYTES_ALLOWED");
         return "";
     }
 
@@ -309,7 +305,7 @@ CrawlResult SocketWrapper::recvData() {
 
     int body_offset = readHeaderOverflow(response_header);
     if (body_offset < 0) {
-        return {};
+        return {CrawlResult::Type::Error, Self::string("error receiving header")};
     }
     // move the overflow body data if present
     // reserve more space than needed since we are gonna push in later anyways
@@ -318,31 +314,32 @@ CrawlResult SocketWrapper::recvData() {
                           response_header.size() - body_offset);
     response_header.resize(body_offset);
     HttpHeaderParser parsed_header(std::move(response_header));
+    if (!parsed_header.valid) {
+        return {CrawlResult::Type::Error, Self::string("could not parse HTTP response header")};
+    }
+
     if (parsed_header.status_code == HttpResponseCode::NONE) {
-        failure_reason = "Could not parse HTTP status code";
-        return {};
+        return {CrawlResult::Type::Error, Self::string("could not parse HTTP status code")};
     }
 
     if (parsed_header.status_code == HttpResponseCode::MOVED_PERMANENTLY) {
         if (!parsed_header.location.empty()) {
             return {CrawlResult::Type::Redirect, Self::string(parsed_header.location)};
         }
-        failure_reason =
-            "301 received but no Location header found, header was: " + parsed_header.header;
-        return {};
+        return {CrawlResult::Type::Error,
+                Self::string("301 received but no Location header found")};
     }
 
     if (parsed_header.status_code != HttpResponseCode::OK) {
-        failure_reason = "HTTP response was not \"OK\" or \"Moved Permanently\"";
-        return {};
+        return {CrawlResult::Type::Error,
+                Self::string("301 received but no Location header found")};
     }
 
     // We have 200 OK at this point
 
     // filter content by response type
     if (!parsed_header.content_type.startsWith("text/html")) {
-        failure_reason = "Content-Type was not .HTML";
-        return {};
+        return {CrawlResult::Type::Error, Self::string("content-type was not text/html")};
     }
 
     // special receiving for chunked/gzip encoding, takes priority over content-length
@@ -357,8 +354,8 @@ CrawlResult SocketWrapper::recvData() {
                 }
                 content_buffer.append(buf, n);
                 if (content_buffer.size() > MAX_BYTES_ALLOWED) {
-                    failure_reason = "Content Length exceeds MAX_BYTES_ALLOWED";
-                    return {};
+                    return {CrawlResult::Type::Error,
+                            Self::string("content length exceeds MAX_BYTES_ALLOWED")};
                 }
                 size_t size = content_buffer.size(); // we don't expect more data past 0\r\n\r\n so
                                                      // we can safely check last few bytes
@@ -398,8 +395,8 @@ CrawlResult SocketWrapper::recvData() {
                 ++i; // skip '\n'
 
                 if (i + chunk_size > content_buffer.size()) {
-                    failure_reason = "Chunked encoding: missing chunk data";
-                    return {};
+                    return {CrawlResult::Type::Error,
+                            Self::string("chunked encoding: missing chunk data")};
                 }
                 // move chunk_size amount of data to the right place
                 memmove(content_buffer.data() + write_index, content_buffer.data() + i, chunk_size);
@@ -408,10 +405,11 @@ CrawlResult SocketWrapper::recvData() {
             }
             content_buffer.resize(write_index);
             if (parsed_header.content_encoding == "gzip") {
-                auto decompressed = gzip_decompress(content_buffer, failure_reason);
-                if (!decompressed.empty())
+                auto decompressed = gzip_decompress(content_buffer);
+                if (!decompressed.empty()) {
                     return {CrawlResult::Type::Content, std::move(decompressed)};
-                return {};
+                }
+                return {CrawlResult::Type::Error, Self::string("gzip decompression failed")};
             }
             return {CrawlResult::Type::Content, std::move(content_buffer)};
 
@@ -424,26 +422,26 @@ CrawlResult SocketWrapper::recvData() {
             while ((n = recv_wrapper(buf, sizeof(buf))) > 0) {
                 content_buffer.append(buf, n);
                 if (content_buffer.size() > MAX_BYTES_ALLOWED) {
-                    failure_reason = "Content Length exceeds MAX_BYTES_ALLOWED";
-                    return {};
+                    return {CrawlResult::Type::Error,
+                            Self::string("content length exceeds MAX_BYTES_ALLOWED")};
                 }
             }
-            auto decoded = gzip_decompress(content_buffer, failure_reason);
+            auto decoded = gzip_decompress(content_buffer);
             if (!decoded.empty()) {
                 return {CrawlResult::Type::Content, std::move(decoded)};
             }
-            return {};
+            return {CrawlResult::Type::Error, Self::string("gzip decompression failed")};
         }
         // unsupported encoding
-        return {};
+        return {CrawlResult::Type::Error, Self::string("unsupported transfer encoding")};
     }
 
     // regular receiving with content-length specified
     if (parsed_header.content_length > 0) {
         auto content_length = parsed_header.content_length;
         if (content_length >= MAX_BYTES_ALLOWED) {
-            failure_reason = "Content-Length exceeds MAX_BYTES_ALLOWED";
-            return {};
+            return {CrawlResult::Type::Error,
+                    Self::string("content-length exceeds MAX_BYTES_ALLOWED")};
         }
         int bytes_recv = content_buffer.size(); // overflowed bytes from header
         content_buffer.resize(content_length);
@@ -455,28 +453,26 @@ CrawlResult SocketWrapper::recvData() {
         do {
             status = recv_wrapper(content_buffer.data() + bytes_recv, content_length - bytes_recv);
             if (status <= 0) {
-                failure_reason = "Error while parsing content body for standard transfer encoding";
-                return {};
+                return {CrawlResult::Type::Error, Self::string("error while parsing content body")};
             }
             bytes_recv += status;
         } while (bytes_recv < content_length);
 
         if (parsed_header.content_encoding == "gzip") {
-            auto res = gzip_decompress(content_buffer, failure_reason);
+            auto res = gzip_decompress(content_buffer);
             if (!res.empty()) {
                 return {CrawlResult::Type::Content, std::move(res)};
             }
-            return {};
+            return {CrawlResult::Type::Error, Self::string("gzip decompression failed")};
         }
         return {CrawlResult::Type::Content, std::move(content_buffer)};
     }
     // If the server doesn't specify content-length nor encoding, it probably wasn't that good a
     // server anyway -> can ignore
-    SPDLOG_WARN("[crawler] no Content-Length or Transfer-Encoding, cannot read body");
-    return {};
+    return {CrawlResult::Type::Error, Self::string("no Content-Length or Transfer-Encoding")};
 }
 
-void HttpHeaderParser::parse() {
+bool HttpHeaderParser::parse() {
     size_t i = 0;
     const size_t len = header.size();
 
@@ -484,7 +480,7 @@ void HttpHeaderParser::parse() {
     if (!(len >= 8 && header[0] == 'H' && header[1] == 'T' && header[2] == 'T' &&
           header[3] == 'P' && header[4] == '/' && header[5] == '1' && header[6] == '.')) {
         // we only support HTTP/1.X for now
-        return;
+        return false;
     }
     i += 9; // skip "HTTP/1.X "
 
@@ -495,7 +491,7 @@ void HttpHeaderParser::parse() {
             status_code = HttpResponseCode::MOVED_PERMANENTLY;
         }
     } else {
-        return;
+        return false;
     }
     i = i + 3;
 
@@ -506,9 +502,13 @@ void HttpHeaderParser::parse() {
     // parse header fields line by line
     while (i < len) {
         size_t line_start = i;
+        size_t colon = line_start;
 
         // find end of data in a line '\r'
         for (; i < len && header[i] != '\r'; ++i) {
+            if (colon == line_start && header[i] == ':') {
+                colon = i;
+            }
         };
 
         if (i == line_start) {
@@ -516,18 +516,11 @@ void HttpHeaderParser::parse() {
             //       ^ line_start must be here in this case
             break;
         }
-        size_t line_end = i;
 
-        if (i + 2 < len) {
-            // skip "\r\n" so next line_start is correct
-            i += 2;
-        }
-
-        // find colon separator
-        size_t colon = line_start;
-        for (; colon < line_end && header[colon] != ':'; ++colon) {
-        }
-        if (colon >= line_end) {
+        if (colon == line_start) {
+            if (i + 2 < len) {
+                i += 2;
+            }
             continue; // skip this line since no : found
         }
 
@@ -535,10 +528,15 @@ void HttpHeaderParser::parse() {
         to_lower(key_lower);
         size_t value_index = colon + 1;
         // skip leading spaces
-        for (; value_index < line_end && header[value_index] == ' '; ++value_index) {
+        for (; value_index < i && header[value_index] == ' '; ++value_index) {
         }
 
-        Self::string_view value(header.data() + value_index, line_end - value_index);
+        Self::string_view value(header.data() + value_index, i - value_index);
+
+        if (i + 2 < len) {
+            // skip "\r\n" so next line_start is correct
+            i += 2;
+        }
 
         if (key_lower == "content-length") {
             content_length = (uint32_t)std::atoi(value.data());
@@ -552,4 +550,5 @@ void HttpHeaderParser::parse() {
             location = value;
         }
     }
+    return true;
 }

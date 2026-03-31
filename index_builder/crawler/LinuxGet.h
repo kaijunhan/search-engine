@@ -41,6 +41,7 @@ enum class HttpResponseCode : uint16_t {
 };
 
 struct HttpHeaderParser {
+    bool valid;
     HttpResponseCode status_code;
     uint32_t content_length;
 
@@ -53,16 +54,16 @@ struct HttpHeaderParser {
     Self::string header;
 
     HttpHeaderParser(Self::string &&header)
-        : status_code(HttpResponseCode::NONE), content_length(0), transfer_encoding(),
+        : valid(false), status_code(HttpResponseCode::NONE), content_length(0), transfer_encoding(),
           content_encoding(), content_type(), header(std::move(header)) {
         to_lower(
             header); // lowercase everything once TODO: might be better to do it on the fly though
 
-        parse();
+        valid = parse();
     };
 
   private:
-    void parse();
+    bool parse();
 };
 
 class SocketWrapper {
@@ -71,7 +72,7 @@ class SocketWrapper {
     bool is_ssl;
     SSL *ssl;
 
-    SocketWrapper(bool is_ssl_socket, Self::string &reason);
+    SocketWrapper(bool is_ssl_socket);
     ~SocketWrapper();
 
     bool connectToAddrInfo(addrinfo *address, const char *hostname);
@@ -81,7 +82,6 @@ class SocketWrapper {
     CrawlResult recvData();
 
   private:
-    Self::string &failure_reason;
     void socket_init();
     void socket_shutdown();
 
