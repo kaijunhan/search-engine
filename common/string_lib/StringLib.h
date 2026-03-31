@@ -57,6 +57,28 @@ namespace Self {
 
         string(const string &other) { initFrom(other); }
 
+        string(string &&other) noexcept
+            : _size(other._size), _capacity(other._capacity), arr(other.arr) {
+            other._size = 0;
+            other._capacity = 0;
+            other.arr = nullptr;
+        }
+
+        string &operator=(string &&other) noexcept {
+            if (this != &other) {
+                // delete self and take over other
+                delete[] arr;
+                arr = other.arr;
+                _size = other._size;
+                _capacity = other._capacity;
+                // reset other for safety
+                other.arr = nullptr;
+                other._size = 0;
+                other._capacity = 0;
+            }
+            return *this;
+        }
+
         string(const std::string &other) {
             _size = other.size();
             _capacity = _size + 1;

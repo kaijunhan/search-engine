@@ -16,8 +16,6 @@ void *crawlerThread(void *arg) {
 
     delete state;
     Crawler crawler;
-    Self::string link;
-    uint8_t dist;
 
     SPDLOG_INFO("[thread {}] started", tid);
 
@@ -40,8 +38,8 @@ void *crawlerThread(void *arg) {
         }
 
         {
-            dist = data->data.dist_from_seed;
-            link = data->link;
+            auto &dist = data->data.dist_from_seed;
+            auto &link = data->link;
             SPDLOG_INFO("[thread {}] crawling: [{}] dist={}", tid, link.cstr(), (int)dist);
 
             auto crawl_result = crawler.crawl(link);

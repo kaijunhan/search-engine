@@ -69,7 +69,6 @@ class SocketWrapper {
   public:
     int fd;
     bool is_ssl;
-    SSL_CTX *ssl_ctx;
     SSL *ssl;
 
     SocketWrapper(bool is_ssl_socket, Self::string &reason);

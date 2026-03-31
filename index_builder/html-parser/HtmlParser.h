@@ -11,7 +11,7 @@ class Link {
     Self::string URL;
     Self::vector<Self::string> anchorText;
 
-    Link(Self::string URL) : URL(URL) {}
+    Link(Self::string URL) : URL(std::move(URL)) {}
 };
 
 class HtmlParser {
@@ -28,6 +28,7 @@ class HtmlParser {
     // - all words < UINT8_MAX
     HtmlParser(const char *buffer, size_t length) : valid(false), original_html_size(length) {
         // NOTE: we must init all the vectors before we can call parse
+        words.reserve(length / 16); // rough estimate
         valid = parse(buffer, length);
     }
 
@@ -245,11 +246,11 @@ class HtmlParser {
                     p = url_end + 1;
 
                     if (curr_action == DesiredAction::Base) {
-                        base = std::string(url_start, url_end - url_start);
+                        base = Self::string(url_start, url_end - url_start);
                     } else {
                         if (isValidUrl(url_start, url_end)) {
                             url_detected = true;
-                            links.emplaceBack(std::string(url_start, url_end - url_start));
+                            links.emplaceBack(Self::string(url_start, url_end - url_start));
                         }
                     }
                 } else {

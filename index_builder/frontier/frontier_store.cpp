@@ -20,7 +20,7 @@ FrontierStore &FrontierStore::make(const Self::string &folder) {
         [](const Self::string &a, const Self::string &b) { return a == b; },
         [](const Self::string &key) { return strHash(key); }, 32);
     if (queue_list.Find(folder) == nullptr) {
-        queue_list[folder] = Self::UniquePtr<FrontierStore>::make(folder);
+        queue_list[folder] = Self::UniquePtr<FrontierStore>(new FrontierStore(folder));
     }
     return *queue_list[folder];
 }

@@ -3,6 +3,16 @@
 #include <utility>
 namespace Self {
     template <class T>
+    struct DefaultDeleter {
+        void operator()(T *ptr) const { delete ptr; }
+    };
+
+    template <class T>
+    struct DefaultDeleter<T[]> {
+        void operator()(T *ptr) const { delete[] ptr; }
+    };
+
+    template <class T, class Deleter = DefaultDeleter<T>>
     class UniquePtr {
       public:
         T &operator*() const { return *data; }
@@ -18,7 +28,11 @@ namespace Self {
         }
 
         UniquePtr() : data(nullptr) {}
-        ~UniquePtr() { delete data; }
+        ~UniquePtr() {
+            if (data)
+                Deleter{}(data);
+        }
+
         // delete copy constructor and copy assignment
         UniquePtr(const UniquePtr &) = delete;
         UniquePtr &operator=(const UniquePtr &) = delete;

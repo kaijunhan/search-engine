@@ -8,6 +8,7 @@
 #include <openssl/err.h>
 #include <openssl/ssl.h>
 #include <stdexcept>
+#include <sys/poll.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -64,27 +65,28 @@ Self::string buildGetHTTPReq(const ParsedUrl &parsed_url) {
 void SocketWrapper::socket_init() {
     fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (fd < 0) {
-        failure_reason = "socket() call did not complete";
         throw std::runtime_error("socket() call did not complete...\n");
     }
     // set timeout on recv
     if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) < 0) {
-        failure_reason = "setsockopt() call did not complete";
         throw std::runtime_error("setsockopt() call did not complete...\n");
     }
     if (is_ssl) {
-        ssl_ctx = SSL_CTX_new(TLS_method());
-        if (!ssl_ctx) {
-            failure_reason = "Creation of new SSL_CTX object failed";
-            throw std::runtime_error("Creation of new SSL_CTX object failed...\n");
+        struct SSLCtxDeleter {
+            void operator()(SSL_CTX *ctx) const { SSL_CTX_free(ctx); }
+        };
+        // we make this once per thread, using unique ptr so it cleans up itself
+        // this context can be reused across connections
+        // perf reports showed creating and deleting is quite expensive
+        static thread_local Self::UniquePtr<SSL_CTX, SSLCtxDeleter> ctx(SSL_CTX_new(TLS_method()));
+        if (!ctx) {
+            throw std::runtime_error("Creation of new SSL_CTX object failed");
         }
-        ssl = SSL_new(ssl_ctx);
+        ssl = SSL_new(ctx.get());
         if (!ssl) {
-            failure_reason = "Creation of a new SSL structure failed";
             throw std::runtime_error("Creation of a new SSL structure failed...\n");
         }
         if (!SSL_set_fd(ssl, fd)) {
-            failure_reason = "file descriptor was not set as I/O facililty for TLS/SSL";
             throw std::runtime_error(
                 "file descriptor was not set as I/O facililty for TLS/SSL...\n");
         }
@@ -96,7 +98,6 @@ void SocketWrapper::socket_shutdown() {
         if (is_ssl) {
             SSL_shutdown(ssl);
             SSL_free(ssl);
-            SSL_CTX_free(ssl_ctx);
         }
         close(fd);
     }
@@ -133,22 +134,48 @@ bool SocketWrapper::connectToAddrInfo(addrinfo *address, const char *hostname) {
     }
 
     for (addrinfo *curr_addr = address; curr_addr != nullptr; curr_addr = curr_addr->ai_next) {
-        if (connect(fd, curr_addr->ai_addr, curr_addr->ai_addrlen) == 0) {
-            if (!is_ssl) {
-                return true;
-            }
-            int ssl_ret = SSL_connect(ssl);
-            if (ssl_ret > 0) {
-                failure_reason = "";
-                return true;
-            }
-            int ssl_err = SSL_get_error(ssl, ssl_ret);
-            char err_buf[256];
-            ERR_error_string_n(ERR_get_error(), err_buf, sizeof(err_buf));
-            failure_reason = Self::string("SSL handshake failed: ") + Self::string(err_buf);
-        } else {
+        int flags = fcntl(fd, F_GETFL, 0);
+
+        // set non-blocking for connect, and restore after
+        fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+
+        int ret = connect(fd, curr_addr->ai_addr, curr_addr->ai_addrlen);
+        if (ret < 0 && errno != EINPROGRESS) {
             failure_reason = Self::string("connect failed: ") + Self::string(strerror(errno));
+            fcntl(fd, F_SETFL, flags);
+            continue;
         }
+
+        if (ret != 0) {
+            struct pollfd pfd{fd, POLLOUT, 0};
+            if (poll(&pfd, 1, 3000) <= 0 || !(pfd.revents & POLLOUT)) {
+                failure_reason = "connect timed out";
+                fcntl(fd, F_SETFL, flags);
+                continue;
+            }
+            int err = 0;
+            socklen_t errlen = sizeof(err);
+            getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &errlen);
+            if (err != 0) {
+                failure_reason = Self::string("connect failed: ") + Self::string(strerror(err));
+                fcntl(fd, F_SETFL, flags);
+                continue;
+            }
+        }
+        fcntl(fd, F_SETFL, flags);
+
+        if (!is_ssl) {
+            failure_reason = "";
+            return true;
+        }
+        int ssl_ret = SSL_connect(ssl);
+        if (ssl_ret > 0) {
+            failure_reason = "";
+            return true;
+        }
+        char err_buf[256];
+        ERR_error_string_n(ERR_get_error(), err_buf, sizeof(err_buf));
+        failure_reason = Self::string("SSL handshake failed: ") + Self::string(err_buf);
     }
     return false;
 }
@@ -285,6 +312,8 @@ CrawlResult SocketWrapper::recvData() {
         return {};
     }
     // move the overflow body data if present
+    // reserve more space than needed since we are gonna push in later anyways
+    content_buffer.reserve(response_header.size());
     content_buffer.append(response_header.data() + body_offset,
                           response_header.size() - body_offset);
     response_header.resize(body_offset);
@@ -339,14 +368,13 @@ CrawlResult SocketWrapper::recvData() {
                     break;
                 }
             }
-            // decode the data before returning it
-            Self::string res;
-            res.reserve(content_buffer.size()); // max size
-            size_t i = 0;
+            // decode the data before returning it (we decode in place)
+            size_t i = 0, write_index = 0;
             size_t chunk_size;
             for (; i < content_buffer.size();) {
                 chunk_size = 0; // first decode the hex bytes
-                // https://httpwg.org/specs/rfc9112.html#chunked.extension : weird ';' ext
+                // https://httpwg.org/specs/rfc9112.html#chunked.extension : need to account for
+                // weird ';' ext
                 for (; i < content_buffer.size() && content_buffer[i] != '\r' &&
                        content_buffer[i] != ';';
                      ++i) {
@@ -373,17 +401,19 @@ CrawlResult SocketWrapper::recvData() {
                     failure_reason = "Chunked encoding: missing chunk data";
                     return {};
                 }
-
-                res.append(&content_buffer[i], chunk_size);
+                // move chunk_size amount of data to the right place
+                memmove(content_buffer.data() + write_index, content_buffer.data() + i, chunk_size);
+                write_index += chunk_size;
                 i += chunk_size + 2; // skip data + \r\n
             }
+            content_buffer.resize(write_index);
             if (parsed_header.content_encoding == "gzip") {
-                auto decompressed = gzip_decompress(res, failure_reason);
+                auto decompressed = gzip_decompress(content_buffer, failure_reason);
                 if (!decompressed.empty())
                     return {CrawlResult::Type::Content, std::move(decompressed)};
                 return {};
             }
-            return {CrawlResult::Type::Content, std::move(res)};
+            return {CrawlResult::Type::Content, std::move(content_buffer)};
 
         } else if (parsed_header.transfer_encoding == "gzip") {
             // Rare case here: no content-length, no idea when the data ends -> we keep reading
@@ -398,9 +428,9 @@ CrawlResult SocketWrapper::recvData() {
                     return {};
                 }
             }
-            auto res = gzip_decompress(content_buffer, failure_reason);
-            if (!res.empty()) {
-                return {CrawlResult::Type::Content, std::move(res)};
+            auto decoded = gzip_decompress(content_buffer, failure_reason);
+            if (!decoded.empty()) {
+                return {CrawlResult::Type::Content, std::move(decoded)};
             }
             return {};
         }

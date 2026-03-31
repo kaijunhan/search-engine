@@ -10,7 +10,7 @@ struct CrawlResult {
     Self::string data;
 
     CrawlResult() : type(Type::Error), data() {};
-    CrawlResult(Type t, Self::string &&d) : type(t), data(d) {};
+    CrawlResult(Type t, Self::string &&d) : type(t), data(std::move(d)) {};
 };
 
 class Crawler {
