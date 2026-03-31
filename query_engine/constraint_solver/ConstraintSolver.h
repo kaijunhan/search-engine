@@ -13,8 +13,6 @@
 
 class ConstraintSolver {
   public:
-    // Input: root node of compiled AST tree for query (ast_node), and a dictionary view for a index
-    // chunk (dict)
     ConstraintSolver(const Self::string &query, const Self::string &chunk_path);
 
     // Input: DocBoundaries object to be overwritten
