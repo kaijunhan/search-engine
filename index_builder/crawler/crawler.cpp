@@ -57,16 +57,15 @@ CrawlResult Crawler::crawl(const Self::string &link) {
         }
 
         auto res = conn_socket.recvData();
-        if (res.type == CrawlResult::Type::Redirect) {
-            if (!res.data.empty() && res.data[0] == '/') {
-                Self::string redirect_link;
-                redirect_link.reserve(URL.service.size() + 3 + URL.host.size() + res.data.size());
-                redirect_link += URL.service;
-                redirect_link += "://";
-                redirect_link += URL.host;
-                redirect_link += res.data;
-                std::swap(res.data, redirect_link);
-            }
+        if (res.type == CrawlResult::Type::Redirect && !res.data.empty() && res.data[0] == '/') {
+            // handle relative redirects by recreating full path
+            Self::string redirect_link;
+            redirect_link.reserve(URL.service.size() + 3 + URL.host.size() + res.data.size());
+            redirect_link += URL.service;
+            redirect_link += "://";
+            redirect_link += URL.host;
+            redirect_link += res.data;
+            std::swap(res.data, redirect_link);
         }
 
         return res;
