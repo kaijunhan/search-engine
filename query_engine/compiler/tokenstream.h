@@ -49,12 +49,26 @@ class TokenStream {
      */
     bool TryToTakeWord(Self::string &s);
 
-    /**
-     * Attempt to match and consume a specific token type
-     * Returns true if the token type was matched and consumed, false otherwise
-     * Deletes old token object
-     */
-    bool Match(QueryTokenType t);
+
+   /*
+   Attempts to match and consume a token of any type that is not a word type
+   Returns true and sets s to the token found if it was matched and consumed, false otherwise
+   Deletes old token object
+   */
+   bool TryToTakeNonWord(Self::string& s);
+
+   /*
+   Returns true if there are no more tokens left in the stream.
+   Returns false otherwise
+   */
+   bool empty();
+
+   /**
+    * Attempt to match and consume a specific token type
+    * Returns true if the token type was matched and consumed, false otherwise
+    * Deletes old token object
+    */
+   bool Match(QueryTokenType t);
 
     TokenStream() = default;
     TokenStream(const Self::string &query);

@@ -58,8 +58,8 @@ namespace Self {
         // REQUIRES: Nothing
         // MODIFIES: this, _size( )
         // EFFECTS: Removes the highest element of the priority_queue,
-        //    leaving _capacity unchanged
-        void pop();
+        //    leaving _capacity unchanged, and returns that element
+        T pop();
 
         // REQUIRES: Priority_queue is nonempty
         // MODIFIES: Nothing
@@ -150,18 +150,22 @@ namespace Self {
     }
 
     template <typename T, typename Compare>
-    void Self::priority_queue<T, Compare>::pop() {
+    T Self::priority_queue<T, Compare>::pop() {
         if (empty()) {
             throw std::out_of_range("Priority queue is empty");
         }
+        T top_elem = std::move(heap[0]);
+
         if (size() == 1) {
             heap.popBack();
-            return;
+            return top_elem;
         }
 
         heap[0] = std::move(heap.back());
         heap.popBack();
         shiftDown(0);
+
+        return top_elem;
     }
 
     template <typename T, typename Compare>

@@ -27,7 +27,7 @@ using std::cerr;
 using std::endl;
 using std::to_string;
 
-Self::string query = "+(cat OR \"red fox\") AND -(dog || wolf) bird \"polar bear\"";
+Self::vector<Self::string> index_locations;
 
 // curl -v "http://127.0.0.1:8080/search?q=cat+bird"
 //TODO: Deploy on a cloud
@@ -44,7 +44,13 @@ struct ChunkSearchTask {
     size_t matched_docs = 0;
     bool success = false;
     Self::string query;
-    std::vector<IndexedLinkView> matches;
+    std::vector<Self::UniquePtr<PageObject>> matches;
+
+    ChunkSearchTask() = default;
+    ChunkSearchTask(ChunkSearchTask&&) noexcept = default;
+    ChunkSearchTask& operator=(ChunkSearchTask&&) noexcept = default;
+    ChunkSearchTask(const ChunkSearchTask&) = delete;
+    ChunkSearchTask& operator=(const ChunkSearchTask&) = delete;
 };
 
 struct RankedDocument {
@@ -313,15 +319,14 @@ void *worker_thread(void *arg) {
     SPDLOG_INFO("[worker] starting chunk={} query='{}'", task->chunk_path.cstr(),
                 task->query.cstr());
 
-    IndexChunkView indexChunk(task->chunk_path);
-    ConstraintSolver constraint_solver(task->query, std::move(indexChunk));
+    ConstraintSolver constraint_solver(task->query, task->chunk_path);
     if (!constraint_solver.isValid()) {
         SPDLOG_INFO("[worker] invalid query/chunk for chunk={}", task->chunk_path.cstr());
         task->success = false;
         return nullptr;
     }
     size_t local_match_count = 0;
-    while (std::optional<IndexedLinkView> matching_document = constraint_solver.getNextDocument()) {
+    while (std::optional<UniquePtr<PageObject>> matching_document = constraint_solver.getNextDocument()) {
         local_match_count++;
         task->matches.push_back(std::move(matching_document.value()));
     }
@@ -445,11 +450,9 @@ void *handle_request(void *talkSocket) {
                         successful_tasks++;
                         total_matches += task.matched_docs;
                         for (const auto &doc : task.matches) {
-                            const float score = doc.data->score(doc.link);
-
                             RankedDocument ranked;
-                            ranked.url = doc.getLink();
-                            ranked.static_score = score;
+                            ranked.url = doc->getLink();
+                            ranked.static_score = doc->get_static_score();
                             ranked_documents.push_back(std::move(ranked));
                         }
                     }
@@ -529,6 +532,12 @@ int main(int argc, char **argv) {
             *r = 0;
     }
 
+    /*
+    TODO: Initialize index_locations global var with values passed
+    from command line.
+    */
+
+
     int listenSocket, talkSocket;
 
     struct sockaddr_in listenAddress, talkAddress;
@@ -568,3 +577,11 @@ int main(int argc, char **argv) {
 
     close(listenSocket);
 }
+
+
+// For testing purposes; delete later
+// int main(){
+//     Self::string query = "+(cat OR \"red fox\") AND -(dog || wolf) bird \"polar bear\"";
+//     Self::string chunk_loc = "./storage/working/index/index_chunk000.dat";
+//     ConstraintSolver cs(query, chunk_loc);
+// }

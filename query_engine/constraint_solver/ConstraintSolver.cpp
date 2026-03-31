@@ -1,30 +1,33 @@
 #include "ConstraintSolver.h"
 
-ConstraintSolver::ConstraintSolver(const Self::string &query, IndexChunkView &&index_chunk)
-    : root(UniquePtr<ISR>()), docEndISR(UniquePtr<DocEndISR>()), valid(false),
-      index_view(std::move(index_chunk)) {
+ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string &chunk_path)
+    : root(UniquePtr<ISR>()), docEndISR(UniquePtr<DocEndISR>()), valid(false), 
+      index_view_path(chunk_path), index_view(Self::SharedPtr<IndexChunkView>::make(chunk_path)) {
 
-    const DictionaryView &dict = index_view.getDictionaryView();
+    std::cout << index_view->getLinksView().getUrl(50) << std::endl;
+    const DictionaryView &dict = index_view->getDictionaryView();
+    if (!(docEndISR = UniquePtr<DocEndISR>::make(dict.openDocEndISR()))) {
+        std::cerr << "Unable to create end doc isr." << std::endl;
+        return;
+    }
+
     std::optional<Self::UniquePtr<ISR>> isr = QueryCompiler::compileISR(query, dict);
     if (!isr) {
+        std::cerr << "Unable to create root isr." << std::endl;
         return;
     }
     root = std::move(isr.value());
-
-    if (!(docEndISR = UniquePtr<DocEndISR>::make(dict.openDocEndISR()))) {
-        return;
-    }
     root->seek(0);
     setCurrentDocument();
 }
 
-std::optional<IndexedLinkView> ConstraintSolver::getNextDocument() {
+std::optional<Self::UniquePtr<PageObject>> ConstraintSolver::getNextDocument() {
     if (!valid) {
         return std::nullopt;
     }
     const DocumentNumber prev_id = doc_id;
-    const WordPosition prev_start = start_pos;
-    const DocumentNumber prev_end = stop_pos;
+    WordPosition prev_start = start_pos;
+    WordPosition prev_end = stop_pos;
 
     // Shift internal state to next document
     if (!root->seek(stop_pos + 1)) {
@@ -32,11 +35,12 @@ std::optional<IndexedLinkView> ConstraintSolver::getNextDocument() {
     }
     setCurrentDocument();
 
-    // Probably temporary solution until PageObject is ironed out
-    IndexedLinkView res = index_view.getLinksView().getUrl(prev_id);
-    res.first_word_pos = prev_start;
-    res.end_doc_pos = stop_pos;
-    return res;
+    return std::move(UniquePtr<PageObject>::make(
+        index_view,
+        doc_id,
+        prev_start, 
+        stop_pos
+    ));
 }
 
 void ConstraintSolver::setCurrentDocument() {

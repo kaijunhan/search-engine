@@ -16,6 +16,8 @@ if (NOT cxxopts_FOUND)
         FetchContent_MakeAvailable(cxxopts)
 endif()
 
+add_compile_definitions(FMT_CONSTEVAL=constexpr)
+
 set(SPDLOG_HEADER_ONLY ON CACHE BOOL "" FORCE)
 find_package(spdlog QUIET)
 if (NOT spdlog_FOUND)
@@ -27,8 +29,6 @@ if (NOT spdlog_FOUND)
         )
         FetchContent_MakeAvailable(spdlog)
 endif()
-
-add_compile_definitions(FMT_CONSTEVAL=constexpr)
 
 # In Release builds, compile out all spdlog calls entirely
 if (CMAKE_BUILD_TYPE STREQUAL "Release")
