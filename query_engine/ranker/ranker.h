@@ -14,17 +14,22 @@ inline constexpr uint64_t TIMELIMIT = 0;
 
 struct RankedDocument {
     Self::string_view url;
-    Self::vector<Self::string_view> description;
-    int score;
+    Self::vector<Self::string_view> description; // TODO: Fill in
+    uint32_t score;
+
+    // Keeps the shared pointer of the IndexedLinkView inside the page object in scope
+    // This is necessary so the above string views stay valid
+    // Alternatively, we could get rid of this and just store values directly instead of views
+    Self::UniquePtr<PageObject> page;
+
+    RankedDocument(const Self::string_view& u, const uint32_t s, Self::UniquePtr<PageObject>&& p):
+      url(u), score(s), page(std::move(p)), description() {}
 };
 
 class CalculateScore {
   public:
     bool operator()(const Self::UniquePtr<RankedDocument> &page1, const Self::UniquePtr<RankedDocument> &page2);
 };
-
-// Note: I switched from directly storing vectors of page objects to unique pointers of them so it
-// can compile
 
 class QueryRanker {
   private:
@@ -36,10 +41,6 @@ class QueryRanker {
 
     // Intermediate page objects inserted in buffer to calculate dynamic score
     Self::vector<Self::UniquePtr<PageObject>> buffer;
-
-    // Keeps the unique pointers in scope so the PageObjects stay alive
-    // This is necessary so the shared pointers don't fall out of scope, rendering string views invalid
-    Self::vector<Self::UniquePtr<PageObject>> buffer_done;
 
     // After dynamic score calculated, they are pushed to the priority queue
     Self::priority_queue<Self::UniquePtr<RankedDocument>, CalculateScore> pq;

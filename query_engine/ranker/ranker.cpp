@@ -29,13 +29,14 @@ void QueryRanker::populate() {
             buffer_cv.wait(buffer_mutex);
         }
 
-        buffer_done.emplaceBack(std::move(buffer.back()));
+        Self::UniquePtr<PageObject> matched_page = std::move(buffer.back());
         buffer.popBack();
-        const Self::UniquePtr<PageObject>& matched_page = buffer_done.back();
 
-        Self::UniquePtr<RankedDocument> result = Self::UniquePtr<RankedDocument>::make();
-        result->score = matched_page->calculate_score(flattened_query);
-        result->url = matched_page->get_link_data().link;
+        Self::UniquePtr<RankedDocument> result = Self::UniquePtr<RankedDocument>::make(
+            matched_page->get_link_data().link,
+            matched_page->calculate_score(flattened_query),
+            std::move(matched_page)
+        );
         pq.push(std::move(result));
 
         buffer_mutex.unlock();
@@ -50,7 +51,7 @@ void *populate_helper(void *arg) {
     return nullptr;
 }
 
-QueryRanker::QueryRanker(const Self::string &query) {
+QueryRanker::QueryRanker(const Self::string &query): is_dead(false) {
 
     TokenStream stream(query);
     Self::string token;
