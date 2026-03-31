@@ -23,4 +23,4 @@ cd "$BUILD_DIR"
 cmake ..
 make query -j4
 
-"$BUILD_DIR/query" "$PORT" "$ROOT_DIR" > "$OUTPUT_FILE" 2>&1
+"$BUILD_DIR/query" --port "$PORT" --rootdirectory "$ROOT_DIR" > "$OUTPUT_FILE" 2>&1

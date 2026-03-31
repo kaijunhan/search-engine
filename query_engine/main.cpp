@@ -13,6 +13,7 @@
 #include <fcntl.h>
 #include <fstream>
 #include <iostream>
+#include <errno.h>
 #include <netdb.h>
 #include <pthread.h>
 #include <semaphore.h>
@@ -281,8 +282,11 @@ Self::vector<Self::string> get_index_chunk_files() {
     Self::vector<Self::string> directories = {RootDirectory + "/storage/working/index"};
 
     for (const auto &dir_path : directories) {
+        SPDLOG_INFO("[main] scanning index directory={} for chunk files", dir_path.cstr());
         DIR *dir = opendir(dir_path.cstr());
         if (!dir) {
+            SPDLOG_INFO("[main] unable to open index directory={} errno={} err='{}'", dir_path.cstr(),
+            errno, strerror(errno));
             continue;
         }
 
@@ -311,12 +315,15 @@ Self::vector<Self::string> get_index_chunk_files() {
             uint32_t magic = 0;
             if (fread(&magic, sizeof(magic), 1, f) == 1 && magic == INDEX_CHUNK_MAGIC) {
                 paths.pushBack(std::move(full_path));
+                SPDLOG_INFO("[main] accepted index chunk file={}", paths[paths.size() - 1].cstr());
             }
             fclose(f);
         }
 
         closedir(dir);
     }
+
+    SPDLOG_INFO("[main] discovered {} index chunk files", paths.size());
 
     return paths;
 }
@@ -427,9 +434,11 @@ void *handle_request(void *talkSocket) {
 
     if (action == "GET" && SafePath(path.cstr())) {
         SPDLOG_INFO("[main] valid GET path");
+        bool handled_query = false;
 
         for (size_t i = 0; i < query_items.size(); ++i) {
             if (query_items[i].key == "q") {
+                handled_query = true;
 
                 Self::string value(std::move(query_items[i].value));
 
@@ -506,6 +515,10 @@ void *handle_request(void *talkSocket) {
                 break;
             }
         }
+
+        if (!handled_query) {
+            SPDLOG_INFO("[main] GET request did not include 'q' parameter");
+        }
     } else {
         SPDLOG_INFO("[main] rejected request action/path");
     }
@@ -524,7 +537,7 @@ int main(int argc, char **argv) {
     options.add_options()
         ("h,help", "Print help")
         ("p,port", "Port to listen on", cxxopts::value<int>())
-        ("r,rootdirectory", "Project root directory", cxxopts::value<Self::string>());
+        ("r,rootdirectory", "Project root directory", cxxopts::value<std::string>());
     // clang-format on
     auto parsed_options = options.parse(argc, argv);
     if (parsed_options["help"].as<bool>()) {
@@ -533,11 +546,14 @@ int main(int argc, char **argv) {
     }
 
     const auto port = parsed_options["port"].as<int>();
-    RootDirectory = parsed_options["rootdirectory"].as<Self::string>();
+    RootDirectory = Self::string(parsed_options["rootdirectory"].as<std::string>().c_str());
 
     if (!RootDirectory.empty() && RootDirectory[RootDirectory.size() - 1] == '/') {
         RootDirectory.popBack();
     }
+
+    SPDLOG_INFO("[main] startup configuration port={} rootdirectory={}", port,
+                RootDirectory.cstr());
 
     index_locations = get_index_chunk_files();
     SPDLOG_INFO("[main] chunk files loaded at startup={}", index_locations.size());
@@ -561,19 +577,29 @@ int main(int argc, char **argv) {
 
     listenSocket = socket(AF_INET, SOCK_STREAM, 0);
     if (listenSocket < 0) {
+        SPDLOG_INFO("[main] socket() failed errno={} err='{}'", errno, strerror(errno));
         return 1;
     }
 
-    bind(listenSocket, reinterpret_cast<sockaddr *>(&listenAddress), sizeof(listenAddress));
+    int bind_result = bind(listenSocket, reinterpret_cast<sockaddr *>(&listenAddress), sizeof(listenAddress));
+    if (bind_result < 0) {
+        SPDLOG_INFO("[main] bind() failed port={} errno={} err='{}'", port, errno, strerror(errno));
+        return 1;
+    }
 
     int result = listen(listenSocket, SOMAXCONN);
     if (result < 0) {
+        SPDLOG_INFO("[main] listen() failed errno={} err='{}'", errno, strerror(errno));
         return 1;
     }
 
     while (true) {
         SPDLOG_INFO("[main] listening for incoming requests on port {}", port);
         talkSocket = accept(listenSocket, NULL, NULL);
+        if (talkSocket < 0) {
+            SPDLOG_INFO("[main] accept() failed errno={} err='{}'", errno, strerror(errno));
+            continue;
+        }
         SPDLOG_INFO("[main] request received on socket {}", talkSocket);
 
         int *arg_socket = new int;

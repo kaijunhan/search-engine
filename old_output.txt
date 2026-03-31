@@ -1,0 +1,1190 @@
+[16:33:50.918] [info] [config] machine=0 total_machines=1 total_links=100 links_per_chunk=100 chunks=1 working_folder=/Users/anniejiang/Desktop/search-engine/storage/working
+[16:33:50.925] [info] [main] inserted 490 seed links
+[16:33:50.925] [info] [main] starting frontier store size: 856
+[16:33:50.925] [info] [main] refilling selection queues, batch size=856
+[16:33:50.925] [info] [main] refill complete
+[16:33:50.925] [info] [thread 0] started
+[16:33:50.925] [info] [thread 2] started
+[16:33:50.925] [info] [thread 2] crawling: [https://www.zdnet.com] dist=0
+[16:33:50.925] [info] [thread 5] started
+[16:33:50.925] [info] [thread 1] started
+[16:33:50.926] [info] [thread 1] crawling: [https://www.makeuseof.com] dist=0
+[16:33:50.926] [info] [thread 15] started
+[16:33:50.926] [info] [thread 15] crawling: [https://www.harvard.edu] dist=0
+[16:33:50.925] [info] [thread 0] crawling: [https://www.webmd.com] dist=0
+[16:33:50.925] [info] [thread 7] started
+[16:33:50.926] [info] [thread 7] crawling: [https://www.fifa.com] dist=0
+[16:33:50.925] [info] [thread 8] started
+[16:33:50.926] [info] [thread 8] crawling: [https://www.lrb.co.uk] dist=0
+[16:33:50.926] [info] [thread 9] started
+[16:33:50.926] [info] [thread 9] crawling: [https://www.literaryreview.co.uk] dist=0
+[16:33:50.926] [info] [thread 4] started
+[16:33:50.926] [info] [thread 4] crawling: [https://mit.edu] dist=0
+[16:33:50.926] [info] [thread 13] started
+[16:33:50.926] [info] [thread 13] crawling: [https://www.psychiatry.org] dist=0
+[16:33:50.926] [info] [thread 14] started
+[16:33:50.926] [info] [thread 14] crawling: [https://timesofindia.indiatimes.com] dist=0
+[16:33:50.925] [info] [thread 3] started
+[16:33:50.926] [info] [thread 3] crawling: [https://www.nba.com] dist=0
+[16:33:50.926] [info] [thread 10] started
+[16:33:50.926] [info] [thread 10] crawling: [https://www.berkeley.edu] dist=0
+[16:33:50.926] [info] [thread 12] started
+[16:33:50.926] [info] [thread 12] crawling: [https://www.grammy.com] dist=0
+[16:33:50.925] [info] [thread 5] crawling: [https://www.diabetes.org] dist=0
+[16:33:50.926] [info] [thread 11] started
+[16:33:50.926] [info] [thread 11] crawling: [https://techcrunch.com] dist=0
+[16:33:50.925] [info] [thread 6] started
+[16:33:50.926] [info] [thread 6] crawling: [https://www.kirkusreviews.com] dist=0
+[16:33:50.926] [info] [main] all threads spawned, entering wait loop
+[16:33:51.024] [warning] [thread 4] crawl failed on [https://mit.edu]: could not parse HTTP status code
+[16:33:51.024] [info] [thread 4] crawling: [https://www.olympics.com] dist=0
+[16:33:51.037] [info] [thread 15] crawl ok: [https://www.harvard.edu] response_size=164578
+[16:33:51.039] [info] [thread 15] parsed 142 links from [https://www.harvard.edu]
+[16:33:51.039] [info] [thread 15] potential new_links=86 bloom_hits=56 remote=0
+[16:33:51.040] [info] [thread 15] crawling: [https://www.apa.org] dist=0
+[16:33:51.040] [info] [thread 7] crawl ok: [https://www.fifa.com] response_size=4977
+[16:33:51.040] [info] [thread 7] crawling: [https://www.northwestern.edu] dist=0
+[16:33:51.111] [info] [thread 15] crawl ok: [https://www.apa.org] response_size=922
+[16:33:51.111] [info] [thread 15] parsed 0 links from [https://www.apa.org]
+[16:33:51.111] [info] [thread 15] potential new_links=0 bloom_hits=0 remote=0
+[16:33:51.111] [info] [thread 15] crawling: [https://www.lefigaro.fr] dist=0
+[16:33:51.165] [info] [thread 10] crawl ok: [https://www.berkeley.edu] response_size=71941
+[16:33:51.166] [info] [thread 10] parsed 102 links from [https://www.berkeley.edu]
+[16:33:51.167] [info] [thread 10] potential new_links=30 bloom_hits=72 remote=0
+[16:33:51.167] [info] [thread 10] crawling: [https://www.computerworld.com] dist=0
+[16:33:51.181] [info] [thread 0] crawl ok: [https://www.webmd.com] response_size=379330
+[16:33:51.182] [info] [thread 0] parsed 206 links from [https://www.webmd.com]
+[16:33:51.182] [info] [thread 0] potential new_links=50 bloom_hits=156 remote=0
+[16:33:51.183] [info] [thread 0] crawling: [https://www.vanguard.com] dist=0
+[16:33:51.543] [info] [thread 6] crawl ok: [https://www.kirkusreviews.com] response_size=153066
+[16:33:51.545] [info] [thread 6] parsed 13 links from [https://www.kirkusreviews.com]
+[16:33:51.545] [info] [thread 6] potential new_links=0 bloom_hits=13 remote=0
+[16:33:51.546] [info] [thread 6] crawling: [https://www.tum.de] dist=0
+[16:33:51.677] [info] [thread 2] crawl ok: [https://www.zdnet.com] response_size=1804996
+[16:33:51.677] [info] [thread 2] crawling: [https://www.koreatimes.co.kr] dist=0
+[16:33:51.828] [info] [thread 13] crawl ok: [https://www.psychiatry.org] response_size=201556
+[16:33:51.829] [info] [thread 13] parsed 51 links from [https://www.psychiatry.org]
+[16:33:51.829] [info] [thread 13] potential new_links=5 bloom_hits=46 remote=0
+[16:33:51.829] [info] [thread 13] crawling: [https://www.theglobeandmail.com] dist=0
+[16:33:51.901] [warning] [thread 0] crawl failed on [https://www.vanguard.com]: could not parse HTTP status code
+[16:33:51.901] [info] [thread 0] crawling: [https://www.medscape.com] dist=0
+[16:33:51.903] [info] [thread 5] crawl ok: [https://www.diabetes.org] response_size=231114
+[16:33:51.904] [info] [thread 5] parsed 50 links from [https://www.diabetes.org]
+[16:33:51.904] [info] [thread 5] potential new_links=8 bloom_hits=42 remote=0
+[16:33:51.904] [info] [thread 5] crawling: [https://www.uchicago.edu] dist=0
+[16:33:51.908] [info] [thread 12] crawl ok: [https://www.grammy.com] response_size=1165041
+[16:33:51.911] [info] [thread 12] parsed 308 links from [https://www.grammy.com]
+[16:33:51.911] [info] [thread 12] potential new_links=33 bloom_hits=275 remote=0
+[16:33:51.912] [info] [thread 12] crawling: [https://www.cmu.edu] dist=0
+[16:33:51.948] [info] [thread 8] crawl ok: [https://www.lrb.co.uk] response_size=358660
+[16:33:51.949] [info] [thread 8] parsed 31 links from [https://www.lrb.co.uk]
+[16:33:51.949] [info] [thread 8] potential new_links=1 bloom_hits=30 remote=0
+[16:33:51.949] [info] [thread 8] crawling: [https://www.cornell.edu] dist=0
+[16:33:51.986] [info] [thread 7] crawl ok: [https://www.northwestern.edu] response_size=85974
+[16:33:51.986] [info] [thread 7] parsed 101 links from [https://www.northwestern.edu]
+[16:33:51.986] [info] [thread 7] potential new_links=8 bloom_hits=93 remote=0
+[16:33:51.987] [info] [thread 7] crawling: [https://www.engadget.com] dist=0
+[16:33:51.991] [info] [thread 14] crawl ok: [https://timesofindia.indiatimes.com] response_size=667937
+[16:33:51.994] [info] [thread 14] parsed 583 links from [https://timesofindia.indiatimes.com]
+[16:33:51.994] [info] [thread 14] potential new_links=17 bloom_hits=566 remote=0
+[16:33:51.995] [info] [thread 14] crawling: [https://www.caltech.edu] dist=0
+[16:33:52.093] [info] [thread 10] crawl ok: [https://www.computerworld.com] response_size=317240
+[16:33:52.095] [info] [thread 10] parsed 200 links from [https://www.computerworld.com]
+[16:33:52.095] [info] [thread 10] potential new_links=1 bloom_hits=199 remote=0
+[16:33:52.096] [info] [thread 10] crawling: [https://www.morningstar.com] dist=0
+[16:33:52.220] [info] [thread 8] crawl ok: [https://www.cornell.edu] response_size=85114
+[16:33:52.221] [info] [thread 8] parsed 90 links from [https://www.cornell.edu]
+[16:33:52.221] [info] [thread 8] potential new_links=1 bloom_hits=89 remote=0
+[16:33:52.222] [info] [thread 8] crawling: [https://www.investopedia.com] dist=0
+[16:33:52.225] [info] [thread 15] crawl ok: [https://www.lefigaro.fr] response_size=1218452
+[16:33:52.225] [info] [thread 14] crawl ok: [https://www.caltech.edu] response_size=306493
+[16:33:52.226] [info] [thread 15] crawling: [https://www.fool.com] dist=0
+[16:33:52.227] [info] [thread 14] parsed 84 links from [https://www.caltech.edu]
+[16:33:52.227] [info] [thread 14] potential new_links=1 bloom_hits=83 remote=0
+[16:33:52.228] [info] [thread 14] crawling: [https://www.cryptoslate.com] dist=0
+[16:33:52.242] [warning] [thread 10] crawl failed on [https://www.morningstar.com]: could not parse HTTP status code
+[16:33:52.242] [info] [thread 10] crawling: [https://www.allmusic.com] dist=0
+[16:33:52.349] [info] [thread 0] crawl ok: [https://www.medscape.com] response_size=245702
+[16:33:52.349] [info] [thread 1] crawl ok: [https://www.makeuseof.com] response_size=719816
+[16:33:52.350] [info] [thread 12] crawl ok: [https://www.cmu.edu] response_size=100914
+[16:33:52.350] [info] [thread 12] crawling: [https://www.verywellmind.com] dist=0
+[16:33:52.351] [info] [thread 0] parsed 78 links from [https://www.medscape.com]
+[16:33:52.351] [info] [thread 0] potential new_links=0 bloom_hits=78 remote=0
+[16:33:52.352] [info] [thread 0] crawling: [https://www.euronews.com] dist=0
+[16:33:52.353] [info] [thread 1] parsed 26 links from [https://www.makeuseof.com]
+[16:33:52.353] [info] [thread 1] potential new_links=0 bloom_hits=26 remote=0
+[16:33:52.353] [info] [thread 1] crawling: [https://www.cnbc.com] dist=0
+[16:33:52.382] [info] [thread 3] crawl ok: [https://www.nba.com] response_size=443992
+[16:33:52.385] [info] [thread 3] parsed 74 links from [https://www.nba.com]
+[16:33:52.385] [info] [thread 3] potential new_links=0 bloom_hits=74 remote=0
+[16:33:52.386] [info] [thread 3] crawling: [https://www.umich.edu] dist=0
+[16:33:52.413] [info] [thread 2] crawl ok: [https://www.koreatimes.co.kr] response_size=420943
+[16:33:52.415] [info] [thread 2] parsed 20 links from [https://www.koreatimes.co.kr]
+[16:33:52.415] [info] [thread 2] potential new_links=0 bloom_hits=20 remote=0
+[16:33:52.416] [info] [thread 2] crawling: [https://www.publishersweekly.com] dist=0
+[16:33:52.421] [info] [thread 7] crawl ok: [https://www.engadget.com] response_size=311198
+[16:33:52.422] [info] [thread 7] parsed 48 links from [https://www.engadget.com]
+[16:33:52.422] [info] [thread 7] potential new_links=1 bloom_hits=47 remote=0
+[16:33:52.423] [info] [thread 7] crawling: [https://www.nhs.uk] dist=0
+[16:33:52.427] [info] [thread 5] crawl ok: [https://www.uchicago.edu] response_size=131013
+[16:33:52.427] [info] [thread 5] parsed 21 links from [https://www.uchicago.edu]
+[16:33:52.427] [info] [thread 5] potential new_links=0 bloom_hits=21 remote=0
+[16:33:52.427] [info] [thread 5] crawling: [https://www.columbia.edu] dist=0
+[16:33:52.456] [info] [thread 0] crawl ok: [https://www.euronews.com] response_size=47092
+[16:33:52.457] [info] [thread 0] parsed 0 links from [https://www.euronews.com]
+[16:33:52.457] [info] [thread 0] potential new_links=0 bloom_hits=0 remote=0
+[16:33:52.457] [info] [thread 0] crawling: [https://www.pcmag.com] dist=0
+[16:33:52.483] [warning] [SocketWrapper] error while receiving header/chunked data: Resource temporarily unavailable
+[16:33:52.484] [warning] [thread 11] crawl failed on [https://techcrunch.com]: error receiving header
+[16:33:52.484] [info] [thread 11] crawling: [https://www.medicalnewstoday.com] dist=0
+[16:33:52.516] [info] [thread 15] crawl ok: [https://www.fool.com] response_size=339710
+[16:33:52.517] [info] [thread 15] parsed 60 links from [https://www.fool.com]
+[16:33:52.517] [info] [thread 15] potential new_links=0 bloom_hits=60 remote=0
+[16:33:52.518] [info] [thread 15] crawling: [https://www.giantbomb.com] dist=0
+[16:33:52.529] [warning] [thread 3] crawl failed on [https://www.umich.edu]: could not parse HTTP status code
+[16:33:52.529] [info] [thread 3] crawling: [https://www.stanford.edu] dist=0
+[16:33:52.606] [warning] [SocketWrapper] error while receiving header/chunked data: Resource temporarily unavailable
+[16:33:52.607] [warning] [thread 4] crawl failed on [https://www.olympics.com]: error receiving header
+[16:33:52.607] [info] [thread 4] crawling: [https://www.nme.com] dist=0
+[16:33:52.638] [info] [thread 2] crawl ok: [https://www.publishersweekly.com] response_size=85557
+[16:33:52.639] [info] [thread 2] parsed 72 links from [https://www.publishersweekly.com]
+[16:33:52.639] [info] [thread 2] potential new_links=0 bloom_hits=72 remote=0
+[16:33:52.639] [info] [thread 2] crawling: [https://www.nfl.com] dist=0
+[16:33:52.664] [info] [thread 1] crawl ok: [https://www.cnbc.com] response_size=1270260
+[16:33:52.664] [info] [thread 12] crawl ok: [https://www.verywellmind.com] response_size=227371
+[16:33:52.665] [info] [thread 12] crawling: [https://arstechnica.com] dist=0
+[16:33:52.668] [info] [thread 1] parsed 306 links from [https://www.cnbc.com]
+[16:33:52.668] [info] [thread 1] potential new_links=2 bloom_hits=304 remote=0
+[16:33:52.668] [info] [thread 1] crawling: [https://www.lifehacker.com] dist=0
+[16:33:52.699] [info] [thread 10] crawl ok: [https://www.allmusic.com] response_size=120746
+[16:33:52.700] [info] [thread 10] parsed 80 links from [https://www.allmusic.com]
+[16:33:52.700] [info] [thread 10] potential new_links=1 bloom_hits=79 remote=0
+[16:33:52.700] [info] [thread 10] crawling: [https://www.france24.com] dist=0
+[16:33:52.703] [info] [thread 8] crawl ok: [https://www.investopedia.com] response_size=582050
+[16:33:52.704] [info] [thread 8] crawling: [https://www.cambridge.ac.uk] dist=0
+[16:33:52.706] [info] [thread 5] crawl ok: [https://www.columbia.edu] response_size=287910
+[16:33:52.707] [info] [thread 5] parsed 77 links from [https://www.columbia.edu]
+[16:33:52.707] [info] [thread 5] potential new_links=0 bloom_hits=77 remote=0
+[16:33:52.707] [info] [thread 5] crawling: [https://www.mlb.com] dist=0
+[16:33:52.762] [info] [thread 0] crawl ok: [https://www.pcmag.com] response_size=706833
+[16:33:52.764] [info] [thread 0] crawling: [https://www.mcgill.ca] dist=0
+[16:33:52.880] [info] [thread 9] crawl ok: [https://www.literaryreview.co.uk] response_size=103906
+[16:33:52.881] [info] [thread 9] parsed 82 links from [https://www.literaryreview.co.uk]
+[16:33:52.881] [info] [thread 9] potential new_links=0 bloom_hits=82 remote=0
+[16:33:52.881] [info] [thread 9] crawling: [https://www.theverge.com] dist=0
+[16:33:52.887] [info] [thread 3] crawl ok: [https://www.stanford.edu] response_size=156659
+[16:33:52.888] [info] [thread 3] parsed 77 links from [https://www.stanford.edu]
+[16:33:52.888] [info] [thread 3] potential new_links=0 bloom_hits=77 remote=0
+[16:33:52.888] [info] [thread 3] crawling: [https://www.howtogeek.com] dist=0
+[16:33:52.912] [warning] [thread 13] crawl failed on [https://www.theglobeandmail.com]: content length exceeds MAX_BYTES_ALLOWED
+[16:33:52.912] [info] [thread 13] crawling: [https://www.thehindu.com] dist=0
+[16:33:52.915] [warning] [thread 10] crawl failed on [https://www.france24.com]: could not parse HTTP status code
+[16:33:52.915] [info] [thread 10] crawling: [https://www.ucla.edu] dist=0
+[16:33:52.939] [info] [thread 11] crawl ok: [https://www.medicalnewstoday.com] response_size=298910
+[16:33:52.941] [info] [thread 11] parsed 307 links from [https://www.medicalnewstoday.com]
+[16:33:52.941] [info] [thread 11] potential new_links=0 bloom_hits=307 remote=0
+[16:33:52.942] [info] [thread 11] crawling: [https://www.anandtech.com] dist=0
+[16:33:52.958] [info] [thread 14] crawl ok: [https://www.cryptoslate.com] response_size=675719
+[16:33:52.962] [info] [thread 14] parsed 352 links from [https://www.cryptoslate.com]
+[16:33:52.962] [info] [thread 14] potential new_links=0 bloom_hits=352 remote=0
+[16:33:52.964] [info] [thread 14] crawling: [https://www.spin.com] dist=0
+[16:33:53.033] [info] [thread 4] crawl ok: [https://www.nme.com] response_size=546888
+[16:33:53.037] [info] [thread 4] parsed 191 links from [https://www.nme.com]
+[16:33:53.037] [info] [thread 4] potential new_links=0 bloom_hits=191 remote=0
+[16:33:53.038] [info] [thread 4] crawling: [https://www.ntu.edu.sg] dist=0
+[16:33:53.063] [warning] [thread 0] crawl failed on [https://www.mcgill.ca]: could not parse HTTP status code
+[16:33:53.063] [info] [thread 0] crawling: [https://www.tomsguide.com] dist=0
+[16:33:53.096] [info] [thread 10] crawl ok: [https://www.ucla.edu] response_size=102232
+[16:33:53.097] [info] [thread 10] parsed 147 links from [https://www.ucla.edu]
+[16:33:53.097] [info] [thread 10] potential new_links=0 bloom_hits=147 remote=0
+[16:33:53.099] [info] [thread 10] crawling: [https://pitchfork.com] dist=0
+[16:33:53.102] [info] [thread 12] crawl ok: [https://arstechnica.com] response_size=400397
+[16:33:53.105] [info] [thread 12] parsed 186 links from [https://arstechnica.com]
+[16:33:53.105] [info] [thread 12] potential new_links=0 bloom_hits=186 remote=0
+[16:33:53.106] [info] [thread 12] crawling: [https://www.tomshardware.com] dist=0
+[16:33:53.108] [info] [thread 5] crawl ok: [https://www.mlb.com] response_size=1853475
+[16:33:53.114] [info] [thread 5] parsed 63 links from [https://www.mlb.com]
+[16:33:53.114] [info] [thread 5] potential new_links=0 bloom_hits=63 remote=0
+[16:33:53.114] [info] [thread 5] crawling: [https://www.criterion.com] dist=0
+[16:33:53.141] [info] [thread 13] crawl ok: [https://www.thehindu.com] response_size=309365
+[16:33:53.141] [info] [thread 7] crawl ok: [https://www.nhs.uk] response_size=38298
+[16:33:53.141] [info] [thread 7] parsed 3 links from [https://www.nhs.uk]
+[16:33:53.141] [info] [thread 7] potential new_links=0 bloom_hits=3 remote=0
+[16:33:53.141] [info] [thread 7] crawling: [https://www.gamespot.com] dist=0
+[16:33:53.143] [info] [thread 13] parsed 559 links from [https://www.thehindu.com]
+[16:33:53.143] [info] [thread 13] potential new_links=0 bloom_hits=559 remote=0
+[16:33:53.144] [info] [thread 13] crawling: [https://www.epfl.ch] dist=0
+[16:33:53.181] [info] [thread 1] crawl ok: [https://www.lifehacker.com] response_size=522027
+[16:33:53.183] [info] [thread 9] crawl ok: [https://www.theverge.com] response_size=918825
+[16:33:53.184] [info] [thread 9] crawling: [https://www.yale.edu] dist=0
+[16:33:53.184] [info] [thread 1] crawling: [https://www.theage.com.au] dist=0
+[16:33:53.400] [info] [thread 15] crawl ok: [https://www.giantbomb.com] response_size=141505
+[16:33:53.401] [info] [thread 15] parsed 14 links from [https://www.giantbomb.com]
+[16:33:53.401] [info] [thread 15] potential new_links=0 bloom_hits=14 remote=0
+[16:33:53.401] [info] [thread 15] crawling: [https://www.rockpapershotgun.com] dist=0
+[16:33:53.423] [info] [thread 4] crawl ok: [https://www.ntu.edu.sg] response_size=132451
+[16:33:53.424] [info] [thread 4] parsed 11 links from [https://www.ntu.edu.sg]
+[16:33:53.424] [info] [thread 4] potential new_links=0 bloom_hits=11 remote=0
+[16:33:53.425] [info] [thread 4] crawling: [https://www.ucl.ac.uk] dist=0
+[16:33:53.476] [info] [thread 5] crawl ok: [https://www.criterion.com] response_size=49189
+[16:33:53.476] [info] [thread 5] parsed 56 links from [https://www.criterion.com]
+[16:33:53.477] [info] [thread 5] potential new_links=0 bloom_hits=56 remote=0
+[16:33:53.477] [info] [thread 5] crawling: [https://www.nybooks.com] dist=0
+[16:33:53.480] [info] [thread 2] crawl ok: [https://www.nfl.com] response_size=3869490
+[16:33:53.492] [info] [thread 2] parsed 591 links from [https://www.nfl.com]
+[16:33:53.492] [info] [thread 2] potential new_links=0 bloom_hits=591 remote=0
+[16:33:53.494] [info] [thread 2] crawling: [https://www.upenn.edu] dist=0
+[16:33:53.510] [info] [thread 9] crawl ok: [https://www.yale.edu] response_size=100579
+[16:33:53.511] [info] [thread 9] parsed 51 links from [https://www.yale.edu]
+[16:33:53.511] [info] [thread 9] potential new_links=0 bloom_hits=51 remote=0
+[16:33:53.511] [info] [thread 9] crawling: [https://www.foodnetwork.com] dist=0
+[16:33:53.581] [info] [thread 7] crawl ok: [https://www.gamespot.com] response_size=228789
+[16:33:53.582] [info] [thread 7] parsed 32 links from [https://www.gamespot.com]
+[16:33:53.582] [info] [thread 7] potential new_links=0 bloom_hits=32 remote=0
+[16:33:53.582] [info] [thread 7] crawling: [https://www.cancer.org] dist=0
+[16:33:53.667] [info] [thread 2] crawl ok: [https://www.upenn.edu] response_size=135557
+[16:33:53.667] [info] [thread 2] crawling: [https://www.oxford.ac.uk] dist=0
+[16:33:53.678] [info] [thread 15] crawl ok: [https://www.rockpapershotgun.com] response_size=316246
+[16:33:53.679] [info] [thread 15] parsed 165 links from [https://www.rockpapershotgun.com]
+[16:33:53.679] [info] [thread 15] potential new_links=0 bloom_hits=165 remote=0
+[16:33:53.680] [info] [thread 15] crawling: [https://www.imdb.com] dist=0
+[16:33:53.698] [info] [thread 10] crawl ok: [https://pitchfork.com] response_size=1239940
+[16:33:53.701] [info] [thread 10] parsed 14 links from [https://pitchfork.com]
+[16:33:53.701] [info] [thread 10] potential new_links=0 bloom_hits=14 remote=0
+[16:33:53.701] [info] [thread 10] crawling: [https://www.rollingstone.com] dist=0
+[16:33:53.715] [info] [thread 5] crawl ok: [https://www.nybooks.com] response_size=283513
+[16:33:53.717] [info] [thread 5] parsed 204 links from [https://www.nybooks.com]
+[16:33:53.717] [info] [thread 5] potential new_links=0 bloom_hits=204 remote=0
+[16:33:53.717] [info] [thread 5] crawling: [https://www.georgetown.edu] dist=0
+[16:33:53.734] [info] [thread 7] crawl ok: [https://www.cancer.org] response_size=417111
+[16:33:53.736] [info] [thread 7] parsed 96 links from [https://www.cancer.org]
+[16:33:53.736] [info] [thread 7] potential new_links=0 bloom_hits=96 remote=0
+[16:33:53.737] [info] [thread 7] crawling: [https://www.tennis.com] dist=0
+[16:33:53.765] [info] [thread 12] crawl ok: [https://www.tomshardware.com] response_size=1466908
+[16:33:53.766] [info] [thread 12] crawling: [https://www.uefa.com] dist=0
+[16:33:53.768] [info] [thread 6] crawl ok: [https://www.tum.de] response_size=467822
+[16:33:53.770] [info] [thread 6] parsed 78 links from [https://www.tum.de]
+[16:33:53.770] [info] [thread 6] potential new_links=0 bloom_hits=78 remote=0
+[16:33:53.771] [info] [thread 6] crawling: [https://www.healthline.com] dist=0
+[16:33:53.782] [warning] [SocketWrapper] connect timed out to www.oxford.ac.uk
+[16:33:53.782] [warning] [thread 2] crawl failed on [https://www.oxford.ac.uk]: connect failure
+[16:33:53.782] [info] [thread 2] crawling: [https://finance.yahoo.com] dist=0
+[16:33:53.788] [info] [thread 14] crawl ok: [https://www.spin.com] response_size=379114
+[16:33:53.789] [info] [thread 14] parsed 142 links from [https://www.spin.com]
+[16:33:53.789] [info] [thread 14] potential new_links=0 bloom_hits=142 remote=0
+[16:33:53.789] [info] [thread 14] crawling: [https://www.cbc.ca] dist=0
+[16:33:53.802] [warning] [thread 15] crawl failed on [https://www.imdb.com]: could not parse HTTP status code
+[16:33:53.802] [info] [thread 15] crawling: [https://www.discogs.com] dist=0
+[16:33:53.806] [warning] [thread 13] crawl failed on [https://www.epfl.ch]: could not parse HTTP status code
+[16:33:53.806] [info] [thread 13] crawling: [https://www.si.com] dist=0
+[16:33:53.808] [info] [thread 3] crawl ok: [https://www.howtogeek.com] response_size=756395
+[16:33:53.810] [info] [thread 3] parsed 38 links from [https://www.howtogeek.com]
+[16:33:53.810] [info] [thread 3] potential new_links=0 bloom_hits=38 remote=0
+[16:33:53.810] [info] [thread 3] crawling: [https://www.aljazeera.com] dist=0
+[16:33:53.906] [info] [thread 9] crawl ok: [https://www.foodnetwork.com] response_size=326254
+[16:33:53.907] [info] [thread 9] parsed 34 links from [https://www.foodnetwork.com]
+[16:33:53.907] [info] [thread 9] potential new_links=0 bloom_hits=34 remote=0
+[16:33:53.908] [info] [thread 9] crawling: [https://www.technologyreview.com] dist=0
+[16:33:53.909] [info] [thread 0] crawl ok: [https://www.tomsguide.com] response_size=1825391
+[16:33:53.910] [info] [thread 0] crawling: [https://www.metacritic.com] dist=0
+[16:33:53.938] [info] [thread 4] crawl ok: [https://www.ucl.ac.uk] response_size=122954
+[16:33:53.939] [info] [thread 4] parsed 108 links from [https://www.ucl.ac.uk]
+[16:33:53.939] [info] [thread 4] potential new_links=0 bloom_hits=108 remote=0
+[16:33:53.939] [info] [thread 4] crawling: [https://www.scmp.com] dist=0
+[16:33:53.951] [info] [thread 5] crawl ok: [https://www.georgetown.edu] response_size=208520
+[16:33:53.952] [info] [thread 5] parsed 137 links from [https://www.georgetown.edu]
+[16:33:53.952] [info] [thread 5] potential new_links=0 bloom_hits=137 remote=0
+[16:33:53.952] [info] [thread 5] crawling: [https://www.wired.com] dist=0
+[16:33:54.035] [info] [thread 10] crawl ok: [https://www.rollingstone.com] response_size=646071
+[16:33:54.039] [info] [thread 10] parsed 185 links from [https://www.rollingstone.com]
+[16:33:54.039] [info] [thread 10] potential new_links=0 bloom_hits=185 remote=0
+[16:33:54.041] [info] [thread 10] crawling: [https://www.marketwatch.com] dist=0
+[16:33:54.136] [info] [thread 9] crawl ok: [https://www.technologyreview.com] response_size=832203
+[16:33:54.138] [info] [thread 9] parsed 273 links from [https://www.technologyreview.com]
+[16:33:54.139] [info] [thread 9] potential new_links=0 bloom_hits=273 remote=0
+[16:33:54.139] [info] [thread 9] crawling: [https://www.cnet.com] dist=0
+[16:33:54.142] [info] [thread 3] crawl ok: [https://www.aljazeera.com] response_size=437688
+[16:33:54.143] [info] [thread 3] parsed 15 links from [https://www.aljazeera.com]
+[16:33:54.143] [info] [thread 3] potential new_links=0 bloom_hits=15 remote=0
+[16:33:54.143] [info] [thread 3] crawling: [https://www.coindesk.com] dist=0
+[16:33:54.146] [info] [thread 1] crawl ok: [https://www.theage.com.au] response_size=1231070
+[16:33:54.148] [info] [thread 1] parsed 72 links from [https://www.theage.com.au]
+[16:33:54.149] [info] [thread 1] potential new_links=0 bloom_hits=72 remote=0
+[16:33:54.149] [info] [thread 1] crawling: [https://www.straitstimes.com] dist=0
+[16:33:54.151] [info] [thread 6] crawl ok: [https://www.healthline.com] response_size=349809
+[16:33:54.152] [info] [thread 6] parsed 177 links from [https://www.healthline.com]
+[16:33:54.152] [info] [thread 6] potential new_links=0 bloom_hits=177 remote=0
+[16:33:54.152] [info] [thread 6] crawling: [https://www.torontostar.com] dist=0
+[16:33:54.166] [info] [thread 12] crawl ok: [https://www.uefa.com] response_size=402073
+[16:33:54.166] [info] [thread 12] crawling: [https://www.gamasutra.com] dist=0
+[16:33:54.172] [info] [thread 11] crawl ok: [https://www.anandtech.com] response_size=161520
+[16:33:54.173] [info] [thread 11] parsed 9 links from [https://www.anandtech.com]
+[16:33:54.173] [info] [thread 11] potential new_links=0 bloom_hits=9 remote=0
+[16:33:54.173] [info] [thread 11] crawling: [https://www.usc.edu] dist=0
+[16:33:54.187] [warning] [thread 10] crawl failed on [https://www.marketwatch.com]: could not parse HTTP status code
+[16:33:54.187] [info] [thread 10] crawling: [https://www.psychologytoday.com] dist=0
+[16:33:54.287] [info] [thread 0] crawl ok: [https://www.metacritic.com] response_size=1520977
+[16:33:54.291] [info] [thread 0] parsed 15 links from [https://www.metacritic.com]
+[16:33:54.291] [info] [thread 0] potential new_links=0 bloom_hits=15 remote=0
+[16:33:54.292] [info] [thread 0] crawling: [https://www.thestreet.com] dist=0
+[16:33:54.430] [warning] [SocketWrapper] SSL handshake failed for www.torontostar.com: error:0A000126:SSL routines::unexpected eof while reading
+[16:33:54.430] [warning] [thread 6] crawl failed on [https://www.torontostar.com]: connect failure
+[16:33:54.430] [info] [thread 6] crawling: [https://www.princeton.edu] dist=0
+[16:33:54.430] [info] [thread 15] crawl ok: [https://www.discogs.com] response_size=164182
+[16:33:54.431] [info] [thread 15] parsed 187 links from [https://www.discogs.com]
+[16:33:54.431] [info] [thread 15] potential new_links=0 bloom_hits=187 remote=0
+[16:33:54.431] [info] [thread 15] crawling: [https://www.polygon.com] dist=0
+[16:33:54.461] [warning] [thread 1] crawl failed on [https://www.straitstimes.com]: could not parse HTTP status code
+[16:33:54.461] [info] [thread 1] crawling: [https://cointelegraph.com] dist=0
+[16:33:54.472] [info] [thread 13] crawl ok: [https://www.si.com] response_size=1852019
+[16:33:54.475] [info] [thread 13] crawling: [https://www.blockchain.com] dist=0
+[16:33:54.517] [warning] [thread 10] crawl failed on [https://www.psychologytoday.com]: could not parse HTTP status code
+[16:33:54.517] [info] [thread 10] crawling: [https://www.mashable.com] dist=0
+[16:33:54.539] [warning] [thread 0] crawl failed on [https://www.thestreet.com]: could not parse HTTP status code
+[16:33:54.539] [info] [thread 0] crawling: [https://www.heart.org] dist=0
+[16:33:54.578] [info] [thread 11] crawl ok: [https://www.usc.edu] response_size=285175
+[16:33:54.580] [info] [thread 5] crawl ok: [https://www.wired.com] response_size=1400385
+[16:33:54.580] [info] [thread 11] parsed 152 links from [https://www.usc.edu]
+[16:33:54.580] [info] [thread 11] potential new_links=0 bloom_hits=152 remote=0
+[16:33:54.581] [info] [thread 11] crawling: [https://www.eurogamer.net] dist=0
+[16:33:54.583] [info] [thread 5] parsed 59 links from [https://www.wired.com]
+[16:33:54.583] [info] [thread 5] potential new_links=0 bloom_hits=59 remote=0
+[16:33:54.584] [info] [thread 5] crawling: [https://www.smh.com.au] dist=0
+[16:33:54.625] [info] [thread 6] crawl ok: [https://www.princeton.edu] response_size=106168
+[16:33:54.626] [info] [thread 6] parsed 49 links from [https://www.princeton.edu]
+[16:33:54.626] [info] [thread 6] potential new_links=0 bloom_hits=49 remote=0
+[16:33:54.626] [info] [thread 6] crawling: [https://www.formula1.com] dist=0
+[16:33:54.718] [warning] [thread 4] crawl failed on [https://www.scmp.com]: content length exceeds MAX_BYTES_ALLOWED
+[16:33:54.718] [info] [thread 4] crawling: [https://www.kotaku.com] dist=0
+[16:33:54.840] [info] [thread 12] crawl ok: [https://www.gamasutra.com] response_size=482674
+[16:33:54.842] [info] [thread 12] parsed 34 links from [https://www.gamasutra.com]
+[16:33:54.843] [info] [thread 12] potential new_links=0 bloom_hits=34 remote=0
+[16:33:54.843] [info] [thread 12] crawling: [https://www.goodreads.com] dist=0
+[16:33:54.846] [info] [thread 3] crawl ok: [https://www.coindesk.com] response_size=781523
+[16:33:54.850] [info] [thread 3] parsed 29 links from [https://www.coindesk.com]
+[16:33:54.850] [info] [thread 3] potential new_links=0 bloom_hits=29 remote=0
+[16:33:54.851] [info] [thread 3] crawling: [https://www.usopen.org] dist=0
+[16:33:54.974] [info] [thread 13] crawl ok: [https://www.blockchain.com] response_size=962713
+[16:33:54.976] [info] [thread 13] parsed 85 links from [https://www.blockchain.com]
+[16:33:54.976] [info] [thread 13] potential new_links=0 bloom_hits=85 remote=0
+[16:33:54.976] [info] [thread 13] crawling: [https://www.pga.com] dist=0
+[16:33:54.986] [info] [thread 11] crawl ok: [https://www.eurogamer.net] response_size=291754
+[16:33:54.986] [info] [thread 2] crawl ok: [https://finance.yahoo.com] response_size=1447448
+[16:33:54.986] [info] [thread 11] parsed 15 links from [https://www.eurogamer.net]
+[16:33:54.986] [info] [thread 11] potential new_links=0 bloom_hits=15 remote=0
+[16:33:54.986] [info] [thread 11] crawling: [https://www.hindustantimes.com] dist=0
+[16:33:54.989] [info] [thread 2] parsed 341 links from [https://finance.yahoo.com]
+[16:33:54.989] [info] [thread 2] potential new_links=0 bloom_hits=341 remote=0
+[16:33:54.989] [info] [thread 2] crawling: [https://www.mayoclinic.org] dist=0
+[16:33:55.082] [info] [thread 10] crawl ok: [https://www.mashable.com] response_size=331044
+[16:33:55.082] [info] [thread 10] crawling: [https://www.bookmarks.reviews] dist=0
+[16:33:55.120] [info] [thread 6] crawl ok: [https://www.formula1.com] response_size=747377
+[16:33:55.121] [info] [thread 6] parsed 50 links from [https://www.formula1.com]
+[16:33:55.121] [info] [thread 6] potential new_links=0 bloom_hits=50 remote=0
+[16:33:55.122] [info] [thread 6] crawling: [https://www.dw.com] dist=0
+[16:33:55.123] [info] [thread 7] crawl ok: [https://www.tennis.com] response_size=466513
+[16:33:55.124] [info] [thread 7] parsed 15 links from [https://www.tennis.com]
+[16:33:55.124] [info] [thread 7] potential new_links=0 bloom_hits=15 remote=0
+[16:33:55.124] [info] [thread 7] crawling: [https://www.spiegel.de] dist=0
+[16:33:55.179] [warning] [SocketWrapper] SSL handshake failed for www.bookmarks.reviews: error:0A000410:SSL routines::ssl/tls alert handshake failure
+[16:33:55.179] [warning] [SocketWrapper] connect failed for www.bookmarks.reviews: Socket is already connected
+[16:33:55.179] [warning] [SocketWrapper] connect failed for www.bookmarks.reviews: Socket is already connected
+[16:33:55.179] [warning] [SocketWrapper] connect failed for www.bookmarks.reviews: Socket is already connected
+[16:33:55.179] [info] [thread 5] crawl ok: [https://www.smh.com.au] response_size=1260372
+[16:33:55.179] [warning] [thread 10] crawl failed on [https://www.bookmarks.reviews]: connect failure
+[16:33:55.179] [info] [thread 10] crawling: [https://www.billboard.com] dist=0
+[16:33:55.182] [info] [thread 5] parsed 69 links from [https://www.smh.com.au]
+[16:33:55.182] [info] [thread 5] potential new_links=0 bloom_hits=69 remote=0
+[16:33:55.182] [info] [thread 5] crawling: [https://www.barrons.com] dist=0
+[16:33:55.207] [info] [thread 13] crawl ok: [https://www.pga.com] response_size=224816
+[16:33:55.208] [info] [thread 13] parsed 14 links from [https://www.pga.com]
+[16:33:55.208] [info] [thread 13] potential new_links=0 bloom_hits=14 remote=0
+[16:33:55.208] [info] [thread 13] crawling: [https://www.duke.edu] dist=0
+[16:33:55.233] [info] [thread 12] crawl ok: [https://www.goodreads.com] response_size=56991
+[16:33:55.234] [info] [thread 12] parsed 15 links from [https://www.goodreads.com]
+[16:33:55.234] [info] [thread 12] potential new_links=0 bloom_hits=15 remote=0
+[16:33:55.234] [info] [thread 12] crawling: [https://www.wimbledon.com] dist=0
+[16:33:55.236] [info] [thread 15] crawl ok: [https://www.polygon.com] response_size=719366
+[16:33:55.237] [info] [thread 15] parsed 19 links from [https://www.polygon.com]
+[16:33:55.237] [info] [thread 15] potential new_links=0 bloom_hits=19 remote=0
+[16:33:55.237] [info] [thread 15] crawling: [https://www.golf.com] dist=0
+[16:33:55.249] [info] [thread 11] crawl ok: [https://www.hindustantimes.com] response_size=659941
+[16:33:55.250] [info] [thread 11] parsed 712 links from [https://www.hindustantimes.com]
+[16:33:55.250] [info] [thread 11] potential new_links=0 bloom_hits=712 remote=0
+[16:33:55.251] [info] [thread 11] crawling: [https://www.bonappetit.com] dist=0
+[16:33:55.303] [info] [thread 6] crawl ok: [https://www.dw.com] response_size=11748
+[16:33:55.303] [info] [thread 6] parsed 0 links from [https://www.dw.com]
+[16:33:55.303] [info] [thread 6] potential new_links=0 bloom_hits=0 remote=0
+[16:33:55.303] [info] [thread 6] crawling: [https://www.bleacherreport.com] dist=0
+[16:33:55.337] [warning] [thread 5] crawl failed on [https://www.barrons.com]: could not parse HTTP status code
+[16:33:55.337] [info] [thread 5] crawling: [https://www.nhl.com] dist=0
+[16:33:55.375] [info] [thread 10] crawl ok: [https://www.billboard.com] response_size=1451670
+[16:33:55.377] [info] [thread 10] parsed 448 links from [https://www.billboard.com]
+[16:33:55.377] [info] [thread 10] potential new_links=0 bloom_hits=448 remote=0
+[16:33:55.378] [info] [thread 10] crawling: [https://www.saveur.com] dist=0
+[16:33:55.459] [warning] [SocketWrapper] error while receiving header/chunked data: Resource temporarily unavailable
+[16:33:55.460] [warning] [thread 14] crawl failed on [https://www.cbc.ca]: error receiving header
+[16:33:55.460] [info] [thread 14] crawling: [https://www.extremetech.com] dist=0
+[16:33:55.487] [info] [thread 4] crawl ok: [https://www.kotaku.com] response_size=166179
+[16:33:55.487] [info] [thread 4] parsed 118 links from [https://www.kotaku.com]
+[16:33:55.487] [info] [thread 4] potential new_links=0 bloom_hits=118 remote=0
+[16:33:55.487] [info] [thread 4] crawling: [https://www.nyu.edu] dist=0
+[16:33:55.517] [info] [thread 0] crawl ok: [https://www.heart.org] response_size=225979
+[16:33:55.517] [info] [thread 0] crawling: [https://www.japantimes.co.jp] dist=0
+[16:33:55.526] [info] [thread 12] crawl ok: [https://www.wimbledon.com] response_size=4230
+[16:33:55.526] [info] [thread 12] parsed 0 links from [https://www.wimbledon.com]
+[16:33:55.526] [info] [thread 12] potential new_links=0 bloom_hits=0 remote=0
+[16:33:55.526] [info] [thread 12] crawling: [https://www.nimh.nih.gov] dist=0
+[16:33:55.536] [info] [thread 15] crawl ok: [https://www.golf.com] response_size=232830
+[16:33:55.537] [info] [thread 15] parsed 248 links from [https://www.golf.com]
+[16:33:55.537] [info] [thread 15] potential new_links=0 bloom_hits=248 remote=0
+[16:33:55.537] [info] [main] received Refill signal
+[16:33:55.537] [info] [main] refilling selection queues, batch size=939
+[16:33:55.537] [info] [main] refill complete
+[16:33:55.537] [info] [thread 15] crawling: [https://www.uml.edu] dist=0
+[16:33:55.600] [info] [thread 11] crawl ok: [https://www.bonappetit.com] response_size=1343958
+[16:33:55.601] [info] [thread 11] parsed 23 links from [https://www.bonappetit.com]
+[16:33:55.601] [info] [thread 11] potential new_links=0 bloom_hits=23 remote=0
+[16:33:55.601] [info] [thread 11] crawling: [https://www.rand.org] dist=0
+[16:33:55.624] [info] [thread 5] crawl ok: [https://www.nhl.com] response_size=315349
+[16:33:55.625] [info] [thread 5] parsed 49 links from [https://www.nhl.com]
+[16:33:55.625] [info] [thread 5] potential new_links=0 bloom_hits=49 remote=0
+[16:33:55.625] [info] [thread 5] crawling: [https://dap.berkeley.edu/get-help/report-web-accessibility-issue] dist=1
+[16:33:55.645] [info] [thread 14] crawl ok: [https://www.extremetech.com] response_size=88607
+[16:33:55.645] [info] [thread 14] parsed 66 links from [https://www.extremetech.com]
+[16:33:55.645] [info] [thread 14] potential new_links=0 bloom_hits=66 remote=0
+[16:33:55.645] [info] [thread 14] crawling: [https://www.airbnb.com] dist=0
+[16:33:55.657] [info] [thread 1] crawl ok: [https://cointelegraph.com] response_size=562357
+[16:33:55.659] [info] [thread 1] parsed 23 links from [https://cointelegraph.com]
+[16:33:55.659] [info] [thread 1] potential new_links=0 bloom_hits=23 remote=0
+[16:33:55.659] [info] [thread 1] crawling: [https://www.icassp.org] dist=0
+[16:33:55.660] [warning] [thread 1] crawl failed on [https://www.icassp.org]: nodename nor servname provided, or not known
+[16:33:55.660] [info] [thread 1] crawling: [https://research.google] dist=0
+[16:33:55.675] [info] [thread 10] crawl ok: [https://www.saveur.com] response_size=453373
+[16:33:55.676] [info] [thread 10] parsed 33 links from [https://www.saveur.com]
+[16:33:55.676] [info] [thread 10] potential new_links=0 bloom_hits=33 remote=0
+[16:33:55.676] [info] [thread 10] crawling: [https://mediamatters.org] dist=0
+[16:33:55.693] [info] [thread 0] crawl ok: [https://www.japantimes.co.jp] response_size=392827
+[16:33:55.694] [info] [thread 0] parsed 214 links from [https://www.japantimes.co.jp]
+[16:33:55.694] [info] [thread 0] potential new_links=0 bloom_hits=214 remote=0
+[16:33:55.694] [info] [thread 0] crawling: [https://www.cjr.org] dist=0
+[16:33:55.700] [warning] [SocketWrapper] error while receiving header/chunked data: Resource temporarily unavailable
+[16:33:55.700] [warning] [thread 9] crawl failed on [https://www.cnet.com]: error receiving header
+[16:33:55.700] [info] [thread 9] crawling: [https://venturebeat.com] dist=0
+[16:33:55.705] [warning] [SocketWrapper] connect timed out to www.cambridge.ac.uk
+[16:33:55.705] [warning] [thread 8] crawl failed on [https://www.cambridge.ac.uk]: connect failure
+[16:33:55.705] [info] [thread 8] crawling: [https://www.udemy.com] dist=0
+[16:33:55.713] [info] [thread 4] crawl ok: [https://www.nyu.edu] response_size=96064
+[16:33:55.714] [info] [thread 4] parsed 15 links from [https://www.nyu.edu]
+[16:33:55.714] [info] [thread 4] potential new_links=0 bloom_hits=15 remote=0
+[16:33:55.714] [info] [thread 4] crawling: [https://www.fast.ai] dist=0
+[16:33:55.717] [warning] [thread 11] crawl failed on [https://www.rand.org]: could not parse HTTP status code
+[16:33:55.717] [info] [thread 11] crawling: [https://www.gutenberg.org] dist=0
+[16:33:55.766] [info] [thread 2] crawl ok: [https://www.mayoclinic.org] response_size=1351450
+[16:33:55.768] [info] [thread 2] parsed 135 links from [https://www.mayoclinic.org]
+[16:33:55.768] [info] [thread 2] potential new_links=0 bloom_hits=135 remote=0
+[16:33:55.768] [info] [thread 2] crawling: [https://www.usenix.org] dist=0
+[16:33:55.796] [warning] [thread 9] crawl failed on [https://venturebeat.com]: could not parse HTTP status code
+[16:33:55.796] [info] [thread 9] crawling: [https://ethereum.org] dist=0
+[16:33:55.796] [info] [thread 12] crawl ok: [https://www.nimh.nih.gov] response_size=61115
+[16:33:55.796] [info] [thread 12] parsed 6 links from [https://www.nimh.nih.gov]
+[16:33:55.796] [info] [thread 12] potential new_links=0 bloom_hits=6 remote=0
+[16:33:55.796] [info] [thread 12] crawling: [https://www.windeurope.org] dist=0
+[16:33:55.799] [info] [thread 5] crawl ok: [https://dap.berkeley.edu/get-help/report-web-accessibility-issue] response_size=41983
+[16:33:55.800] [info] [thread 5] parsed 15 links from [https://dap.berkeley.edu/get-help/report-web-accessibility-issue]
+[16:33:55.800] [info] [thread 5] potential new_links=0 bloom_hits=15 remote=0
+[16:33:55.800] [info] [thread 5] crawling: [https://diabetes.mygiftlegacy.org/tax-smart-gifts/#dafs] dist=1
+[16:33:55.826] [info] [thread 1] crawl ok: [https://research.google] response_size=114659
+[16:33:55.826] [info] [thread 1] parsed 106 links from [https://research.google]
+[16:33:55.827] [info] [thread 1] potential new_links=0 bloom_hits=106 remote=0
+[16:33:55.827] [info] [thread 1] crawling: [https://ai.meta.com] dist=0
+[16:33:55.854] [info] [thread 10] crawl ok: [https://mediamatters.org] response_size=105531
+[16:33:55.855] [info] [thread 10] parsed 12 links from [https://mediamatters.org]
+[16:33:55.855] [info] [thread 10] potential new_links=0 bloom_hits=12 remote=0
+[16:33:55.855] [info] [thread 10] crawling: [https://www.berkeley.edu/about/experience-berkeley/] dist=1
+[16:33:55.872] [info] [thread 15] crawl ok: [https://www.uml.edu] response_size=31372
+[16:33:55.873] [info] [thread 15] parsed 16 links from [https://www.uml.edu]
+[16:33:55.873] [info] [thread 15] potential new_links=0 bloom_hits=16 remote=0
+[16:33:55.873] [info] [thread 15] crawling: [https://www.harvard.edu//programs/?degree_levels=undergraduate] dist=1
+[16:33:55.895] [info] [thread 4] crawl ok: [https://www.fast.ai] response_size=223380
+[16:33:55.897] [info] [thread 4] parsed 10 links from [https://www.fast.ai]
+[16:33:55.897] [info] [thread 4] potential new_links=0 bloom_hits=10 remote=0
+[16:33:55.898] [info] [thread 8] crawl ok: [https://www.udemy.com] response_size=278555
+[16:33:55.898] [info] [thread 4] crawling: [https://www.skyscanner.com] dist=0
+[16:33:55.899] [info] [thread 8] parsed 0 links from [https://www.udemy.com]
+[16:33:55.899] [info] [thread 8] potential new_links=0 bloom_hits=0 remote=0
+[16:33:55.899] [info] [thread 8] crawling: [https://www.schwab.com] dist=0
+[16:33:56.004] [info] [thread 13] crawl ok: [https://www.duke.edu] response_size=252513
+[16:33:56.004] [info] [thread 0] crawl ok: [https://www.cjr.org] response_size=370086
+[16:33:56.008] [info] [thread 13] parsed 153 links from [https://www.duke.edu]
+[16:33:56.009] [info] [thread 13] potential new_links=0 bloom_hits=153 remote=0
+[16:33:56.009] [info] [thread 0] parsed 357 links from [https://www.cjr.org]
+[16:33:56.009] [info] [thread 0] potential new_links=0 bloom_hits=357 remote=0
+[16:33:56.009] [info] [thread 13] crawling: [https://www.popularmechanics.com] dist=0
+[16:33:56.010] [info] [thread 0] crawling: [https://www.webmd.com/heart-disease/atrial-fibrillation/default.htm] dist=1
+[16:33:56.055] [info] [thread 9] crawl ok: [https://ethereum.org] response_size=469462
+[16:33:56.057] [info] [thread 9] parsed 28 links from [https://ethereum.org]
+[16:33:56.057] [info] [thread 9] potential new_links=0 bloom_hits=28 remote=0
+[16:33:56.058] [info] [thread 9] crawling: [https://www.ipcc.ch] dist=0
+[16:33:56.117] [info] [thread 10] crawl ok: [https://www.berkeley.edu/about/experience-berkeley/] response_size=61532
+[16:33:56.117] [info] [thread 10] parsed 82 links from [https://www.berkeley.edu/about/experience-berkeley/]
+[16:33:56.117] [info] [thread 10] potential new_links=0 bloom_hits=82 remote=0
+[16:33:56.118] [info] [thread 10] crawling: [https://www.computerworld.com/article/4124639/connecting-the-dots-on-the-attachment-economy.html] dist=1
+[16:33:56.128] [info] [thread 8] crawl ok: [https://www.schwab.com] response_size=503
+[16:33:56.128] [info] [thread 8] parsed 0 links from [https://www.schwab.com]
+[16:33:56.128] [info] [thread 8] potential new_links=0 bloom_hits=0 remote=0
+[16:33:56.128] [info] [checkpoint_manager] writing chunk 8 for tier [A_tier] to /Users/anniejiang/Desktop/search-engine/storage/working/index/A_tier/8
+[16:33:56.158] [info] [thread 2] crawl ok: [https://www.usenix.org] response_size=31883
+[16:33:56.158] [info] [thread 2] parsed 15 links from [https://www.usenix.org]
+[16:33:56.158] [info] [thread 2] potential new_links=0 bloom_hits=15 remote=0
+[16:33:56.158] [info] [thread 2] crawling: [https://www.factcheck.org] dist=0
+[16:33:56.162] [info] [checkpoint_manager] chunk 8 for tier [A_tier] written, total chunks written: 1
+[16:33:56.162] [info] [thread 8] exiting
+[16:33:56.162] [info] [main] received Done signal, exiting loop
+[16:33:56.239] [info] [thread 0] crawl ok: [https://www.webmd.com/heart-disease/atrial-fibrillation/default.htm] response_size=398477
+[16:33:56.240] [info] [thread 0] parsed 180 links from [https://www.webmd.com/heart-disease/atrial-fibrillation/default.htm]
+[16:33:56.240] [info] [thread 0] potential new_links=0 bloom_hits=180 remote=0
+[16:33:56.240] [info] [thread 0] crawling: [https://www.expedia.com] dist=0
+[16:33:56.260] [info] [thread 13] crawl ok: [https://www.popularmechanics.com] response_size=690289
+[16:33:56.262] [info] [thread 13] parsed 54 links from [https://www.popularmechanics.com]
+[16:33:56.262] [info] [thread 13] potential new_links=0 bloom_hits=54 remote=0
+[16:33:56.262] [info] [thread 13] crawling: [https://www.hrw.org] dist=0
+[16:33:56.304] [info] [thread 14] crawl ok: [https://www.airbnb.com] response_size=602032
+[16:33:56.307] [info] [thread 14] parsed 0 links from [https://www.airbnb.com]
+[16:33:56.310] [info] [thread 14] potential new_links=0 bloom_hits=0 remote=0
+[16:33:56.310] [info] [thread 14] crawling: [https://www.ign.com] dist=0
+[16:33:56.324] [info] [thread 15] crawl ok: [https://www.harvard.edu//programs/?degree_levels=undergraduate] response_size=119008
+[16:33:56.324] [info] [thread 15] parsed 110 links from [https://www.harvard.edu//programs/?degree_levels=undergraduate]
+[16:33:56.324] [info] [thread 15] potential new_links=0 bloom_hits=110 remote=0
+[16:33:56.324] [info] [thread 15] crawling: [https://www.alignmentforum.org] dist=0
+[16:33:56.365] [info] [thread 13] crawl ok: [https://www.hrw.org] response_size=274392
+[16:33:56.366] [info] [thread 13] parsed 32 links from [https://www.hrw.org]
+[16:33:56.366] [info] [thread 13] potential new_links=0 bloom_hits=32 remote=0
+[16:33:56.367] [info] [thread 13] crawling: [https://www.350.org] dist=0
+[16:33:56.520] [warning] [SocketWrapper] error while receiving header/chunked data: Resource temporarily unavailable
+[16:33:56.521] [warning] [thread 3] crawl failed on [https://www.usopen.org]: error receiving header
+[16:33:56.521] [info] [thread 3] crawling: [https://www.khanacademy.org] dist=0
+[16:33:56.529] [warning] [thread 0] crawl failed on [https://www.expedia.com]: could not parse HTTP status code
+[16:33:56.529] [info] [thread 0] crawling: [https://ruder.io] dist=0
+[16:33:56.531] [warning] [thread 15] crawl failed on [https://www.alignmentforum.org]: could not parse HTTP status code
+[16:33:56.531] [info] [thread 15] crawling: [https://www.wwf.org] dist=0
+[16:33:56.531] [info] [thread 2] crawl ok: [https://www.factcheck.org] response_size=70682
+[16:33:56.531] [info] [thread 14] crawl ok: [https://www.ign.com] response_size=327215
+[16:33:56.531] [info] [thread 2] crawling: [https://spectrum.ieee.org] dist=0
+[16:33:56.532] [info] [thread 14] parsed 16 links from [https://www.ign.com]
+[16:33:56.532] [info] [thread 14] potential new_links=0 bloom_hits=16 remote=0
+[16:33:56.532] [info] [thread 14] crawling: [https://www.infoworld.com] dist=0
+[16:33:56.563] [info] [thread 4] crawl ok: [https://www.skyscanner.com] response_size=95887
+[16:33:56.563] [info] [thread 4] parsed 0 links from [https://www.skyscanner.com]
+[16:33:56.563] [info] [thread 4] potential new_links=0 bloom_hits=0 remote=0
+[16:33:56.563] [info] [thread 4] crawling: [https://singularityhub.com] dist=0
+[16:33:56.618] [info] [thread 3] crawl ok: [https://www.khanacademy.org] response_size=3101
+[16:33:56.618] [info] [thread 3] parsed 0 links from [https://www.khanacademy.org]
+[16:33:56.618] [info] [thread 3] potential new_links=0 bloom_hits=0 remote=0
+[16:33:56.618] [info] [thread 3] crawling: [https://www.sigcomm.org] dist=0
+[16:33:56.644] [info] [thread 14] crawl ok: [https://www.infoworld.com] response_size=312360
+[16:33:56.645] [info] [thread 14] crawling: [https://timesofindia.indiatimes.com/sports/cricket/news/gt-vs-pbks-today-ipl-2026-match-live-score-where-to-watchgujarat-titans-vs-punjab-kings-scorecard-live-streaming-playing-11-shubman-gill-sai-sudharsan-shreyas-iyer-arshdeep-singh/liveblog/129923912.cms] dist=1
+[16:33:56.687] [info] [thread 4] crawl ok: [https://singularityhub.com] response_size=480757
+[16:33:56.689] [info] [thread 4] parsed 0 links from [https://singularityhub.com]
+[16:33:56.689] [info] [thread 4] potential new_links=0 bloom_hits=0 remote=0
+[16:33:56.689] [info] [thread 4] crawling: [https://www.ietf.org] dist=0
+[16:33:56.710] [info] [thread 2] crawl ok: [https://spectrum.ieee.org] response_size=409950
+[16:33:56.710] [info] [thread 2] crawling: [https://www.givewell.org] dist=0
+[16:33:56.795] [warning] [thread 13] crawl failed on [https://www.350.org]: could not parse HTTP status code
+[16:33:56.795] [info] [thread 13] crawling: [https://www.pewresearch.org] dist=0
+[16:33:56.804] [info] [thread 0] crawl ok: [https://ruder.io] response_size=61507
+[16:33:56.805] [info] [thread 0] parsed 11 links from [https://ruder.io]
+[16:33:56.805] [info] [thread 0] potential new_links=0 bloom_hits=11 remote=0
+[16:33:56.805] [info] [thread 0] crawling: [https://icml.cc] dist=0
+[16:33:56.912] [info] [thread 4] crawl ok: [https://www.ietf.org] response_size=84864
+[16:33:56.913] [info] [thread 4] parsed 30 links from [https://www.ietf.org]
+[16:33:56.913] [info] [thread 4] potential new_links=0 bloom_hits=30 remote=0
+[16:33:56.913] [info] [thread 4] crawling: [https://www.eurocrypt.org] dist=0
+[16:33:56.921] [info] [thread 10] crawl ok: [https://www.computerworld.com/article/4124639/connecting-the-dots-on-the-attachment-economy.html] response_size=265016
+[16:33:56.923] [info] [thread 10] parsed 150 links from [https://www.computerworld.com/article/4124639/connecting-the-dots-on-the-attachment-economy.html]
+[16:33:56.923] [info] [thread 10] potential new_links=0 bloom_hits=150 remote=0
+[16:33:56.924] [info] [thread 10] crawling: [https://www.nature.org] dist=0
+[16:33:56.931] [info] [thread 2] crawl ok: [https://www.givewell.org] response_size=56021
+[16:33:56.931] [info] [thread 2] parsed 26 links from [https://www.givewell.org]
+[16:33:56.931] [info] [thread 2] potential new_links=0 bloom_hits=26 remote=0
+[16:33:56.932] [info] [thread 2] crawling: [https://bitcoin.org] dist=0
+[16:33:56.949] [info] [thread 1] crawl ok: [https://ai.meta.com] response_size=248499
+[16:33:56.950] [info] [thread 1] parsed 0 links from [https://ai.meta.com]
+[16:33:56.950] [info] [thread 1] potential new_links=0 bloom_hits=0 remote=0
+[16:33:56.950] [info] [thread 1] crawling: [https://www.poynter.org] dist=0
+[16:33:57.059] [info] [thread 3] crawl ok: [https://www.sigcomm.org] response_size=205252
+[16:33:57.060] [warning] [thread 15] crawl failed on [https://www.wwf.org]: could not parse HTTP status code
+[16:33:57.060] [info] [thread 15] crawling: [https://www.surveymonkey.com] dist=0
+[16:33:57.060] [info] [thread 3] parsed 0 links from [https://www.sigcomm.org]
+[16:33:57.060] [info] [thread 3] potential new_links=0 bloom_hits=0 remote=0
+[16:33:57.060] [info] [thread 3] crawling: [https://www.futurism.com] dist=0
+[16:33:57.097] [info] [thread 13] crawl ok: [https://www.pewresearch.org] response_size=488239
+[16:33:57.099] [info] [thread 13] parsed 212 links from [https://www.pewresearch.org]
+[16:33:57.099] [info] [thread 13] potential new_links=0 bloom_hits=212 remote=0
+[16:33:57.099] [info] [thread 13] crawling: [https://www.edx.org] dist=0
+[16:33:57.148] [warning] [thread 2] crawl failed on [https://bitcoin.org]: could not parse HTTP status code
+[16:33:57.148] [info] [thread 2] crawling: [https://www.food52.com] dist=0
+[16:33:57.166] [info] [thread 11] crawl ok: [https://www.gutenberg.org] response_size=26763
+[16:33:57.167] [info] [thread 11] parsed 12 links from [https://www.gutenberg.org]
+[16:33:57.167] [info] [thread 11] potential new_links=0 bloom_hits=12 remote=0
+[16:33:57.167] [info] [thread 11] crawling: [https://www.espn.com] dist=0
+[16:33:57.209] [info] [thread 7] crawl ok: [https://www.spiegel.de] response_size=1901673
+[16:33:57.210] [info] [thread 7] crawling: [https://www.pressgazette.co.uk] dist=0
+[16:33:57.473] [info] [thread 3] crawl ok: [https://www.futurism.com] response_size=167329
+[16:33:57.475] [info] [thread 3] parsed 226 links from [https://www.futurism.com]
+[16:33:57.475] [info] [thread 3] potential new_links=0 bloom_hits=226 remote=0
+[16:33:57.476] [info] [thread 3] crawling: [https://open.spotify.com/track/3sK8wGT43QFpWrvNQsrQya?si=2194f3ac31cc44f7] dist=1
+[16:33:57.509] [warning] [SocketWrapper] error while receiving header/chunked data: Resource temporarily unavailable
+[16:33:57.510] [warning] [thread 5] crawl failed on [https://diabetes.mygiftlegacy.org/tax-smart-gifts/#dafs]: error receiving header
+[16:33:57.510] [info] [thread 5] crawling: [https://www.sei.cmu.edu] dist=0
+[16:33:57.616] [info] [thread 6] crawl ok: [https://www.bleacherreport.com] response_size=4760194
+[16:33:57.625] [warning] [thread 2] crawl failed on [https://www.food52.com]: could not parse HTTP status code
+[16:33:57.625] [info] [thread 2] crawling: [https://www.rei.com] dist=0
+[16:33:57.629] [info] [thread 6] parsed 14 links from [https://www.bleacherreport.com]
+[16:33:57.629] [info] [thread 6] potential new_links=0 bloom_hits=14 remote=0
+[16:33:57.630] [info] [thread 6] crawling: [https://www.utoronto.ca] dist=0
+[16:33:57.668] [info] [thread 0] crawl ok: [https://icml.cc] response_size=73151
+[16:33:57.669] [info] [thread 0] parsed 11 links from [https://icml.cc]
+[16:33:57.669] [info] [thread 0] potential new_links=0 bloom_hits=11 remote=0
+[16:33:57.669] [info] [thread 0] crawling: [https://www.isca-speech.org] dist=0
+[16:33:57.671] [info] [thread 11] crawl ok: [https://www.espn.com] response_size=233085
+[16:33:57.672] [info] [thread 10] crawl ok: [https://www.nature.org] response_size=217559
+[16:33:57.672] [info] [thread 11] crawling: [https://www.mentalhealth.gov] dist=0
+[16:33:57.674] [info] [thread 10] parsed 46 links from [https://www.nature.org]
+[16:33:57.674] [info] [thread 10] potential new_links=0 bloom_hits=46 remote=0
+[16:33:57.674] [info] [thread 10] crawling: [https://www.blueorigin.com] dist=0
+[16:33:57.701] [warning] [thread 6] crawl failed on [https://www.utoronto.ca]: could not parse HTTP status code
+[16:33:57.701] [info] [thread 6] crawling: [https://www.vanderbilt.edu] dist=0
+[16:33:57.731] [info] [thread 9] crawl ok: [https://www.ipcc.ch] response_size=90457
+[16:33:57.731] [warning] [thread 2] crawl failed on [https://www.rei.com]: could not parse HTTP status code
+[16:33:57.731] [info] [thread 2] crawling: [https://www.osdi.org] dist=0
+[16:33:57.732] [info] [thread 9] parsed 225 links from [https://www.ipcc.ch]
+[16:33:57.732] [info] [thread 9] potential new_links=0 bloom_hits=225 remote=0
+[16:33:57.733] [info] [thread 9] crawling: [https://www.effectivealtruism.org] dist=0
+[16:33:57.882] [info] [thread 4] crawl ok: [https://www.eurocrypt.org] response_size=1457
+[16:33:57.882] [info] [thread 4] parsed 0 links from [https://www.eurocrypt.org]
+[16:33:57.882] [info] [thread 4] potential new_links=0 bloom_hits=0 remote=0
+[16:33:57.882] [info] [thread 4] crawling: [https://www.skillshare.com] dist=0
+[16:33:57.890] [info] [thread 14] crawl ok: [https://timesofindia.indiatimes.com/sports/cricket/news/gt-vs-pbks-today-ipl-2026-match-live-score-where-to-watchgujarat-titans-vs-punjab-kings-scorecard-live-streaming-playing-11-shubman-gill-sai-sudharsan-shreyas-iyer-arshdeep-singh/liveblog/129923912.cms] response_size=1126066
+[16:33:57.896] [info] [thread 14] parsed 320 links from [https://timesofindia.indiatimes.com/sports/cricket/news/gt-vs-pbks-today-ipl-2026-match-live-score-where-to-watchgujarat-titans-vs-punjab-kings-scorecard-live-streaming-playing-11-shubman-gill-sai-sudharsan-shreyas-iyer-arshdeep-singh/liveblog/129923912.cms]
+[16:33:57.896] [info] [thread 14] potential new_links=0 bloom_hits=320 remote=0
+[16:33:57.898] [info] [thread 14] crawling: [https://www.wsj.com/rankings/college-rankings/best-colleges-2025?mod=collegerankings2025_rankings] dist=1
+[16:33:57.904] [warning] [SocketWrapper] error while receiving header/chunked data: Resource temporarily unavailable
+[16:33:57.905] [warning] [thread 12] crawl failed on [https://www.windeurope.org]: error receiving header
+[16:33:57.905] [info] [thread 12] crawling: [https://www.gallup.com] dist=0
+[16:33:57.929] [info] [thread 3] crawl ok: [https://open.spotify.com/track/3sK8wGT43QFpWrvNQsrQya?si=2194f3ac31cc44f7] response_size=145921
+[16:33:57.931] [info] [thread 3] parsed 0 links from [https://open.spotify.com/track/3sK8wGT43QFpWrvNQsrQya?si=2194f3ac31cc44f7]
+[16:33:57.931] [info] [thread 3] potential new_links=0 bloom_hits=0 remote=0
+[16:33:57.931] [info] [thread 3] crawling: [https://www.ricksteves.com] dist=0
+[16:33:57.952] [warning] [thread 10] crawl failed on [https://www.blueorigin.com]: could not parse HTTP status code
+[16:33:57.952] [info] [thread 10] crawling: [https://www.musicares.org?utm_source=grammy&amp;utm_medium=hp&amp;utm_campaign=donate&amp;utm_content=about] dist=1
+[16:33:57.952] [warning] [thread 10] crawl failed on [https://www.musicares.org?utm_source=grammy&amp;utm_medium=hp&amp;utm_campaign=donate&amp;utm_content=about]: nodename nor servname provided, or not known
+[16:33:57.952] [info] [thread 10] crawling: [https://www.urban.org] dist=0
+[16:33:57.959] [info] [thread 7] crawl ok: [https://www.pressgazette.co.uk] response_size=315993
+[16:33:57.960] [info] [thread 15] crawl ok: [https://www.surveymonkey.com] response_size=670186
+[16:33:57.963] [info] [thread 7] parsed 243 links from [https://www.pressgazette.co.uk]
+[16:33:57.963] [info] [thread 7] potential new_links=0 bloom_hits=243 remote=0
+[16:33:57.964] [info] [thread 7] crawling: [https://www.eater.com] dist=0
+[16:33:57.964] [info] [thread 15] parsed 14 links from [https://www.surveymonkey.com]
+[16:33:57.964] [info] [thread 15] potential new_links=0 bloom_hits=14 remote=0
+[16:33:57.965] [info] [thread 15] crawling: [https://www.irena.org] dist=0
+[16:33:57.981] [info] [thread 13] crawl ok: [https://www.edx.org] response_size=2639291
+[16:33:57.988] [info] [thread 13] parsed 75 links from [https://www.edx.org]
+[16:33:57.988] [info] [thread 13] potential new_links=0 bloom_hits=75 remote=0
+[16:33:57.988] [info] [thread 13] crawling: [https://www.roscosmos.ru] dist=0
+[16:33:58.010] [info] [thread 6] crawl ok: [https://www.vanderbilt.edu] response_size=156430
+[16:33:58.011] [info] [thread 6] parsed 133 links from [https://www.vanderbilt.edu]
+[16:33:58.011] [info] [thread 6] potential new_links=0 bloom_hits=133 remote=0
+[16:33:58.013] [info] [thread 6] crawling: [https://iclr.cc] dist=0
+[16:33:58.098] [warning] [thread 14] crawl failed on [https://www.wsj.com/rankings/college-rankings/best-colleges-2025?mod=collegerankings2025_rankings]: could not parse HTTP status code
+[16:33:58.098] [info] [thread 14] crawling: [https://www.coursera.org] dist=0
+[16:33:58.154] [info] [thread 9] crawl ok: [https://www.effectivealtruism.org] response_size=473342
+[16:33:58.158] [info] [thread 9] parsed 55 links from [https://www.effectivealtruism.org]
+[16:33:58.158] [info] [thread 9] potential new_links=0 bloom_hits=55 remote=0
+[16:33:58.158] [info] [thread 9] crawling: [https://www.tripadvisor.com] dist=0
+[16:33:58.168] [info] [thread 0] crawl ok: [https://www.isca-speech.org] response_size=75356
+[16:33:58.169] [info] [thread 0] parsed 198 links from [https://www.isca-speech.org]
+[16:33:58.169] [info] [thread 0] potential new_links=0 bloom_hits=198 remote=0
+[16:33:58.170] [info] [thread 0] crawling: [https://www.carbonbrief.org] dist=0
+[16:33:58.217] [info] [thread 7] crawl ok: [https://www.eater.com] response_size=1182642
+[16:33:58.221] [info] [thread 7] parsed 43 links from [https://www.eater.com]
+[16:33:58.221] [info] [thread 7] potential new_links=0 bloom_hits=43 remote=0
+[16:33:58.222] [info] [thread 7] crawling: [https://www.freedomhouse.org] dist=0
+[16:33:58.266] [warning] [thread 9] crawl failed on [https://www.tripadvisor.com]: could not parse HTTP status code
+[16:33:58.267] [info] [thread 9] crawling: [https://www.quantamagazine.org] dist=0
+[16:33:58.270] [info] [thread 5] crawl ok: [https://www.sei.cmu.edu] response_size=176364
+[16:33:58.272] [info] [thread 5] parsed 20 links from [https://www.sei.cmu.edu]
+[16:33:58.272] [info] [thread 5] potential new_links=0 bloom_hits=20 remote=0
+[16:33:58.273] [info] [thread 5] crawling: [https://80000hours.org] dist=0
+[16:33:58.364] [info] [thread 0] crawl ok: [https://www.carbonbrief.org] response_size=164470
+[16:33:58.367] [info] [thread 0] parsed 424 links from [https://www.carbonbrief.org]
+[16:33:58.367] [info] [thread 0] potential new_links=0 bloom_hits=424 remote=0
+[16:33:58.368] [info] [thread 0] crawling: [https://openai.com] dist=0
+[16:33:58.399] [warning] [thread 15] crawl failed on [https://www.irena.org]: could not parse HTTP status code
+[16:33:58.399] [info] [thread 15] crawling: [https://www.anthropic.com] dist=0
+[16:33:58.440] [info] [thread 3] crawl ok: [https://www.ricksteves.com] response_size=84504
+[16:33:58.440] [info] [thread 3] parsed 12 links from [https://www.ricksteves.com]
+[16:33:58.441] [info] [thread 3] potential new_links=0 bloom_hits=12 remote=0
+[16:33:58.441] [info] [thread 3] crawling: [https://www.nationalparks.org] dist=0
+[16:33:58.498] [info] [thread 7] crawl ok: [https://www.freedomhouse.org] response_size=89351
+[16:33:58.498] [info] [thread 5] crawl ok: [https://80000hours.org] response_size=257455
+[16:33:58.498] [info] [thread 5] crawling: [https://nature.berkeley.edu/news/2026/03/organ-chip-technology-replicates-decades-human-aging-just-four-days] dist=1
+[16:33:58.498] [info] [thread 9] crawl ok: [https://www.quantamagazine.org] response_size=240312
+[16:33:58.499] [info] [thread 7] parsed 20 links from [https://www.freedomhouse.org]
+[16:33:58.499] [info] [thread 7] potential new_links=0 bloom_hits=20 remote=0
+[16:33:58.500] [info] [thread 7] crawling: [https://www.climatecentral.org] dist=0
+[16:33:58.501] [info] [thread 9] parsed 13 links from [https://www.quantamagazine.org]
+[16:33:58.501] [info] [thread 9] potential new_links=0 bloom_hits=13 remote=0
+[16:33:58.501] [info] [thread 9] crawling: [https://grad.berkeley.edu/admissions/choosing-your-program/list/] dist=1
+[16:33:58.639] [info] [thread 12] crawl ok: [https://www.gallup.com] response_size=96932
+[16:33:58.641] [info] [thread 12] parsed 198 links from [https://www.gallup.com]
+[16:33:58.641] [info] [thread 12] potential new_links=0 bloom_hits=198 remote=0
+[16:33:58.641] [info] [thread 12] crawling: [https://www.wolframalpha.com] dist=0
+[16:33:58.670] [info] [thread 1] crawl ok: [https://www.poynter.org] response_size=292600
+[16:33:58.672] [info] [thread 1] parsed 221 links from [https://www.poynter.org]
+[16:33:58.672] [info] [thread 1] potential new_links=0 bloom_hits=221 remote=0
+[16:33:58.672] [info] [thread 1] crawling: [https://www.cnbc.com/2026/03/30/recession-economy-trump-white-house-economist.html] dist=1
+[16:33:58.687] [info] [thread 6] crawl ok: [https://iclr.cc] response_size=66762
+[16:33:58.689] [info] [thread 6] parsed 15 links from [https://iclr.cc]
+[16:33:58.689] [info] [thread 6] potential new_links=0 bloom_hits=15 remote=0
+[16:33:58.689] [info] [thread 6] crawling: [https://www.nus.edu.sg] dist=0
+[16:33:58.708] [info] [thread 14] crawl ok: [https://www.coursera.org] response_size=750199
+[16:33:58.713] [info] [thread 14] parsed 116 links from [https://www.coursera.org]
+[16:33:58.713] [info] [thread 14] potential new_links=0 bloom_hits=116 remote=0
+[16:33:58.713] [info] [thread 14] crawling: [https://www.niemanlab.org] dist=0
+[16:33:58.751] [info] [thread 15] crawl ok: [https://www.anthropic.com] response_size=296093
+[16:33:58.753] [info] [thread 15] parsed 147 links from [https://www.anthropic.com]
+[16:33:58.753] [info] [thread 15] potential new_links=0 bloom_hits=147 remote=0
+[16:33:58.754] [info] [thread 15] crawling: [https://psychiatryonline.org/?utm_medium=Psychiatry&amp;utm_source=TopNavigation] dist=1
+[16:33:58.801] [info] [thread 6] crawl ok: [https://www.nus.edu.sg] response_size=956
+[16:33:58.801] [info] [thread 6] parsed 0 links from [https://www.nus.edu.sg]
+[16:33:58.801] [info] [thread 6] potential new_links=0 bloom_hits=0 remote=0
+[16:33:58.801] [info] [thread 6] crawling: [https://www.sigsoft.org] dist=0
+[16:33:58.820] [warning] [thread 13] crawl failed on [https://www.roscosmos.ru]: could not parse HTTP status code
+[16:33:58.820] [info] [thread 13] crawling: [https://news.harvard.edu/gazette/harvard-events/] dist=1
+[16:33:58.828] [info] [thread 11] crawl ok: [https://www.mentalhealth.gov] response_size=763045
+[16:33:58.829] [info] [thread 0] crawl ok: [https://openai.com] response_size=416433
+[16:33:58.829] [info] [thread 5] crawl ok: [https://nature.berkeley.edu/news/2026/03/organ-chip-technology-replicates-decades-human-aging-just-four-days] response_size=54615
+[16:33:58.829] [info] [thread 5] crawling: [https://www.tesla.com] dist=0
+[16:33:58.829] [info] [thread 0] crawling: [https://www.virgingalactic.com] dist=0
+[16:33:58.835] [info] [thread 11] parsed 120 links from [https://www.mentalhealth.gov]
+[16:33:58.835] [info] [thread 11] potential new_links=0 bloom_hits=120 remote=0
+[16:33:58.837] [info] [thread 11] crawling: [https://www.lonelyplanet.com] dist=0
+[16:33:58.864] [info] [thread 14] crawl ok: [https://www.niemanlab.org] response_size=101336
+[16:33:58.865] [info] [thread 14] parsed 133 links from [https://www.niemanlab.org]
+[16:33:58.866] [info] [thread 14] potential new_links=0 bloom_hits=133 remote=0
+[16:33:58.866] [info] [thread 14] crawling: [https://www.imperial.ac.uk] dist=0
+[16:33:58.876] [info] [thread 4] crawl ok: [https://www.skillshare.com] response_size=952162
+[16:33:58.880] [info] [thread 4] parsed 51 links from [https://www.skillshare.com]
+[16:33:58.880] [info] [thread 4] potential new_links=0 bloom_hits=51 remote=0
+[16:33:58.881] [info] [thread 4] crawling: [https://lilianweng.github.io] dist=0
+[16:33:58.901] [warning] [thread 15] crawl failed on [https://psychiatryonline.org/?utm_medium=Psychiatry&amp;utm_source=TopNavigation]: could not parse HTTP status code
+[16:33:58.901] [info] [thread 15] crawling: [https://www.lynda.com] dist=0
+[16:33:58.925] [info] [thread 7] crawl ok: [https://www.climatecentral.org] response_size=204238
+[16:33:58.927] [info] [thread 7] parsed 28 links from [https://www.climatecentral.org]
+[16:33:58.927] [info] [thread 7] potential new_links=0 bloom_hits=28 remote=0
+[16:33:58.928] [info] [thread 7] crawling: [https://research.ibm.com] dist=0
+[16:33:58.938] [info] [thread 13] crawl ok: [https://news.harvard.edu/gazette/harvard-events/] response_size=131353
+[16:33:58.939] [info] [thread 13] crawling: [https://www.linkedin.com/company/american-diabetes-association/] dist=1
+[16:33:58.944] [warning] [thread 5] crawl failed on [https://www.tesla.com]: could not parse HTTP status code
+[16:33:58.944] [info] [thread 5] crawling: [https://www.nps.gov] dist=0
+[16:33:58.950] [info] [thread 4] crawl ok: [https://lilianweng.github.io] response_size=38009
+[16:33:58.950] [info] [thread 4] parsed 34 links from [https://lilianweng.github.io]
+[16:33:58.950] [info] [thread 4] potential new_links=0 bloom_hits=34 remote=0
+[16:33:58.951] [info] [thread 4] crawling: [https://www.emnlp.org] dist=0
+[16:33:58.954] [info] [thread 12] crawl ok: [https://www.wolframalpha.com] response_size=182823
+[16:33:58.955] [info] [thread 6] crawl ok: [https://www.sigsoft.org] response_size=19101
+[16:33:58.955] [info] [thread 12] parsed 14 links from [https://www.wolframalpha.com]
+[16:33:58.955] [info] [thread 12] potential new_links=0 bloom_hits=14 remote=0
+[16:33:58.955] [info] [thread 12] crawling: [https://www.ifj.org] dist=0
+[16:33:58.955] [info] [thread 6] parsed 0 links from [https://www.sigsoft.org]
+[16:33:58.955] [info] [thread 6] potential new_links=0 bloom_hits=0 remote=0
+[16:33:58.955] [info] [thread 6] crawling: [https://ourworldindata.org] dist=0
+[16:33:59.030] [warning] [thread 5] crawl failed on [https://www.nps.gov]: could not parse HTTP status code
+[16:33:59.030] [info] [thread 5] crawling: [https://www.foreignaffairs.com] dist=0
+[16:33:59.043] [info] [thread 11] crawl ok: [https://www.lonelyplanet.com] response_size=1535283
+[16:33:59.045] [info] [thread 11] crawling: [https://www.electrive.com] dist=0
+[16:33:59.188] [info] [thread 2] crawl ok: [https://www.osdi.org] response_size=44298
+[16:33:59.189] [info] [thread 2] parsed 8 links from [https://www.osdi.org]
+[16:33:59.189] [info] [thread 2] potential new_links=0 bloom_hits=8 remote=0
+[16:33:59.189] [info] [thread 2] crawling: [https://www.maa.org] dist=0
+[16:33:59.193] [info] [thread 4] crawl ok: [https://www.emnlp.org] response_size=249
+[16:33:59.193] [info] [thread 4] parsed 0 links from [https://www.emnlp.org]
+[16:33:59.193] [info] [thread 4] potential new_links=0 bloom_hits=0 remote=0
+[16:33:59.193] [info] [thread 4] crawling: [https://www.epicurious.com] dist=0
+[16:33:59.201] [info] [thread 6] crawl ok: [https://ourworldindata.org] response_size=277074
+[16:33:59.202] [info] [thread 6] parsed 100 links from [https://ourworldindata.org]
+[16:33:59.202] [info] [thread 6] potential new_links=0 bloom_hits=100 remote=0
+[16:33:59.203] [info] [thread 6] crawling: [https://www.athletics.com] dist=0
+[16:33:59.224] [info] [thread 9] crawl ok: [https://grad.berkeley.edu/admissions/choosing-your-program/list/] response_size=1479903
+[16:33:59.235] [info] [thread 9] parsed 895 links from [https://grad.berkeley.edu/admissions/choosing-your-program/list/]
+[16:33:59.235] [info] [thread 9] potential new_links=0 bloom_hits=895 remote=0
+[16:33:59.240] [info] [thread 9] crawling: [https://www.frommers.com] dist=0
+[16:33:59.336] [info] [thread 5] crawl ok: [https://www.foreignaffairs.com] response_size=509422
+[16:33:59.336] [info] [thread 5] crawling: [https://www.musicares.org/?utm_source=grammy&amp;utm_medium=hp&amp;utm_campaign=donate&amp;utm_content=about-musicares] dist=1
+[16:33:59.415] [info] [thread 9] crawl ok: [https://www.frommers.com] response_size=198458
+[16:33:59.416] [info] [thread 9] parsed 191 links from [https://www.frommers.com]
+[16:33:59.416] [info] [thread 9] potential new_links=0 bloom_hits=191 remote=0
+[16:33:59.416] [info] [thread 9] crawling: [https://www.last.fm] dist=0
+[16:33:59.494] [warning] [SocketWrapper] error while receiving header/chunked data: Resource temporarily unavailable
+[16:33:59.494] [warning] [thread 10] crawl failed on [https://www.urban.org]: error receiving header
+[16:33:59.494] [info] [thread 10] crawling: [https://distill.pub] dist=0
+[16:33:59.534] [info] [thread 12] crawl ok: [https://www.ifj.org] response_size=62838
+[16:33:59.535] [info] [thread 12] parsed 38 links from [https://www.ifj.org]
+[16:33:59.535] [info] [thread 12] potential new_links=0 bloom_hits=38 remote=0
+[16:33:59.535] [info] [thread 12] crawling: [https://www.reporters-rsf.org] dist=0
+[16:33:59.535] [warning] [thread 12] crawl failed on [https://www.reporters-rsf.org]: nodename nor servname provided, or not known
+[16:33:59.535] [info] [thread 12] crawling: [https://www.booking.com] dist=0
+[16:33:59.557] [info] [thread 7] crawl ok: [https://research.ibm.com] response_size=72085
+[16:33:59.557] [info] [thread 11] crawl ok: [https://www.electrive.com] response_size=139285
+[16:33:59.557] [info] [thread 7] parsed 4 links from [https://research.ibm.com]
+[16:33:59.557] [info] [thread 7] potential new_links=0 bloom_hits=4 remote=0
+[16:33:59.557] [info] [thread 7] crawling: [https://www.voxeu.org] dist=0
+[16:33:59.557] [info] [thread 11] parsed 122 links from [https://www.electrive.com]
+[16:33:59.557] [info] [thread 11] potential new_links=0 bloom_hits=122 remote=0
+[16:33:59.557] [info] [thread 11] crawling: [https://www.ams.org] dist=0
+[16:33:59.718] [warning] [thread 5] crawl failed on [https://www.musicares.org/?utm_source=grammy&amp;utm_medium=hp&amp;utm_campaign=donate&amp;utm_content=about-musicares]: could not parse HTTP status code
+[16:33:59.718] [info] [thread 5] crawling: [https://www.snopes.com] dist=0
+[16:33:59.718] [info] [thread 4] crawl ok: [https://www.epicurious.com] response_size=4363308
+[16:33:59.723] [info] [thread 4] parsed 29 links from [https://www.epicurious.com]
+[16:33:59.723] [info] [thread 4] potential new_links=0 bloom_hits=29 remote=0
+[16:33:59.723] [info] [thread 4] crawling: [https://www.lesswrong.com] dist=0
+[16:33:59.736] [info] [thread 0] crawl ok: [https://www.virgingalactic.com] response_size=238848
+[16:33:59.736] [info] [thread 0] parsed 6 links from [https://www.virgingalactic.com]
+[16:33:59.736] [info] [thread 0] potential new_links=0 bloom_hits=6 remote=0
+[16:33:59.737] [info] [thread 0] crawling: [https://library.harvard.edu/libraries/harvard-map-collection] dist=1
+[16:33:59.757] [info] [thread 10] crawl ok: [https://distill.pub] response_size=62026
+[16:33:59.758] [info] [thread 10] parsed 20 links from [https://distill.pub]
+[16:33:59.758] [info] [thread 2] crawl ok: [https://www.maa.org] response_size=126182
+[16:33:59.758] [info] [thread 10] potential new_links=0 bloom_hits=20 remote=0
+[16:33:59.758] [info] [thread 10] crawling: [https://www.travel.state.gov] dist=0
+[16:33:59.758] [info] [thread 2] parsed 80 links from [https://www.maa.org]
+[16:33:59.758] [info] [thread 2] potential new_links=0 bloom_hits=80 remote=0
+[16:33:59.758] [info] [thread 2] crawling: [https://www.usenix.org/conference/nsdi] dist=0
+[16:33:59.780] [info] [thread 15] crawl ok: [https://www.lynda.com] response_size=281879
+[16:33:59.780] [info] [thread 15] parsed 212 links from [https://www.lynda.com]
+[16:33:59.781] [info] [thread 15] potential new_links=0 bloom_hits=212 remote=0
+[16:33:59.781] [info] [thread 15] crawling: [https://www.harvard.edu//programs/?degree_levels=graduate] dist=1
+[16:33:59.796] [info] [thread 13] crawl ok: [https://www.linkedin.com/company/american-diabetes-association/] response_size=331233
+[16:33:59.797] [info] [thread 13] parsed 231 links from [https://www.linkedin.com/company/american-diabetes-association/]
+[16:33:59.797] [info] [thread 13] potential new_links=0 bloom_hits=231 remote=0
+[16:33:59.797] [info] [thread 13] crawling: [https://www.alltrails.com] dist=0
+[16:33:59.830] [info] [thread 1] crawl ok: [https://www.cnbc.com/2026/03/30/recession-economy-trump-white-house-economist.html] response_size=800721
+[16:33:59.831] [info] [thread 1] parsed 29 links from [https://www.cnbc.com/2026/03/30/recession-economy-trump-white-house-economist.html]
+[16:33:59.831] [info] [thread 1] potential new_links=0 bloom_hits=29 remote=0
+[16:33:59.831] [info] [thread 1] crawling: [https://revista.drclas.harvard.edu/unequal-beginnings-artificial-intelligence-and-latin-americas-educational-divide/] dist=1
+[16:33:59.835] [info] [thread 14] crawl ok: [https://www.imperial.ac.uk] response_size=48709
+[16:33:59.835] [info] [thread 14] parsed 29 links from [https://www.imperial.ac.uk]
+[16:33:59.835] [info] [thread 14] potential new_links=0 bloom_hits=29 remote=0
+[16:33:59.836] [info] [thread 14] crawling: [https://www.fidelity.com] dist=0
+[16:33:59.852] [info] [thread 9] crawl ok: [https://www.last.fm] response_size=125365
+[16:33:59.852] [info] [thread 9] parsed 9 links from [https://www.last.fm]
+[16:33:59.852] [info] [thread 9] potential new_links=0 bloom_hits=9 remote=0
+[16:33:59.853] [info] [thread 9] crawling: [https://seekingalpha.com] dist=0
+[16:33:59.867] [info] [thread 0] crawl ok: [https://library.harvard.edu/libraries/harvard-map-collection] response_size=94366
+[16:33:59.867] [info] [thread 0] parsed 62 links from [https://library.harvard.edu/libraries/harvard-map-collection]
+[16:33:59.867] [info] [thread 0] potential new_links=0 bloom_hits=62 remote=0
+[16:33:59.868] [info] [thread 0] crawling: [https://www.library.hbs.edu/working-knowledge/enhance-or-eliminate-how-ai-will-likely-change-these-jobs] dist=1
+[16:33:59.914] [warning] [thread 11] crawl failed on [https://www.ams.org]: could not parse HTTP status code
+[16:33:59.914] [info] [thread 11] crawling: [https://www.sierraclub.org] dist=0
+[16:33:59.929] [info] [thread 5] crawl ok: [https://www.snopes.com] response_size=573532
+[16:33:59.930] [info] [thread 5] parsed 71 links from [https://www.snopes.com]
+[16:33:59.930] [info] [thread 5] potential new_links=0 bloom_hits=71 remote=0
+[16:33:59.930] [info] [thread 5] crawling: [https://www.pluralsight.com] dist=0
+[16:34:00.008] [warning] [thread 9] crawl failed on [https://seekingalpha.com]: could not parse HTTP status code
+[16:34:00.008] [info] [thread 9] crawling: [https://www.cfr.org] dist=0
+[16:34:00.032] [warning] [SocketWrapper] error while receiving header/chunked data: Resource temporarily unavailable
+[16:34:00.032] [warning] [thread 3] crawl failed on [https://www.nationalparks.org]: error receiving header
+[16:34:00.032] [info] [thread 3] crawling: [https://registrar.berkeley.edu/Registration/feesched.html] dist=1
+[16:34:00.062] [warning] [thread 10] crawl failed on [https://www.travel.state.gov]: could not parse HTTP status code
+[16:34:00.062] [info] [thread 10] crawling: [https://www.berkeley.edu/academics/advising-tutoring/] dist=1
+[16:34:00.087] [warning] [thread 2] crawl failed on [https://www.usenix.org/conference/nsdi]: could not parse HTTP status code
+[16:34:00.087] [info] [thread 2] crawling: [https://www.project-syndicate.org] dist=0
+[16:34:00.101] [info] [thread 13] crawl ok: [https://www.alltrails.com] response_size=290274
+[16:34:00.102] [info] [thread 13] parsed 16 links from [https://www.alltrails.com]
+[16:34:00.102] [info] [thread 13] potential new_links=0 bloom_hits=16 remote=0
+[16:34:00.102] [info] [thread 13] crawling: [https://www.piie.com] dist=0
+[16:34:00.103] [info] [thread 1] crawl ok: [https://revista.drclas.harvard.edu/unequal-beginnings-artificial-intelligence-and-latin-americas-educational-divide/] response_size=185006
+[16:34:00.104] [info] [thread 1] parsed 54 links from [https://revista.drclas.harvard.edu/unequal-beginnings-artificial-intelligence-and-latin-americas-educational-divide/]
+[16:34:00.104] [info] [thread 1] potential new_links=0 bloom_hits=54 remote=0
+[16:34:00.104] [info] [thread 1] crawling: [https://www.proofwiki.org] dist=0
+[16:34:00.105] [warning] [thread 1] crawl failed on [https://www.proofwiki.org]: nodename nor servname provided, or not known
+[16:34:00.105] [info] [thread 1] crawling: [https://www.siam.org] dist=0
+[16:34:00.195] [info] [thread 15] crawl ok: [https://www.harvard.edu//programs/?degree_levels=graduate] response_size=119074
+[16:34:00.196] [info] [thread 15] parsed 110 links from [https://www.harvard.edu//programs/?degree_levels=graduate]
+[16:34:00.196] [info] [thread 15] potential new_links=0 bloom_hits=110 remote=0
+[16:34:00.196] [info] [thread 15] crawling: [https://www.gse.harvard.edu/ideas/usable-knowledge/23/07/embracing-artificial-intelligence-classroom] dist=1
+[16:34:00.214] [info] [thread 11] crawl ok: [https://www.sierraclub.org] response_size=123054
+[16:34:00.215] [info] [thread 11] parsed 35 links from [https://www.sierraclub.org]
+[16:34:00.215] [info] [thread 11] potential new_links=0 bloom_hits=35 remote=0
+[16:34:00.216] [info] [thread 11] crawling: [https://www.sosp.org] dist=0
+[16:34:00.318] [warning] [thread 12] crawl failed on [https://www.booking.com]: could not parse HTTP status code
+[16:34:00.318] [info] [thread 12] crawling: [https://naras.a.bigcontent.io/v1/static/68_GG_ReferenceGuide] dist=1
+[16:34:00.353] [info] [thread 6] crawl ok: [https://www.athletics.com] response_size=1367859
+[16:34:00.355] [info] [thread 13] crawl ok: [https://www.piie.com] response_size=122017
+[16:34:00.356] [info] [thread 6] crawling: [https://www.ethz.ch] dist=0
+[16:34:00.356] [info] [thread 13] parsed 20 links from [https://www.piie.com]
+[16:34:00.356] [info] [thread 13] potential new_links=0 bloom_hits=20 remote=0
+[16:34:00.357] [info] [thread 13] crawling: [https://www.eurosys.org] dist=0
+[16:34:00.368] [info] [thread 10] crawl ok: [https://www.berkeley.edu/academics/advising-tutoring/] response_size=55468
+[16:34:00.369] [info] [thread 10] parsed 89 links from [https://www.berkeley.edu/academics/advising-tutoring/]
+[16:34:00.369] [info] [thread 10] potential new_links=0 bloom_hits=89 remote=0
+[16:34:00.369] [info] [thread 10] crawling: [https://www.udacity.com] dist=0
+[16:34:00.381] [info] [thread 4] crawl ok: [https://www.lesswrong.com] response_size=1118880
+[16:34:00.385] [info] [thread 4] parsed 10 links from [https://www.lesswrong.com]
+[16:34:00.385] [info] [thread 4] potential new_links=0 bloom_hits=10 remote=0
+[16:34:00.386] [info] [thread 4] crawling: [https://www.ieee.org] dist=0
+[16:34:00.472] [warning] [thread 12] crawl failed on [https://naras.a.bigcontent.io/v1/static/68_GG_ReferenceGuide]: content-type was not text/html
+[16:34:00.472] [info] [thread 12] crawling: [https://www.numbeo.com] dist=0
+[16:34:00.474] [info] [thread 9] crawl ok: [https://www.cfr.org] response_size=1102305
+[16:34:00.479] [info] [thread 9] parsed 25 links from [https://www.cfr.org]
+[16:34:00.479] [info] [thread 9] potential new_links=0 bloom_hits=25 remote=0
+[16:34:00.480] [info] [thread 9] crawling: [https://www.sigarch.org] dist=0
+[16:34:00.506] [info] [thread 1] crawl ok: [https://www.siam.org] response_size=112160
+[16:34:00.507] [info] [thread 1] parsed 25 links from [https://www.siam.org]
+[16:34:00.507] [info] [thread 1] potential new_links=0 bloom_hits=25 remote=0
+[16:34:00.508] [info] [thread 1] crawling: [https://www.iza.org] dist=0
+[16:34:00.511] [warning] [thread 4] crawl failed on [https://www.ieee.org]: could not parse HTTP status code
+[16:34:00.511] [info] [thread 4] crawling: [https://www.cepr.org] dist=0
+[16:34:00.524] [info] [thread 11] crawl ok: [https://www.sosp.org] response_size=20459
+[16:34:00.525] [info] [thread 11] parsed 0 links from [https://www.sosp.org]
+[16:34:00.525] [info] [thread 11] potential new_links=0 bloom_hits=0 remote=0
+[16:34:00.525] [info] [thread 11] crawling: [https://www.worldometers.info] dist=0
+[16:34:00.732] [info] [thread 14] crawl ok: [https://www.fidelity.com] response_size=1872713
+[16:34:00.737] [info] [thread 14] parsed 298 links from [https://www.fidelity.com]
+[16:34:00.737] [info] [thread 14] potential new_links=0 bloom_hits=298 remote=0
+[16:34:00.738] [info] [thread 14] crawling: [https://www.seriouseats.com] dist=0
+[16:34:00.752] [info] [thread 15] crawl ok: [https://www.gse.harvard.edu/ideas/usable-knowledge/23/07/embracing-artificial-intelligence-classroom] response_size=366280
+[16:34:00.754] [info] [thread 15] parsed 34 links from [https://www.gse.harvard.edu/ideas/usable-knowledge/23/07/embracing-artificial-intelligence-classroom]
+[16:34:00.754] [info] [thread 15] potential new_links=0 bloom_hits=34 remote=0
+[16:34:00.754] [info] [thread 15] crawling: [https://psychiatryonline.org/journal/pn?utm_medium=Psychiatry&amp;utm_source=TopNavigation] dist=1
+[16:34:00.758] [info] [thread 13] crawl ok: [https://www.eurosys.org] response_size=181342
+[16:34:00.759] [info] [thread 13] parsed 13 links from [https://www.eurosys.org]
+[16:34:00.759] [info] [thread 13] potential new_links=0 bloom_hits=13 remote=0
+[16:34:00.759] [info] [thread 13] crawling: [https://www.statista.com] dist=0
+[16:34:00.769] [info] [thread 10] crawl ok: [https://www.udacity.com] response_size=558168
+[16:34:00.772] [info] [thread 10] parsed 10 links from [https://www.udacity.com]
+[16:34:00.772] [info] [thread 10] potential new_links=0 bloom_hits=10 remote=0
+[16:34:00.773] [info] [thread 10] crawling: [https://www.berkeley.edu/campus-life/housing-dining/] dist=1
+[16:34:00.795] [info] [thread 11] crawl ok: [https://www.worldometers.info] response_size=213108
+[16:34:00.797] [info] [thread 5] crawl ok: [https://www.pluralsight.com] response_size=588175
+[16:34:00.797] [info] [thread 11] parsed 17 links from [https://www.worldometers.info]
+[16:34:00.797] [info] [thread 11] potential new_links=0 bloom_hits=17 remote=0
+[16:34:00.799] [info] [thread 11] crawling: [https://www.yougov.com] dist=0
+[16:34:00.799] [info] [thread 5] parsed 27 links from [https://www.pluralsight.com]
+[16:34:00.799] [info] [thread 5] potential new_links=0 bloom_hits=27 remote=0
+[16:34:00.800] [info] [thread 5] crawling: [https://www.jaxa.jp] dist=0
+[16:34:00.844] [info] [thread 0] crawl ok: [https://www.library.hbs.edu/working-knowledge/enhance-or-eliminate-how-ai-will-likely-change-these-jobs] response_size=499354
+[16:34:00.847] [info] [thread 0] parsed 142 links from [https://www.library.hbs.edu/working-knowledge/enhance-or-eliminate-how-ai-will-likely-change-these-jobs]
+[16:34:00.847] [info] [thread 0] potential new_links=0 bloom_hits=142 remote=0
+[16:34:00.848] [info] [thread 0] crawling: [https://www.insideevs.com] dist=0
+[16:34:00.909] [warning] [thread 13] crawl failed on [https://www.statista.com]: could not parse HTTP status code
+[16:34:00.909] [info] [thread 13] crawling: [https://news.harvard.edu/gazette/story/2026/01/ai-is-speeding-into-healthcare-who-should-regulate-it/] dist=1
+[16:34:00.983] [info] [thread 10] crawl ok: [https://www.berkeley.edu/campus-life/housing-dining/] response_size=54442
+[16:34:00.984] [info] [thread 10] parsed 81 links from [https://www.berkeley.edu/campus-life/housing-dining/]
+[16:34:00.984] [info] [thread 10] potential new_links=0 bloom_hits=81 remote=0
+[16:34:00.984] [info] [thread 10] crawling: [https://www.siggraph.org] dist=0
+[16:34:00.994] [warning] [thread 0] crawl failed on [https://www.insideevs.com]: could not parse HTTP status code
+[16:34:00.994] [info] [thread 0] crawling: [https://popl.acm.org] dist=0
+[16:34:00.995] [warning] [thread 0] crawl failed on [https://popl.acm.org]: nodename nor servname provided, or not known
+[16:34:00.995] [info] [thread 0] crawling: [https://www.cato.org] dist=0
+[16:34:00.996] [info] [thread 13] crawl ok: [https://news.harvard.edu/gazette/story/2026/01/ai-is-speeding-into-healthcare-who-should-regulate-it/] response_size=140777
+[16:34:00.996] [info] [thread 13] crawling: [https://www.linkedin.com/feed/update/urn:li:ugcPost:7271984240332840963/] dist=1
+[16:34:01.003] [info] [thread 14] crawl ok: [https://www.seriouseats.com] response_size=314922
+[16:34:01.003] [info] [thread 14] crawling: [https://www.cut-the-knot.org] dist=0
+[16:34:01.075] [info] [thread 0] crawl ok: [https://www.cato.org] response_size=839
+[16:34:01.076] [info] [thread 0] parsed 0 links from [https://www.cato.org]
+[16:34:01.076] [info] [thread 0] potential new_links=0 bloom_hits=0 remote=0
+[16:34:01.076] [info] [thread 0] crawling: [https://www.webmd.com/skin-problems-and-treatments/eczema/default.htm] dist=1
+[16:34:01.113] [info] [thread 5] crawl ok: [https://www.jaxa.jp] response_size=82629
+[16:34:01.114] [info] [thread 5] crawling: [https://ophd.berkeley.edu/policies-and-procedures/nondiscrimination-policy-statement] dist=1
+[16:34:01.325] [info] [thread 11] crawl ok: [https://www.yougov.com] response_size=547666
+[16:34:01.327] [info] [thread 11] parsed 182 links from [https://www.yougov.com]
+[16:34:01.328] [info] [thread 11] potential new_links=0 bloom_hits=182 remote=0
+[16:34:01.328] [info] [thread 11] crawling: [https://www.demos.co.uk] dist=0
+[16:34:01.363] [info] [thread 5] crawl ok: [https://ophd.berkeley.edu/policies-and-procedures/nondiscrimination-policy-statement] response_size=62239
+[16:34:01.364] [info] [thread 5] parsed 28 links from [https://ophd.berkeley.edu/policies-and-procedures/nondiscrimination-policy-statement]
+[16:34:01.364] [info] [thread 5] potential new_links=0 bloom_hits=28 remote=0
+[16:34:01.364] [info] [thread 5] crawling: [https://www.politifact.com] dist=0
+[16:34:01.379] [info] [thread 10] crawl ok: [https://www.siggraph.org] response_size=348598
+[16:34:01.380] [info] [thread 10] parsed 82 links from [https://www.siggraph.org]
+[16:34:01.380] [info] [thread 10] potential new_links=0 bloom_hits=82 remote=0
+[16:34:01.380] [info] [thread 10] crawling: [https://news.berkeley.edu/2026/03/31/what-does-late-stage-capitalism-really-mean-uc-berkeley-professor-chronicles-an-apocalyptic-history/] dist=1
+[16:34:01.511] [info] [thread 0] crawl ok: [https://www.webmd.com/skin-problems-and-treatments/eczema/default.htm] response_size=406844
+[16:34:01.512] [info] [thread 0] parsed 191 links from [https://www.webmd.com/skin-problems-and-treatments/eczema/default.htm]
+[16:34:01.512] [info] [thread 0] potential new_links=0 bloom_hits=191 remote=0
+[16:34:01.512] [info] [thread 0] crawling: [https://www.aclu.org] dist=0
+[16:34:01.515] [info] [thread 7] crawl ok: [https://www.voxeu.org] response_size=201680
+[16:34:01.516] [info] [thread 7] parsed 35 links from [https://www.voxeu.org]
+[16:34:01.516] [info] [thread 7] potential new_links=0 bloom_hits=35 remote=0
+[16:34:01.516] [info] [thread 7] crawling: [https://deepmind.google] dist=0
+[16:34:01.532] [info] [thread 15] crawl ok: [https://psychiatryonline.org/journal/pn?utm_medium=Psychiatry&amp;utm_source=TopNavigation] response_size=90126
+[16:34:01.532] [info] [thread 15] parsed 15 links from [https://psychiatryonline.org/journal/pn?utm_medium=Psychiatry&amp;utm_source=TopNavigation]
+[16:34:01.532] [info] [thread 15] potential new_links=0 bloom_hits=15 remote=0
+[16:34:01.533] [info] [thread 15] crawling: [https://www.acm.org] dist=0
+[16:34:01.534] [info] [thread 5] crawl ok: [https://www.politifact.com] response_size=147699
+[16:34:01.534] [info] [thread 5] parsed 12 links from [https://www.politifact.com]
+[16:34:01.534] [info] [thread 5] potential new_links=0 bloom_hits=12 remote=0
+[16:34:01.535] [info] [thread 5] crawling: [https://www.aei.org] dist=0
+[16:34:01.549] [info] [thread 4] crawl ok: [https://www.cepr.org] response_size=173228
+[16:34:01.549] [info] [thread 4] parsed 43 links from [https://www.cepr.org]
+[16:34:01.549] [info] [thread 4] potential new_links=0 bloom_hits=43 remote=0
+[16:34:01.549] [info] [thread 4] exiting
+[16:34:01.596] [info] [thread 0] crawl ok: [https://www.aclu.org] response_size=73464
+[16:34:01.596] [info] [thread 0] crawling: [https://research.facebook.com] dist=0
+[16:34:01.671] [info] [thread 2] crawl ok: [https://www.project-syndicate.org] response_size=237827
+[16:34:01.672] [info] [thread 2] parsed 16 links from [https://www.project-syndicate.org]
+[16:34:01.672] [info] [thread 2] potential new_links=0 bloom_hits=16 remote=0
+[16:34:01.673] [info] [thread 2] crawling: [https://www.pcgamer.com] dist=0
+[16:34:01.780] [info] [thread 10] crawl ok: [https://news.berkeley.edu/2026/03/31/what-does-late-stage-capitalism-really-mean-uc-berkeley-professor-chronicles-an-apocalyptic-history/] response_size=65309
+[16:34:01.780] [info] [thread 10] parsed 82 links from [https://news.berkeley.edu/2026/03/31/what-does-late-stage-capitalism-really-mean-uc-berkeley-professor-chronicles-an-apocalyptic-history/]
+[16:34:01.780] [info] [thread 10] potential new_links=0 bloom_hits=82 remote=0
+[16:34:01.781] [info] [thread 10] crawling: [https://news.berkeley.edu/2026/03/26/watch-democracy-policy-goes-beyond-the-ballot-box-berkeley-dean-says/] dist=1
+[16:34:01.795] [info] [thread 15] crawl ok: [https://www.acm.org] response_size=104464
+[16:34:01.795] [info] [thread 5] crawl ok: [https://www.aei.org] response_size=113425
+[16:34:01.795] [info] [thread 5] crawling: [https://www.cooking.nytimes.com] dist=0
+[16:34:01.796] [info] [thread 15] parsed 43 links from [https://www.acm.org]
+[16:34:01.796] [info] [thread 15] potential new_links=0 bloom_hits=43 remote=0
+[16:34:01.796] [warning] [thread 5] crawl failed on [https://www.cooking.nytimes.com]: nodename nor servname provided, or not known
+[16:34:01.796] [info] [thread 5] crawling: [https://www.britannica.com] dist=0
+[16:34:01.796] [info] [thread 15] crawling: [https://www.harvard.edu/campus/libraries/] dist=1
+[16:34:01.839] [info] [thread 13] crawl ok: [https://www.linkedin.com/feed/update/urn:li:ugcPost:7271984240332840963/] response_size=345619
+[16:34:01.840] [info] [thread 13] parsed 179 links from [https://www.linkedin.com/feed/update/urn:li:ugcPost:7271984240332840963/]
+[16:34:01.840] [info] [thread 13] potential new_links=0 bloom_hits=179 remote=0
+[16:34:01.841] [info] [thread 13] crawling: [https://www.mathworld.wolfram.com] dist=0
+[16:34:01.844] [info] [thread 9] crawl ok: [https://www.sigarch.org] response_size=221484
+[16:34:01.845] [info] [thread 9] parsed 58 links from [https://www.sigarch.org]
+[16:34:01.845] [info] [thread 9] potential new_links=0 bloom_hits=58 remote=0
+[16:34:01.845] [info] [thread 9] crawling: [https://www.gapminder.org] dist=0
+[16:34:01.873] [info] [thread 3] crawl ok: [https://registrar.berkeley.edu/Registration/feesched.html] response_size=232658
+[16:34:01.874] [info] [thread 3] parsed 177 links from [https://registrar.berkeley.edu/Registration/feesched.html]
+[16:34:01.874] [info] [thread 3] potential new_links=0 bloom_hits=177 remote=0
+[16:34:01.874] [info] [thread 3] crawling: [https://www.epi.org] dist=0
+[16:34:01.895] [info] [thread 15] crawl ok: [https://www.harvard.edu/campus/libraries/] response_size=146884
+[16:34:01.896] [info] [thread 15] parsed 125 links from [https://www.harvard.edu/campus/libraries/]
+[16:34:01.896] [info] [thread 15] potential new_links=0 bloom_hits=125 remote=0
+[16:34:01.896] [info] [thread 15] crawling: [https://www.gse.harvard.edu/ideas/news/25/04/ai-can-add-not-just-subtract-learning] dist=1
+[16:34:01.965] [info] [thread 2] crawl ok: [https://www.pcgamer.com] response_size=1503443
+[16:34:01.966] [info] [thread 2] crawling: [https://www.fodors.com] dist=0
+[16:34:01.997] [info] [thread 9] crawl ok: [https://www.gapminder.org] response_size=72968
+[16:34:01.997] [info] [thread 9] parsed 83 links from [https://www.gapminder.org]
+[16:34:01.997] [info] [thread 9] potential new_links=0 bloom_hits=83 remote=0
+[16:34:01.997] [info] [thread 9] crawling: [https://www.brookings.edu] dist=0
+[16:34:02.007] [info] [thread 10] crawl ok: [https://news.berkeley.edu/2026/03/26/watch-democracy-policy-goes-beyond-the-ballot-box-berkeley-dean-says/] response_size=48527
+[16:34:02.007] [info] [thread 10] parsed 83 links from [https://news.berkeley.edu/2026/03/26/watch-democracy-policy-goes-beyond-the-ballot-box-berkeley-dean-says/]
+[16:34:02.007] [info] [thread 10] potential new_links=0 bloom_hits=83 remote=0
+[16:34:02.007] [info] [thread 10] crawling: [https://news.berkeley.edu/2026/03/26/one-of-a-kind-experiment-tracked-plant-evolution-in-response-to-climate-change-at-30-sites-worldwide/] dist=1
+[16:34:02.017] [info] [thread 11] crawl ok: [https://www.demos.co.uk] response_size=64280
+[16:34:02.017] [info] [thread 11] parsed 62 links from [https://www.demos.co.uk]
+[16:34:02.017] [info] [thread 11] potential new_links=0 bloom_hits=62 remote=0
+[16:34:02.017] [info] [thread 11] crawling: [https://www.iea.org] dist=0
+[16:34:02.022] [info] [thread 7] crawl ok: [https://deepmind.google] response_size=224134
+[16:34:02.023] [info] [thread 7] parsed 41 links from [https://deepmind.google]
+[16:34:02.023] [info] [thread 7] potential new_links=0 bloom_hits=41 remote=0
+[16:34:02.024] [info] [checkpoint_manager] writing chunk 9 for tier [A_tier] to /Users/anniejiang/Desktop/search-engine/storage/working/index/A_tier/9
+[16:34:02.044] [info] [checkpoint_manager] chunk 9 for tier [A_tier] written, total chunks written: 2
+[16:34:02.044] [info] [thread 7] crawling: [https://www.medlineplus.gov] dist=0
+[16:34:02.068] [info] [thread 13] crawl ok: [https://www.mathworld.wolfram.com] response_size=29034
+[16:34:02.068] [info] [thread 13] parsed 9 links from [https://www.mathworld.wolfram.com]
+[16:34:02.068] [info] [thread 13] potential new_links=0 bloom_hits=9 remote=0
+[16:34:02.068] [info] [thread 13] exiting
+[16:34:02.079] [info] [thread 5] crawl ok: [https://www.britannica.com] response_size=135375
+[16:34:02.079] [info] [thread 5] parsed 134 links from [https://www.britannica.com]
+[16:34:02.079] [info] [thread 5] potential new_links=0 bloom_hits=134 remote=0
+[16:34:02.079] [info] [thread 5] exiting
+[16:34:02.112] [info] [thread 7] crawl ok: [https://www.medlineplus.gov] response_size=26445
+[16:34:02.112] [info] [thread 7] parsed 53 links from [https://www.medlineplus.gov]
+[16:34:02.112] [info] [thread 7] potential new_links=0 bloom_hits=53 remote=0
+[16:34:02.112] [info] [thread 7] exiting
+[16:34:02.157] [info] [thread 9] crawl ok: [https://www.brookings.edu] response_size=170216
+[16:34:02.158] [info] [thread 9] parsed 135 links from [https://www.brookings.edu]
+[16:34:02.158] [info] [thread 9] potential new_links=0 bloom_hits=135 remote=0
+[16:34:02.158] [info] [thread 9] exiting
+[16:34:02.162] [info] [thread 11] crawl ok: [https://www.iea.org] response_size=331775
+[16:34:02.163] [info] [thread 11] parsed 21 links from [https://www.iea.org]
+[16:34:02.163] [info] [thread 11] potential new_links=0 bloom_hits=21 remote=0
+[16:34:02.163] [info] [thread 11] exiting
+[16:34:02.296] [info] [thread 2] crawl ok: [https://www.fodors.com] response_size=270630
+[16:34:02.297] [info] [thread 2] parsed 146 links from [https://www.fodors.com]
+[16:34:02.297] [info] [thread 2] potential new_links=0 bloom_hits=146 remote=0
+[16:34:02.297] [info] [thread 2] exiting
+[16:34:02.299] [info] [thread 10] crawl ok: [https://news.berkeley.edu/2026/03/26/one-of-a-kind-experiment-tracked-plant-evolution-in-response-to-climate-change-at-30-sites-worldwide/] response_size=66680
+[16:34:02.300] [info] [thread 10] parsed 83 links from [https://news.berkeley.edu/2026/03/26/one-of-a-kind-experiment-tracked-plant-evolution-in-response-to-climate-change-at-30-sites-worldwide/]
+[16:34:02.300] [info] [thread 10] potential new_links=0 bloom_hits=83 remote=0
+[16:34:02.300] [info] [thread 10] exiting
+[16:34:02.329] [info] [thread 15] crawl ok: [https://www.gse.harvard.edu/ideas/news/25/04/ai-can-add-not-just-subtract-learning] response_size=369666
+[16:34:02.331] [info] [thread 15] parsed 32 links from [https://www.gse.harvard.edu/ideas/news/25/04/ai-can-add-not-just-subtract-learning]
+[16:34:02.331] [info] [thread 15] potential new_links=0 bloom_hits=32 remote=0
+[16:34:02.331] [info] [thread 15] exiting
+[16:34:02.333] [info] [thread 12] crawl ok: [https://www.numbeo.com] response_size=54360
+[16:34:02.333] [info] [thread 12] parsed 83 links from [https://www.numbeo.com]
+[16:34:02.334] [info] [thread 12] potential new_links=0 bloom_hits=83 remote=0
+[16:34:02.334] [info] [thread 12] exiting
+[16:34:02.572] [info] [thread 6] crawl ok: [https://www.ethz.ch] response_size=66268
+[16:34:02.572] [info] [thread 6] crawling: [https://www.dw.com/en] dist=0
+[16:34:02.841] [info] [thread 1] crawl ok: [https://www.iza.org] response_size=148912
+[16:34:02.842] [info] [thread 1] parsed 42 links from [https://www.iza.org]
+[16:34:02.842] [info] [thread 1] potential new_links=0 bloom_hits=42 remote=0
+[16:34:02.842] [info] [thread 1] exiting
+[16:34:02.975] [info] [thread 3] crawl ok: [https://www.epi.org] response_size=137573
+[16:34:02.977] [info] [thread 3] parsed 204 links from [https://www.epi.org]
+[16:34:02.978] [info] [thread 3] potential new_links=0 bloom_hits=204 remote=0
+[16:34:02.978] [info] [thread 3] exiting
+[16:34:03.007] [warning] [thread 14] crawl failed on [https://www.cut-the-knot.org]: chunked encoding: missing chunk data
+[16:34:03.008] [info] [thread 14] crawling: [https://timesofindia.indiatimes.com/sports/nfl/news/patriots-qb-drake-maye-shaves-head-stuns-fans-with-his-new-look-for-a-wholesome-reason/articleshow/129935602.cms] dist=1
+[16:34:03.044] [info] [thread 6] crawl ok: [https://www.dw.com/en] response_size=258519
+[16:34:03.047] [info] [thread 6] parsed 23 links from [https://www.dw.com/en]
+[16:34:03.047] [info] [thread 6] potential new_links=0 bloom_hits=23 remote=0
+[16:34:03.048] [info] [thread 6] exiting
+[16:34:03.145] [info] [thread 14] crawl ok: [https://timesofindia.indiatimes.com/sports/nfl/news/patriots-qb-drake-maye-shaves-head-stuns-fans-with-his-new-look-for-a-wholesome-reason/articleshow/129935602.cms] response_size=263421
+[16:34:03.148] [info] [thread 14] parsed 402 links from [https://timesofindia.indiatimes.com/sports/nfl/news/patriots-qb-drake-maye-shaves-head-stuns-fans-with-his-new-look-for-a-wholesome-reason/articleshow/129935602.cms]
+[16:34:03.149] [info] [thread 14] potential new_links=0 bloom_hits=402 remote=0
+[16:34:03.149] [info] [thread 14] exiting
+[16:34:03.330] [warning] [SocketWrapper] error while receiving header/chunked data: Resource temporarily unavailable
+[16:34:03.331] [warning] [thread 0] crawl failed on [https://research.facebook.com]: error receiving header
+[16:34:03.331] [info] [thread 0] crawling: [https://pldi.acm.org] dist=0
+[16:34:03.333] [warning] [thread 0] crawl failed on [https://pldi.acm.org]: nodename nor servname provided, or not known
+[16:34:03.333] [info] [thread 0] crawling: [https://magazine.hms.harvard.edu/articles/how-generative-ai-transforming-medical-education] dist=1
+[16:34:03.446] [info] [thread 0] crawl ok: [https://magazine.hms.harvard.edu/articles/how-generative-ai-transforming-medical-education] response_size=74959
+[16:34:03.448] [info] [thread 0] parsed 11 links from [https://magazine.hms.harvard.edu/articles/how-generative-ai-transforming-medical-education]
+[16:34:03.449] [info] [thread 0] potential new_links=0 bloom_hits=11 remote=0
+[16:34:03.449] [info] [thread 0] exiting
+[16:34:03.449] [info] [main] crawler thread 0 joined
+[16:34:03.449] [info] [main] crawler thread 1 joined
+[16:34:03.449] [info] [main] crawler thread 2 joined
+[16:34:03.449] [info] [main] crawler thread 3 joined
+[16:34:03.449] [info] [main] crawler thread 4 joined
+[16:34:03.449] [info] [main] crawler thread 5 joined
+[16:34:03.449] [info] [main] crawler thread 6 joined
+[16:34:03.449] [info] [main] crawler thread 7 joined
+[16:34:03.449] [info] [main] crawler thread 8 joined
+[16:34:03.449] [info] [main] crawler thread 9 joined
+[16:34:03.450] [info] [main] crawler thread 10 joined
+[16:34:03.450] [info] [main] crawler thread 11 joined
+[16:34:03.450] [info] [main] crawler thread 12 joined
+[16:34:03.450] [info] [main] crawler thread 13 joined
+[16:34:03.450] [info] [main] crawler thread 14 joined
+[16:34:03.450] [info] [main] crawler thread 15 joined
+[16:34:03.450] [info] [checkpoint_manager] force saving 5 tiers
+[16:34:03.450] [info] [checkpoint_manager] force save complete
+[16:34:03.450] [info] [main] done, took: 12.532s
+[16:34:03.450] [info] === CheckpointManager Stats ===
+[16:34:03.450] [info]   Target chunks : 1
+[16:34:03.450] [info]   Chunks written: 2
+[16:34:03.450] [info]   --- Per-tier breakdown ---
+[16:34:03.450] [info]   [S_tier] chunks flushed:   0 (this run) /   0 (total)                buffered:      0  links:        0 (this run) /        0 (total)
+[16:34:03.450] [info]   [A_tier] chunks flushed:   3 (this run) /  10 (total)                buffered:      0  links:      300 (this run) /     1000 (total)
+[16:34:03.450] [info]   [B_tier] chunks flushed:   0 (this run) /   0 (total)                buffered:      0  links:        0 (this run) /        0 (total)
+[16:34:03.450] [info]   [C_tier] chunks flushed:   0 (this run) /   0 (total)                buffered:      0  links:        0 (this run) /        0 (total)
+[16:34:03.450] [info]   [D_tier] chunks flushed:   0 (this run) /   0 (total)                buffered:      0  links:        0 (this run) /        0 (total)
+[16:34:03.450] [info]   --- Bloom filters ---
+[16:34:03.450] [info]   Aggregate bloom — est. occupancy: 280
+[16:34:03.450] [info]   [S_tier] curr bloom — est. occupancy: 0
+[16:34:03.450] [info]   [A_tier] curr bloom — est. occupancy: 0
+[16:34:03.450] [info]   [B_tier] curr bloom — est. occupancy: 0
+[16:34:03.450] [info]   [C_tier] curr bloom — est. occupancy: 0
+[16:34:03.450] [info]   [D_tier] curr bloom — est. occupancy: 0
+[16:34:03.450] [info]   --- Totals ---
+[16:34:03.450] [info]   Total links indexed this run: 300
+[16:34:03.450] [info]   Total links indexed all time: 1000
+[16:34:03.450] [info] ===============================
