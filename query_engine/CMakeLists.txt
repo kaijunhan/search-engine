@@ -3,7 +3,11 @@ add_subdirectory(compiler)
 add_subdirectory(constraint_solver)
 add_subdirectory(ranker)
 
-add_executable(query main.cpp)
+add_executable(query
+    main.cpp
+    workers.cpp
+    helpers.cpp
+)
 
 target_link_libraries(query
     PUBLIC

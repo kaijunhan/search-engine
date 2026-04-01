@@ -1,22 +1,18 @@
-[18:49:44.033] [info] [main] startup configuration port=8080 rootdirectory=/Users/anniejiang/Desktop/search-engine
-[18:49:44.033] [info] [main] scanning index directory=/Users/anniejiang/Desktop/search-engine/storage/working/index for chunk files
-[18:49:44.035] [info] [main] accepted index chunk file=/Users/anniejiang/Desktop/search-engine/storage/working/index/index_chunk003.dat
-[18:49:44.035] [info] [main] accepted index chunk file=/Users/anniejiang/Desktop/search-engine/storage/working/index/index_chunk002.dat
-[18:49:44.035] [info] [main] accepted index chunk file=/Users/anniejiang/Desktop/search-engine/storage/working/index/index_chunk000.dat
-[18:49:44.035] [info] [main] accepted index chunk file=/Users/anniejiang/Desktop/search-engine/storage/working/index/index_chunk001.dat
-[18:49:44.035] [info] [main] discovered 4 index chunk files
-[18:49:44.035] [info] [main] chunk files loaded at startup=4
-[18:49:44.036] [info] [main] listening for incoming requests on port 8080
-[18:50:13.067] [info] [main] request received on socket 4
-[18:50:13.067] [info] [main] listening for incoming requests on port 8080
-[18:50:13.067] [info] [main] accepted socket=4
-[18:50:13.067] [info] [main] request line='GET /search?q=cat+bird HTTP/1.1
+[20:43:29.795] [info] [main] scanning index directory=/Users/anniejiang/Desktop/search-engine/storage/working/index for chunk files
+[20:43:29.796] [info] [main] accepted index chunk file=/Users/anniejiang/Desktop/search-engine/storage/working/index/index_chunk003.dat
+[20:43:29.796] [info] [main] accepted index chunk file=/Users/anniejiang/Desktop/search-engine/storage/working/index/index_chunk002.dat
+[20:43:29.797] [info] [main] accepted index chunk file=/Users/anniejiang/Desktop/search-engine/storage/working/index/index_chunk000.dat
+[20:43:29.797] [info] [main] accepted index chunk file=/Users/anniejiang/Desktop/search-engine/storage/working/index/index_chunk001.dat
+[20:43:29.797] [info] [main] discovered 4 index chunk files
+[20:43:29.797] [info] [main] startup configuration port=8080 rootdirectory=/Users/anniejiang/Desktop/search-engine chunks=4
+[20:43:29.797] [info] [main] listening for incoming requests on port 8080
+[20:43:40.218] [info] [main] listening for incoming requests on port 8080
+[20:43:40.218] [info] [main] accepted socket=4
+[20:43:40.218] [info] [main] request line='GET /search?q=cat+bird HTTP/1.1
 '
-[18:50:13.067] [info] [main] parsed action=GET path=/search raw_query='q=cat+bird'
-[18:50:13.067] [info] [main] parsed query_items=1
-[18:50:13.067] [info] [main] valid GET path
-[18:50:13.067] [info] [main] decoded query='cat bird'
-[18:50:13.068] [info] [worker] starting chunk=/Users/anniejiang/Desktop/search-engine/storage/working/index/index_chunk003.dat query='cat bird'
-[18:50:13.068] [info] [worker] starting chunk=/Users/anniejiang/Desktop/search-engine/storage/working/index/index_chunk002.dat query='cat bird'
-[18:50:13.068] [info] [worker] starting chunk=/Users/anniejiang/Desktop/search-engine/storage/working/index/index_chunk000.dat query='cat bird'
-[18:50:13.068] [info] [worker] starting chunk=/Users/anniejiang/Desktop/search-engine/storage/working/index/index_chunk001.dat query='cat bird'
+[20:43:40.218] [info] [main] parsed action=GET path=/search raw_query='q=cat+bird'
+[20:43:40.218] [info] [main] decoded query='cat bird'
+[20:43:40.218] [info] [worker] starting chunk=/Users/anniejiang/Desktop/search-engine/storage/working/index/index_chunk003.dat query='cat bird'
+[20:43:40.218] [info] [worker] starting chunk=/Users/anniejiang/Desktop/search-engine/storage/working/index/index_chunk001.dat query='cat bird'
+[20:43:40.218] [info] [worker] starting chunk=/Users/anniejiang/Desktop/search-engine/storage/working/index/index_chunk000.dat query='cat bird'
+[20:43:40.218] [info] [worker] starting chunk=/Users/anniejiang/Desktop/search-engine/storage/working/index/index_chunk002.dat query='cat bird'
