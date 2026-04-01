@@ -25,11 +25,6 @@ struct RequestThreadArgs {
 
 void *worker_thread(void *arg);
 
-struct SearchQuery {
-    Self::string key;
-    Self::string value;
-};
-
 extern Self::vector<Self::string> index_locations;
 
 Self::vector<Self::string> get_index_chunk_files(const Self::string &root_directory);
