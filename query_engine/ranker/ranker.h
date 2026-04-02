@@ -8,6 +8,7 @@
 #include <lock.h>
 #include <pthread.h>
 #include <unistd.h>
+#include "circular_buffer.h"
 
 // NOTE: SET THIS MANUALLY
 inline constexpr uint64_t TIMELIMIT = 0;
@@ -38,24 +39,23 @@ class QueryRanker {
 
     Self::Mutex buffer_mutex;
     Self::CV buffer_cv;
+    const uint16_t THREAD_POOL_SIZE;
+    const uint16_t ranker_size;
 
     // Intermediate page objects inserted in buffer to calculate dynamic score
-    Self::vector<Self::UniquePtr<PageObject>> buffer;
+    CircularBuffer<Self::UniquePtr<PageObject>> buffer;
 
     // After dynamic score calculated, they are pushed to the priority queue
     Self::priority_queue<Self::UniquePtr<RankedDocument>, CalculateScore> pq;
 
   public:
-    QueryRanker(const Self::string &query);
+    QueryRanker(const Self::string &query, uint16_t pool_size, uint16_t num_results);
 
     /*
     This function will pop an PageObject from the buffer, calculate its score,
     and then push it into the pq to be ranked.
     */
     void populate();
-
-    void start_query();
     void push_page(Self::UniquePtr<PageObject> &&page_ptr);
-    void stop_query();
-    std::vector<Self::UniquePtr<RankedDocument>> get_results(uint32_t num_results);
+    std::vector<Self::UniquePtr<RankedDocument>> get_results();
 };
