@@ -85,11 +85,21 @@ LinksView::~LinksView() { munmap(reinterpret_cast<void *>(file_start), filesize)
 
 uint32_t LinksView::getNumUrls() const { return num_links; }
 
+//[uint16_t size][LinkData linkdata][title vec][description vec]
 IndexedLinkView LinksView::getUrl(uint32_t index) const {
     assert(0 <= index && index < num_links);
-    const auto link_start = reinterpret_cast<const char *>(file_start + offsets[index]);
-    const auto link_end = reinterpret_cast<const char *>(file_start + offsets[index + 1]);
-    return IndexedLinkView(link_start, link_end);
+    const auto entry_start = reinterpret_cast<const char *>(file_start + offsets[index]);
+    const auto entry_end = reinterpret_cast<const char *>(file_start + offsets[index + 1]);
+
+    uint16_t size;
+    memcpy(&size, entry_start, sizeof(uint16_t));
+
+    const char *linkdata_start = entry_start + sizeof(uint16_t);
+    const char *linkdata_end   = linkdata_start + size;
+
+    assert(linkdata_end <= entry_end);
+
+    return IndexedLinkView(linkdata_start, linkdata_end);
 }
 
 ///////////// IndexChunkView ////////////////////
