@@ -12,7 +12,13 @@ void *worker_thread(void *arg) {
     }
 
     while (true) {
-        const size_t chunk_idx = state->next_chunk_idx++;
+        pthread_mutex_lock(&state->state_mutex);
+        const size_t chunk_idx = state->next_chunk_idx;
+        if (chunk_idx < state->chunk_paths->size()) {
+            state->next_chunk_idx++;
+        }
+        pthread_mutex_unlock(&state->state_mutex);
+
         if (chunk_idx >= state->chunk_paths->size()) {
             break;
         }
@@ -26,22 +32,16 @@ void *worker_thread(void *arg) {
             continue;
         }
 
-        QueryRanker ranker(*state->query);
-
         size_t local_match_count = 0;
-        while (Self::UniquePtr<PageObject> matching_document = std::move(constraint_solver.getNextDocument())) {
+        while (Self::UniquePtr<PageObject> matching_document = constraint_solver.getNextDocument()) {
             local_match_count++;
-            ranker.push_page(std::move(matching_document));
+            state->ranker->push_page(std::move(matching_document));
         }
 
-        pthread_mutex_lock(&state->result_mutex);
+        pthread_mutex_lock(&state->state_mutex);
         state->successful_tasks++;
         state->total_matches += local_match_count;
-        auto results = ranker.get_results(50); //TODO: decide how many results to pull
-        for (auto &ranked : results ){ 
-            state->ranked_documents.pushBack(std::move(ranked));
-        }
-        pthread_mutex_unlock(&state->result_mutex);
+        pthread_mutex_unlock(&state->state_mutex);
 
         SPDLOG_INFO("[worker] finished chunk={} matched_docs={}", chunk_path.cstr(), local_match_count);
     }
@@ -103,6 +103,7 @@ void *handle_request(void *arg) {
     SharedState request_state;
     request_state.query = &query;
     request_state.chunk_paths = &index_locations;
+    request_state.ranker = Self::UniquePtr<QueryRanker>::make(query);
 
     constexpr size_t max_worker_threads = 1;
     const auto worker_count = std::min(max_worker_threads, index_locations.size());
@@ -115,10 +116,14 @@ void *handle_request(void *arg) {
         pthread_join(threads[i], nullptr);
     }
 
+    request_state.ranker->stop_query();
+
+    Self::vector<Self::UniquePtr<RankedDocument>> results = request_state.ranker->get_results(MAX_RESULTS);
+
     SPDLOG_INFO("[main] workers done success={}/{} total_matches={}", request_state.successful_tasks,
                 index_locations.size(), request_state.total_matches);
 
-    const auto body = build_response_body(query, request_state);
+    const auto body = build_response_body(query, request_state.total_matches, std::move(results));
     Self::string response;
     response += "HTTP/1.1 200 OK\r\n";
     response += "Content-Type: text/plain\r\n";

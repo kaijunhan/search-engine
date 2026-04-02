@@ -63,7 +63,7 @@ class QueryRanker {
     void start_query();
     void push_page(Self::UniquePtr<PageObject> &&page_ptr);
     void stop_query();
-    std::vector<Self::UniquePtr<RankedDocument>> get_results(uint32_t num_results);
+    Self::vector<Self::UniquePtr<RankedDocument>> get_results(uint32_t num_results);
 
     ~QueryRanker();
 };

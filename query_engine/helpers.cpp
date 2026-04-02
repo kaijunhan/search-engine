@@ -87,44 +87,44 @@ bool read_request_line(int talk_socket, Self::string &request_line) {
 //     return paths;
 // }
 
-// This is a temporary update just so I could test
+// This is mostly just a temporary solution so I can test
+// TODO: should probably make this more robust
 Self::vector<Self::string> get_index_chunk_files(const Self::string &root_directory) {
     Self::vector<Self::string> paths;
-
-    // TODO: Should replace this with DFS or similar
-    Self::vector<Self::string> directories;
     Self::vector<Self::string> tiers({
         "S_tier",
-        // "A_tier",
-        // "B_tier",
-        // "C_tier",
-        // "D_tier"
+        "A_tier",
+        "B_tier",
+        "C_tier",
+        "D_tier"
     });
-    for (Self::string& tier : tiers){
-        directories.pushBack(root_directory + "/storage/working/index/" + tier + "/0/");
-    }
 
-    for (const auto &dir_path : directories) {
-        SPDLOG_INFO("[main] scanning index directory={} for chunk files", dir_path.cstr());
-        DIR *dir = opendir(dir_path.cstr());
-        if (!dir) {
-            SPDLOG_INFO("[main] unable to open index directory={} errno={} err='{}'", dir_path.cstr(),
-            errno, strerror(errno));
-            continue;
-        }
-
-        struct dirent *entry;
-        while ((entry = readdir(dir)) != nullptr) {
-            if (entry->d_name[0] == '.') {
-                continue;
+    for (const auto &tier : tiers) {
+        for (size_t num = 0; ; num++){
+            // I'm guessing we're not supposed to use std::to_string but who knows
+            Self::string dir_path = root_directory + "/storage/working/index/" + tier + "/" + std::to_string(num) + "/";
+            SPDLOG_INFO("[main] scanning index directory={} for chunk files", dir_path.cstr());
+            DIR *dir = opendir(dir_path.cstr());
+            if (!dir) {
+                SPDLOG_INFO("[main] unable to open index directory={} errno={} err='{}'", dir_path.cstr(),
+                errno, strerror(errno));
+                break;
             }
 
-            if (strncmp(entry->d_name, "dict.dat", 8) != 0) {
-                paths.pushBack(dir_path);
-            }
-        }
+            struct dirent *entry;
+            while ((entry = readdir(dir)) != nullptr) {
+                if (entry->d_name[0] == '.') {
+                    continue;
+                }
 
-        closedir(dir);
+                if (strcmp(entry->d_name, "dict.dat") != 0) {
+                    paths.pushBack(dir_path);
+                    break;
+                }
+            }
+
+            closedir(dir);
+        }
     }
 
     SPDLOG_INFO("[main] discovered {} index chunk files", paths.size());
@@ -177,19 +177,20 @@ std::optional<Self::string> decode_query_value(const Self::vector<SearchQuery> &
     return std::nullopt;
 }
 
-Self::string build_response_body(const Self::string &query, const SharedState &request_state) {
+Self::string build_response_body(const Self::string &query, const size_t total_matches, 
+        Self::vector<Self::UniquePtr<RankedDocument>>&& results) {
     std::ostringstream body_stream;
     body_stream << "query: " << query.cstr() << "\n";
-    body_stream << "total_matches: " << request_state.total_matches << "\n";
+    body_stream << "total_matches: " << total_matches << "\n";
     body_stream << "ranked_results:\n";
 
-    if (request_state.ranked_documents.empty()) {
+    if (results.empty()) {
         body_stream << "(no matches)\n";
     } else {
-        const size_t max_results = std::min<size_t>(request_state.ranked_documents.size(), 50);
+        const size_t max_results = std::min<size_t>(results.size(), 50);
         for (size_t rank = 0; rank < max_results; ++rank) {
-            body_stream << (rank + 1) << ". " << request_state.ranked_documents[rank]->url
-                        << " | static=" << request_state.ranked_documents[rank]->score << "\n";
+            body_stream << (rank + 1) << ". " << results[rank]->url
+                        << " | static=" << results[rank]->score << "\n";
         }
     }
 

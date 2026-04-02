@@ -101,15 +101,15 @@ void QueryRanker::stop_query() {
     // TODO: Signal a CV if need be for the front end
 }
 
-std::vector<Self::UniquePtr<RankedDocument>> QueryRanker::get_results(uint32_t num_results) {
+Self::vector<Self::UniquePtr<RankedDocument>> QueryRanker::get_results(uint32_t num_results) {
 
-    std::vector<Self::UniquePtr<RankedDocument>> results;
+    Self::vector<Self::UniquePtr<RankedDocument>> results;
 
     pq_mutex.lock();
     uint32_t pq_len = pq.size();
 
     for (int i = 0; i < std::min(num_results, pq_len); ++i) {
-        results.emplace_back(std::move(pq.pop()));
+        results.emplaceBack(std::move(pq.pop()));
     }
     pq_mutex.unlock();
 
