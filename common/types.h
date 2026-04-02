@@ -23,18 +23,30 @@ constexpr uint16_t HTTPS_LEN = 8; // https:// (8)
 constexpr uint16_t HTTP_LEN = 7;  // http:// (7)
 
 // TODO: PLEASE SANITY CHECK THESE CONSTANTS
-const float MAX_DIST_ALLOWED = 50;
-const float MAX_URL_LENGTH_ALLOWED = 100;
+static constexpr float MAX_DIST_ALLOWED = 50;
+static constexpr float MAX_URL_LENGTH_ALLOWED = 100;
 // Note: We should probably only index links that aren't nested too deep in the web server's
 // directory
-const float MAX_NESTING_ALLOWED = 10;
+static constexpr float MAX_NESTING_ALLOWED = 10;
 
 // Weights for static scoring:
-static constexpr float SEEDLIST_WEIGHT = 0.75;
+// TODO: Modify the weights
+static constexpr float PRE_SEEDLIST_WEIGHT = 0.75;
 static constexpr float URL_LENGTH_WEIGHT = 0.3;
 static constexpr float TLD_TIER_WEIGHT = 0.4;
 static constexpr float RESOURCE_NEST_WEIGHT = 0.5;
 static constexpr float NON_ALPHANUM_WEIGHT = -0.5;
+
+static constexpr float POST_SEEDLIST_WEIGHT = 0.75;
+static constexpr float ROBOTS_WEIGHT = 0.4;
+static constexpr float SITEMAP_WEIGHT = 0.4;
+static constexpr float HTML_WORDS_WEIGHT = 0.4;
+static constexpr float UNIQUE_TOTAL_WEIGHT = 0.4;
+static constexpr float NUM_INCOMING_WEIGHT = 0.4;
+static constexpr float NUM_OUTGOING_WEIGHT = 0.4;
+static constexpr float TITLE_LENGTH_WEIGHT = 0.4;
+static constexpr float DESC_TAG_WEIGHT = 0.4;
+static constexpr float RELEVANCE_WEIGHT = 0.4;
 
 enum class LinkTierList : int { S_tier = 0, A_tier, B_tier, C_tier, D_tier, Valid_Count, Discard };
 
@@ -108,15 +120,14 @@ inline LinkTierList get_domain_tierlist(const Self::string_view domain) {
     return LinkTierList::Discard;
 }
 
-inline float calc_precrawl_score(uint8_t dist_from_seed, uint8_t url_length, LinkTierList tld_tier,
+inline float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier,
                                  uint8_t resource_nest_measure, uint8_t non_alphanum_chars) {
 
     // Max taken because non_alphanum_chars can make score go negative
     // TODO: PLEASE SANITY CHECK THIS CALCULATION AS WELL
     return std::max(
         0.0f,
-        (SEEDLIST_WEIGHT * ((MAX_DIST_ALLOWED - dist_from_seed) / MAX_DIST_ALLOWED) +
-         URL_LENGTH_WEIGHT * ((MAX_URL_LENGTH_ALLOWED - url_length) / MAX_URL_LENGTH_ALLOWED) +
+        (URL_LENGTH_WEIGHT * ((MAX_URL_LENGTH_ALLOWED - url_length) / MAX_URL_LENGTH_ALLOWED) +
          TLD_TIER_WEIGHT *
              ((static_cast<float>(LinkTierList::Valid_Count) - static_cast<uint8_t>(tld_tier)) /
               static_cast<uint8_t>(LinkTierList::Valid_Count)) +
@@ -125,7 +136,23 @@ inline float calc_precrawl_score(uint8_t dist_from_seed, uint8_t url_length, Lin
          NON_ALPHANUM_WEIGHT * non_alphanum_chars));
 }
 
-const float MAX_PRECRAWL_SCORE = calc_precrawl_score(0, 0, LinkTierList::S_tier, 0, 0);
+//TODO: MAKE THIS FUNCTION CORRECT IN REGARDS TO WHETHER A VALUE BEING HIGHER IS WORSE/BETTER
+inline float calc_postcrawl_score(uint8_t dist_from_seed, bool has_robots, bool has_sitemap,
+                                  float HTML_to_words, float unique_to_total, uint16_t num_incoming,
+                                  uint16_t num_outgoing, float relevance, bool base, uint8_t title_length, uint8_t desc_length) {
+    return (POST_SEEDLIST_WEIGHT * ((MAX_DIST_ALLOWED - dist_from_seed) / MAX_DIST_ALLOWED) +
+            ROBOTS_WEIGHT * has_robots + SITEMAP_WEIGHT * has_sitemap +
+            HTML_WORDS_WEIGHT * HTML_to_words + UNIQUE_TOTAL_WEIGHT * unique_to_total +
+            NUM_INCOMING_WEIGHT * num_incoming + NUM_OUTGOING_WEIGHT * num_outgoing +
+            RELEVANCE_WEIGHT * relevance + TITLE_LENGTH_WEIGHT * title_length + DESC_TAG_WEIGHT * desc_length);
+}
+
+const float MAX_LINKDATA_SCORE = calc_linkdata_score(0, LinkTierList::S_tier, 0, 0);
+const float MAX_PRECRAWL_SCORE = 1;
+
+// TODO: fix the magic numbers according to constants that are reflective of real world scenario
+const float MAX_POSTCRAWL_SCORE =
+    calc_postcrawl_score(0, true, true, 0, 1, UINT16_MAX, UINT16_MAX, 10000, true, 0, 256);
 
 class ParsedUrl {
   public:
@@ -442,9 +469,10 @@ struct LinkData {
 
         // normalize over max precrawl score
         // TODO: this is incomplete, need to call .score() on data too
-        return calc_precrawl_score(0, url_length, tld_tier, resource_nest_measure,
+        return calc_linkdata_score(0, url_length, tld_tier, resource_nest_measure,
                                    non_alphanum_chars) /
-               MAX_PRECRAWL_SCORE;
+                   MAX_LINKDATA_SCORE +
+               data.score();
     }
 
     Self::string_view getHostname() const { return LinkCodec::hostname(link); }
@@ -506,7 +534,9 @@ struct PreCrawlData {
 
     uint16_t encodingSize() const { return sizeof(dist_from_seed); }
 
-    float score() const { return 0.5; }
+    float score() const {
+        return PRE_SEEDLIST_WEIGHT * ((MAX_DIST_ALLOWED - dist_from_seed) / MAX_DIST_ALLOWED);
+    }
 
     friend std::ostream &operator<<(std::ostream &os, const PreCrawlData &p) {
         os << "Distance: " << static_cast<int>(p.dist_from_seed);
@@ -520,7 +550,13 @@ struct StaticRankingData {
     bool has_sitemap_file; // same logic with robots.txt
     float HTML_to_words_ratio;         // higher means more spam, less info
     float unique_to_total_words_ratio; // low => repeated words => bad
-    uint32_t num_incoming_links;
+    uint16_t num_incoming_links;
+    uint16_t num_outgoing_links;
+    float title_relevance; // freq of words / length of title
+    bool has_base_tag;
+    uint8_t title_length; // lower => better
+    uint8_t desc_length;
+
     // TODO: add more, target about 10-15 total?
     // inappropriate words, number of incoming links?
 
@@ -542,7 +578,12 @@ struct StaticRankingData {
     uint16_t encodingSize() const { return sizeof(StaticRankingData); }
 
     // TODO: fix this, currently random to test writing out across many tiers
-    float score() const { return static_cast<float>(rand() % 100) / 100.0f; }
+    float score() const {
+        return calc_postcrawl_score(dist_from_seed, has_robots_file, has_sitemap_file,
+                                    HTML_to_words_ratio, unique_to_total_words_ratio,
+                                    num_incoming_links, num_outgoing_links, title_relevance,
+                                    has_base_tag, title_length, desc_length) / MAX_POSTCRAWL_SCORE;
+    }
 
     friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {
         os << "dist=" << static_cast<int>(p.dist_from_seed) << ", has_robots=" << p.has_robots_file
