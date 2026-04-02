@@ -130,6 +130,7 @@ class DocEndISR : public ISR {
         : curr(0, 0), next_post(nullptr), header(nullptr), skip_nodes(nullptr),
           posts_start(nullptr), posts_end(nullptr), valid(false), curr_delta(0) {
 
+        posts_end = buffer + posting_list_size_bytes;
         header = reinterpret_cast<const DocEndDiskHeader *>(buffer);
         buffer += sizeof(DocEndDiskHeader);
 
@@ -140,7 +141,6 @@ class DocEndISR : public ISR {
 
         assert(header->num_posts > 0);
         posts_start = reinterpret_cast<const Utf8 *>(buffer);
-        posts_end = posts_start + posting_list_size_bytes;
     }
 
     const DocEndView *getCurrent() const override {
@@ -187,10 +187,10 @@ class DocEndISR : public ISR {
         const auto *node = findSkipNode(skip_nodes, header->num_skip_nodes, num);
         if (node) {
             // skip node offset points to [size] of this post
-            const Utf8 *p = posts_start + node->offset;
-            curr_delta = ReadUtf8(&p, posts_end); // skip [delta] — use skip node's absolute position instead
+            next_post = posts_start + node->offset;
+            curr_delta = ReadUtf8(&next_post, posts_end); // skip [delta] — use skip node's absolute position instead
             curr.pos = node->word_location;
-            curr.doc_num = ReadUtf8(&p, posts_end);
+            curr.doc_num = ReadUtf8(&next_post, posts_end);
         } else {
             // if we couldn't jump via skip nodes and we're past the target, reset to start
             if (curr.pos > num){
@@ -238,9 +238,6 @@ class DocEndISR : public ISR {
     bool valid;
     uint32_t curr_delta;
 
-
-    // TODO: Fix bug with size
-    // Currently, after calling seek(0), size is read to be 947 which is absurd
     void loadFirstPost(){
         next_post = posts_start;
         // first post: [delta][doc_num]

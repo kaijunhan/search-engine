@@ -32,14 +32,15 @@ Self::UniquePtr<PageObject> ConstraintSolver::getNextDocument() {
     // Shift internal state to next document
     if (!root->seek(stop_pos + 1)) {
         valid = false;
+    } else {
+        setCurrentDocument();
     }
-    setCurrentDocument();
 
-    return std::move(UniquePtr<PageObject>::make(index_view, doc_id, prev_start, stop_pos));
+    return std::move(UniquePtr<PageObject>::make(index_view, prev_id, prev_start, prev_end));
 }
 
 void ConstraintSolver::setCurrentDocument() {
-    if (!root->getCurrent() || !docEndISR->seek(root->getStartLocation())) {
+    if (!root->getCurrent() || !docEndISR->seek(root->getStartLocation() + 1)) {
         valid = false;
         return;
     }
