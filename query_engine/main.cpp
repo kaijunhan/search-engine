@@ -13,6 +13,8 @@
 using namespace std;
 using namespace Self;
 
+// curl -v "http://127.0.0.1:8080/search?q=cat+bird"
+
 Self::vector<Self::string> index_locations;
 
 int main(int argc, char **argv) {
@@ -96,3 +98,5 @@ int main(int argc, char **argv) {
     close(listen_socket);
     return 0;
 }
+
+//TODO: do we need to handle query parameters in URL that limit num results. sort, filter, etc?

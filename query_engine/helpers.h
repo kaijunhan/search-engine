@@ -12,8 +12,6 @@ struct SearchQuery {
 	Self::string value;
 };
 
-const char *Mimetype(const Self::string filename);
-
 bool read_request_line(int talk_socket, Self::string &request_line);
 
 Self::vector<SearchQuery> parse_query_items(Self::string search_query);
@@ -30,11 +28,5 @@ int HexLiteralCharacter(char c);
 Self::string UnencodeUrlEncoding(const Self::string &path);
 
 bool SafePath(const char *path);
-
-off_t FileSize(int f);
-
-void AccessDenied(int talkSocket);
-
-void FileNotFound(int talkSocket);
 
 void sendall(int sock, Self::string &msg);

@@ -20,7 +20,7 @@ void *worker_thread(void *arg) {
         const Self::string &chunk_path = (*state->chunk_paths)[chunk_idx];
         SPDLOG_INFO("[worker] starting chunk={} query='{}'", chunk_path.cstr(), state->query->cstr());
 
-        ConstraintSolver constraint_solver(*state->query, chunk_path);
+        ConstraintSolver constraint_solver(*state->query, chunk_path); //FIXME:
         if (!constraint_solver.isValid()) {
             SPDLOG_INFO("[worker] invalid query/chunk for chunk={}", chunk_path.cstr());
             continue;
@@ -104,7 +104,7 @@ void *handle_request(void *arg) {
     request_state.query = &query;
     request_state.chunk_paths = &index_locations;
 
-    constexpr size_t max_worker_threads = 8;
+    constexpr size_t max_worker_threads = 1;
     const auto worker_count = std::min(max_worker_threads, index_locations.size());
     Self::vector<pthread_t> threads(worker_count);
 
