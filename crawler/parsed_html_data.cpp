@@ -234,7 +234,12 @@ inline LinkView readLinkView(const char *&buf) {
 }
 
 ParsedHTMLData ParsedHTMLData::read(const char *buf, const char *end) {
-    throw std::runtime_error("Read not implemented");
+    // DiskQueueViewer needs read implemented 
+    ParsedHTMLData res;
+    res.parsed_html_view = ParsedHTMLDataView::read(buf, end);
+    return res; 
+    // im removing this error thrown because DiskQueueViewer needs read 
+    // throw std::runtime_error("Read not implemented");
 }
 
 /*

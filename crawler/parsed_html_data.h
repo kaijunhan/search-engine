@@ -24,7 +24,8 @@ struct ParsedHTMLDataView {
 struct ParsedHTMLData {
     IndexedLink data;
     HtmlParser parsed_html_owned; // this is initialized in the constructor and used when writing
-
+    
+    ParsedHTMLDataView parsed_html_view;
     /**
     Writes out to disk in the following way
     --- DiskLayout ---
