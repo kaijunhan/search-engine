@@ -43,7 +43,8 @@ FrontierStore::FrontierStore(const Self::string &path) : _size(0), folder(path) 
                 throw std::runtime_error(("Failed to create directory: " + subfolder_path).cstr());
             }
         }
-        queues[static_cast<int>(subfolder_tier)] = Self::UniquePtr<DiskQueue>::make(subfolder_path);
+        queues[static_cast<int>(subfolder_tier)] =
+            Self::UniquePtr<DiskQueue<DiscoveredLink>>::make(subfolder_path);
         _size += queues[static_cast<int>(subfolder_tier)]->size();
     }
 }

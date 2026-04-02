@@ -1,7 +1,6 @@
 #pragma once
 
 #include "StringLib.h"
-#include "crawler.h"
 #include "types.h"
 #include <cstring>
 #include <netdb.h>
@@ -29,6 +28,12 @@ class AddrInfoWrapper {
     AddrInfoWrapper(const char *host, const char *port);
 
     ~AddrInfoWrapper();
+
+    AddrInfoWrapper(AddrInfoWrapper &&other) noexcept
+        : status(other.status), head_addr(other.head_addr) {
+        other.status = -1;
+        other.head_addr = nullptr;
+    }
 
   private:
     addrinfo hints;
@@ -82,18 +87,37 @@ class SocketWrapper {
 
     bool sendData(const Self::string &data);
 
-    CrawlResult recvData();
+    SocketWrapper(SocketWrapper &) = delete;
+    SocketWrapper &operator=(SocketWrapper &) = delete;
 
-  private:
-    void socket_init();
-    void socket_shutdown();
+    SocketWrapper(SocketWrapper &&other) noexcept
+        : fd(other.fd), is_ssl(other.is_ssl), ssl(other.ssl) {
+        other.fd = -1;
+        other.ssl = nullptr;
+    }
+    SocketWrapper &operator=(SocketWrapper &&other) {
+        if (this == &other) {
+            return *this;
+        }
+        socket_shutdown();
+        fd = other.fd;
+        is_ssl = other.is_ssl;
+        ssl = other.ssl;
 
-    int recv_wrapper(void *dest, size_t n);
-    int send_wrapper(const void *dest, size_t n);
+        other.fd = -1;
+        other.ssl = nullptr;
+    }
 
     /**
      * Reads header and maybe some parts of the body, returning the offset into buffer that counts
      * for the body if valid, -1 if invalid
      */
     int readHeaderOverflow(Self::string &buffer);
+    void socket_init();
+    void socket_shutdown();
+    int recv_wrapper(void *dest, size_t n);
+    int send_wrapper(const void *dest, size_t n);
 };
+
+Self::string gzip_decompress(Self::string &buff);
+bool chunkedDecode(Self::string &content_buffer);

@@ -3,7 +3,7 @@
 set -e
 
 BUILD_DIR="build"
-NUMBER=100
+NUMBER=10000
 CHUNKS=1
 
 usage() {

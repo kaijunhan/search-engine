@@ -22,13 +22,13 @@ class SelectionQueues {
 
     SelectionQueues(uint32_t machine_id, uint32_t total_num_machines)
         : machine_id(machine_id), total_num_machines(total_num_machines),
-          num_global_queues(num_queues * total_num_machines), remote_buckets() {
+          num_global_queues(num_selection_queues * total_num_machines), remote_buckets() {
         // NOTE: we have 1 extra space here since this machine itself has a "remote bucket", but we
         // keep it for easier indexing
         remote_buckets.resize(total_num_machines);
 
         // set each thread's queue index to the start of its range
-        for (int i = 0; i < num_crawler_threads; ++i) {
+        for (int i = 0; i < num_worker_threads; ++i) {
             local_indices[i].index.store(i * thread_range, std::memory_order_relaxed);
         }
     }
@@ -36,9 +36,9 @@ class SelectionQueues {
     // Insert to local buckets if hash falls in range, otherwise insert to remote buckets
     void insert(DiscoveredLink &&link) {
         const uint32_t global_q = strHash(link.getHostname()) % num_global_queues;
-        const uint32_t target = static_cast<uint32_t>(global_q / num_queues);
+        const uint32_t target = static_cast<uint32_t>(global_q / num_selection_queues);
         if (target == machine_id) {
-            const uint32_t local_q = global_q % num_queues;
+            const uint32_t local_q = global_q % num_selection_queues;
             Self::LockGuard guard(buckets[local_q].mut);
             buckets[local_q].queue.push(std::move(link));
         } else {
@@ -48,19 +48,19 @@ class SelectionQueues {
     }
 
     void insertLocal(DiscoveredLink &&link) {
-        const uint32_t local_q = strHash(link.getHostname()) % num_queues;
+        const uint32_t local_q = strHash(link.getHostname()) % num_selection_queues;
         Self::LockGuard guard(buckets[local_q].mut);
         buckets[local_q].queue.push(std::move(link));
     }
 
     bool isLocal(const Self::string_view hostname) const {
         const uint32_t global_q = strHash(hostname) % num_global_queues;
-        return static_cast<uint32_t>(global_q / num_queues) == machine_id;
+        return static_cast<uint32_t>(global_q / num_selection_queues) == machine_id;
     }
 
     void insertRemote(DiscoveredLink &&link) {
         const uint32_t global_q = strHash(link.getHostname()) % num_global_queues;
-        const uint32_t target = static_cast<uint32_t>(global_q / num_queues);
+        const uint32_t target = static_cast<uint32_t>(global_q / num_selection_queues);
         Self::LockGuard guard(remote_buckets[target].mut);
         remote_buckets[target].queue.push(std::move(link));
     }
@@ -119,7 +119,7 @@ class SelectionQueues {
         // same queue which hits a specific domain hard
         // NOTE: a full sweep work steal was attempted but it caused a DOS on a site
         for (int i = 0; i < thread_range; ++i) {
-            int target = (end + i) % num_queues;
+            int target = (end + i) % num_selection_queues;
             if (buckets[target].mut.tryLock()) {
                 Self::LockGuard guard(buckets[target].mut, Self::LockGuard::Adopt);
                 if (buckets[target].queue.size() > 0) {
@@ -139,17 +139,17 @@ class SelectionQueues {
     struct alignas(64) PaddedAtomic {
         std::atomic<int> index;
     };
-    PaddedAtomic local_indices[num_crawler_threads];
+    PaddedAtomic local_indices[num_worker_threads];
 
     struct alignas(64) QueueBucket {
         Self::Mutex mut;
         CircularBuffer<DiscoveredLink> queue;
     };
-    QueueBucket buckets[num_queues];
+    QueueBucket buckets[num_selection_queues];
     Self::vector<QueueBucket> remote_buckets;
 
-    static constexpr int thread_range = num_queues / num_crawler_threads;
-    static_assert(num_queues % num_crawler_threads == 0);
+    static constexpr int thread_range = num_selection_queues / num_worker_threads;
+    static_assert(num_selection_queues % num_worker_threads == 0);
 
     static bool sendAll(int fd, const char *buffer, size_t len) {
         size_t sent = 0;

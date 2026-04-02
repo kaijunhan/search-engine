@@ -5,9 +5,9 @@
 #include <spdlog/spdlog.h>
 #include <sys/stat.h>
 
-constexpr uint32_t num_crawler_threads = 16;
+constexpr uint32_t num_worker_threads = 16;
 constexpr uint8_t max_seed_dist_depth = 255; // TODO: adjust to a better seed dist
-constexpr uint32_t num_queues = 256;
+constexpr uint32_t num_selection_queues = 256;
 constexpr std::size_t num_per_batch = 8192;
 constexpr double bloom_filter_fp_rate = 0.025;
 constexpr double force_save_percentage = 0.50;

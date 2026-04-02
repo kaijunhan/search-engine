@@ -1,5 +1,6 @@
 #pragma once
 
+#include "disk_queue/disk_type.h"
 #include "hashing_structures/Common.h"
 #include "hashing_structures/HashTable.h"
 #include "smart_ptr/smart_ptr.h"
@@ -142,11 +143,13 @@ class ParsedUrl {
         valid = parse(url.size());
     }
 
-    // disable all copying/moving -> prevent string_views from becoming stale
+    // disable all copying -> prevent string_views from becoming stale
     ParsedUrl(const ParsedUrl &) = delete;
     ParsedUrl &operator=(const ParsedUrl &) = delete;
-    ParsedUrl(ParsedUrl &&) = delete;
-    ParsedUrl &operator=(ParsedUrl &&) = delete;
+
+    // moving is ok
+    ParsedUrl(ParsedUrl &&) = default;
+    ParsedUrl &operator=(ParsedUrl &&) = default;
 
   private:
     Self::UniquePtr<char[]> buf;
@@ -295,13 +298,9 @@ inline std::ostream &operator<<(std::ostream &os, const LinkTierList &tier) {
 }
 
 template <typename T>
-concept Data =
-    requires(const T p, const char *buf, char *out, const char *end, const Self::string &link) {
-        { T::read(buf) } -> std::same_as<T>;
-        { p.write(out, end) } -> std::same_as<uint16_t>;
-        { p.encodingSize() } -> std::same_as<uint16_t>;
-        { p.score(link) } -> std::same_as<float>;
-    };
+concept Data = DiskData<T, uint16_t> && requires(const T data) {
+    { data.score() } -> std::same_as<float>;
+};
 
 /**
  * Single source of truth for URL encoding/decoding to a buffer
@@ -362,7 +361,7 @@ struct LinkData {
 
     static LinkData read(const char *buffer, const char *end) {
         assert(buffer && end && buffer < end);
-        T data = T::read(buffer);
+        T data = T::read(buffer, end);
         const uint16_t data_size = data.encodingSize();
         // read stored link_len so we don't include padding bytes in the link
         uint16_t link_len;
@@ -409,7 +408,43 @@ struct LinkData {
     LinkTierList getLinkTier() const {
 
         // TODO: this score is normalized, but we may not need that
-        return generateTier(data.score(link));
+        return generateTier(score());
+    }
+
+    float score() const {
+        // TODO: this in the link itself
+        ParsedUrl url(link);
+
+        // higher is worse
+        uint8_t url_length = url.host.size() + url.path.size() +
+                             url.queries.size(); // TODO: this can overflow easily, need to check
+        // lower tier is worse, .gov, .edu = s-tier, .com = a-tier, etc
+        LinkTierList tld_tier = get_domain_tierlist(url.host);
+        // more nesting = worse, measured by seeing how many '/' are in the resource path
+        uint8_t resource_nest_measure = 0;
+        // more special chars = worse, measured by going through the url and matching against
+        // ascii ranges
+        uint8_t non_alphanum_chars = 0;
+
+        for (auto c : url.host) {
+            if (static_cast<int>(c) >= 128) [[unlikely]] {
+                ++non_alphanum_chars;
+            }
+        }
+
+        for (auto c : url.path) {
+            if (static_cast<int>(c) >= 128) [[unlikely]] {
+                ++non_alphanum_chars;
+            } else if (c == '/') {
+                ++resource_nest_measure;
+            }
+        }
+
+        // normalize over max precrawl score
+        // TODO: this is incomplete, need to call .score() on data too
+        return calc_precrawl_score(0, url_length, tld_tier, resource_nest_measure,
+                                   non_alphanum_chars) /
+               MAX_PRECRAWL_SCORE;
     }
 
     Self::string_view getHostname() const { return LinkCodec::hostname(link); }
@@ -428,6 +463,8 @@ template <Data T>
 struct LinkDataView {
     const T *data;
     Self::string_view link; // LinkCodec::view of url
+
+    LinkDataView() : data(nullptr), link() {};
 
     LinkDataView(const char *buffer, const char *end) : data(reinterpret_cast<const T *>(buffer)) {
         assert(buffer && end);
@@ -454,7 +491,10 @@ struct PreCrawlData {
 
     uint8_t dist_from_seed;
 
-    static PreCrawlData read(const char *buf) { return {static_cast<uint8_t>(*buf)}; }
+    static PreCrawlData read(const char *buf, const char *end) {
+        assert(buf + sizeof(PreCrawlData) <= end);
+        return {static_cast<uint8_t>(*buf)};
+    }
 
     uint16_t write(char *buf, const char *end) const {
         if (buf + 1 > end) {
@@ -466,39 +506,7 @@ struct PreCrawlData {
 
     uint16_t encodingSize() const { return sizeof(dist_from_seed); }
 
-    float score(const Self::string &link) const {
-        ParsedUrl url(link);
-
-        // higher is worse
-        uint8_t url_length = url.host.size() + url.path.size() +
-                             url.queries.size(); // TODO: this can overflow easily, need to check
-        // lower tier is worse, .gov, .edu = s-tier, .com = a-tier, etc
-        LinkTierList tld_tier = get_domain_tierlist(url.host);
-        // more nesting = worse, measured by seeing how many '/' are in the resource path
-        uint8_t resource_nest_measure = 0;
-        // more special chars = worse, measured by going through the url and matching against ascii
-        // ranges
-        uint8_t non_alphanum_chars = 0;
-
-        for (auto c : url.host) {
-            if (static_cast<int>(c) >= 128) [[unlikely]] {
-                ++non_alphanum_chars;
-            }
-        }
-
-        for (auto c : url.path) {
-            if (static_cast<int>(c) >= 128) [[unlikely]] {
-                ++non_alphanum_chars;
-            } else if (c == '/') {
-                ++resource_nest_measure;
-            }
-        }
-
-        // normalize over max precrawl score
-        return calc_precrawl_score(dist_from_seed, url_length, tld_tier, resource_nest_measure,
-                                   non_alphanum_chars) /
-               MAX_PRECRAWL_SCORE;
-    }
+    float score() const { return 0.5; }
 
     friend std::ostream &operator<<(std::ostream &os, const PreCrawlData &p) {
         os << "Distance: " << static_cast<int>(p.dist_from_seed);
@@ -516,7 +524,8 @@ struct StaticRankingData {
     // TODO: add more, target about 10-15 total?
     // inappropriate words, number of incoming links?
 
-    static StaticRankingData read(const char *buf) {
+    static StaticRankingData read(const char *buf, const char *end) {
+        assert(buf + sizeof(StaticRankingData) <= end);
         StaticRankingData data;
         memcpy(&data, buf, sizeof(StaticRankingData));
         return data;
@@ -533,9 +542,7 @@ struct StaticRankingData {
     uint16_t encodingSize() const { return sizeof(StaticRankingData); }
 
     // TODO: fix this, currently random to test writing out across many tiers
-    float score(const Self::string &link) const {
-        return static_cast<float>(rand() % 100) / 100.0f;
-    }
+    float score() const { return static_cast<float>(rand() % 100) / 100.0f; }
 
     friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {
         os << "dist=" << static_cast<int>(p.dist_from_seed) << ", has_robots=" << p.has_robots_file

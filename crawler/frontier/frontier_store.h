@@ -47,6 +47,6 @@ class FrontierStore {
     FrontierStore(const Self::string &path); // private constructor
     std::atomic<size_t> _size;
     const Self::string folder;
-    Self::UniquePtr<DiskQueue> queues[NUM_TIERS];
+    Self::UniquePtr<DiskQueue<DiscoveredLink>> queues[NUM_TIERS];
     Self::Mutex mutexes[NUM_TIERS];
 };

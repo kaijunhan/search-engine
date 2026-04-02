@@ -47,6 +47,8 @@ class HtmlParser {
     Self::vector<Self::string> description; // TODO: parse this
     Self::string base;
 
+    HtmlParser() : valid(false) {}
+
     // NOTE: we only parse if:
     // - its a valid title (ASCII only words)
     // - title length is < UINT8_MAX

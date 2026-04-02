@@ -4,7 +4,13 @@
 #include <utility>
 
 namespace Self {
+
     template <class T>
+    struct DefaultDeleter {
+        void operator()(T *ptr) const { delete ptr; }
+    };
+
+    template <class T, class Deleter = DefaultDeleter<T>>
     class SharedPtr {
       public:
         T &operator*() const { return *(container->data); }
@@ -30,7 +36,7 @@ namespace Self {
             // fetch_sub atomically replaces ref_count with ref_count-1 and returns the old value of
             // ref_count
             if (container->ref_count.fetch_sub(1, std::memory_order_acq_rel) == 1) {
-                delete container->data;
+                container->deleter(container->data);
                 delete container;
             }
             container = nullptr;
@@ -39,8 +45,7 @@ namespace Self {
         SharedPtr() : container(nullptr) {}
         ~SharedPtr() { release(); }
 
-        SharedPtr(const SharedPtr &other) {
-            this->container = other.container;
+        SharedPtr(const SharedPtr &other) : container(other.container) {
             if (container) {
                 container->ref_count.fetch_add(1, std::memory_order_relaxed);
             }
@@ -57,10 +62,11 @@ namespace Self {
             return *this;
         }
 
-        SharedPtr(SharedPtr<T> &&other) noexcept : container(other.container) {
+        SharedPtr(SharedPtr &&other) noexcept : container(other.container) {
             other.container = nullptr;
         }
-        SharedPtr<T> &operator=(SharedPtr<T> &&other) noexcept {
+
+        SharedPtr &operator=(SharedPtr &&other) noexcept {
             if (this != &other) {
                 release();
                 container = other.container;
@@ -70,25 +76,37 @@ namespace Self {
         }
 
         template <class... Args>
-        static SharedPtr<T> make(Args &&...args) {
-            return SharedPtr<T>(new T(std::forward<Args>(args)...));
+        static SharedPtr<T, Deleter> make(Args &&...args) {
+            return SharedPtr<T, Deleter>(new T(std::forward<Args>(args)...), Deleter{});
+        }
+
+        // construct with custom deleter
+        SharedPtr(T *ptr, Deleter d) : container(nullptr) {
+            if (ptr) {
+                container = new SharedPtrContainer(ptr, std::move(d));
+            }
+        }
+
+        // construct with default deleter
+        explicit SharedPtr(T *ptr) : container(nullptr) {
+            if (ptr) {
+                container = new SharedPtrContainer(ptr, Deleter{});
+            }
         }
 
         operator bool() const { return container != nullptr && container->data != nullptr; }
-
-        explicit SharedPtr(T *ptr) : container(nullptr) {
-            if (ptr) {
-                container = new SharedPtrContainer(ptr);
-            }
-        }
+        bool operator==(std::nullptr_t) const { return !container || !container->data; }
 
       private:
         struct SharedPtrContainer {
             T *data;
             std::atomic<size_t> ref_count;
-            SharedPtrContainer(T *data_in) : data(data_in), ref_count(1) {}
+            Deleter deleter;
+            SharedPtrContainer(T *data_in, Deleter d)
+                : data(data_in), ref_count(1), deleter(std::move(d)) {}
         };
 
         SharedPtrContainer *container;
     };
+
 } // namespace Self
