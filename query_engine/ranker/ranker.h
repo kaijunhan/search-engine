@@ -46,6 +46,11 @@ class QueryRanker {
     // After dynamic score calculated, they are pushed to the priority queue
     Self::priority_queue<Self::UniquePtr<RankedDocument>, CalculateScore> pq;
 
+    pthread_t populate_thread{};
+    pthread_t timer_thread{};
+    bool populate_thread_started = false;
+    bool timer_thread_started = false;
+
   public:
     QueryRanker(const Self::string &query);
 
@@ -59,4 +64,6 @@ class QueryRanker {
     void push_page(Self::UniquePtr<PageObject> &&page_ptr);
     void stop_query();
     std::vector<Self::UniquePtr<RankedDocument>> get_results(uint32_t num_results);
+
+    ~QueryRanker();
 };

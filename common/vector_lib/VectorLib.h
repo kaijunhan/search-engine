@@ -117,7 +117,7 @@ namespace Self {
         // MODIFIES: this, _size( )
         // EFFECTS: Removes the last element of the vector,
         //    leaving _capacity unchanged
-        void popBack();
+        T popBack();
 
         // REQUIRES: Nothing
         // MODIFIES: Allows mutable access to the vector's contents
@@ -458,8 +458,11 @@ namespace Self {
 
     // PopBack
     template <typename T>
-    void vector<T>::popBack() {
-        _data[--_size].~T();
+    T vector<T>::popBack() {
+        --_size;
+        T tmp = std::move(_data[_size]);
+        _data[_size].~T();
+        return tmp;
     }
 
     // Begin (Mutable)

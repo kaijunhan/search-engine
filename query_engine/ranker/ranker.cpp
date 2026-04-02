@@ -32,8 +32,7 @@ void QueryRanker::populate() {
             break;
         }
 
-        Self::UniquePtr<PageObject> matched_page = std::move(buffer.back());
-        buffer.popBack();
+        Self::UniquePtr<PageObject> matched_page = buffer.popBack();
         buffer_mutex.unlock();
 
         Self::UniquePtr<RankedDocument> result = Self::UniquePtr<RankedDocument>::make(
@@ -69,14 +68,13 @@ QueryRanker::QueryRanker(const Self::string &query): is_dead(false) {
             stream.TryToTakeNonWord(token);
         }
     }
-
-    pthread_t populate_thread;
     /*
     Note: The reason why QueryRanker::populate() wasn't passed directly was
     because member function calls implicitly have 'this' ptr passed, which
     pthread doesn't know how to handle, hence this get around.
     */
     pthread_create(&populate_thread, NULL, populate_helper, this);
+    populate_thread_started = true;
 }
 
 /*
@@ -85,8 +83,8 @@ If our search engine is having resource issues, then consider not creating
 a new thread and instead using one thread to keep track of time.
 */
 void QueryRanker::start_query() {
-    pthread_t timer_thread;
     pthread_create(&timer_thread, NULL, start_timer, &is_dead);
+    timer_thread_started = true;
 }
 
 void QueryRanker::push_page(Self::UniquePtr<PageObject> &&page_ptr) {
@@ -116,4 +114,14 @@ std::vector<Self::UniquePtr<RankedDocument>> QueryRanker::get_results(uint32_t n
     pq_mutex.unlock();
 
     return results;
+}
+
+QueryRanker::~QueryRanker(){
+    stop_query();
+    if (populate_thread_started){
+        pthread_join(populate_thread, nullptr);
+    }
+    if (timer_thread_started){
+        pthread_join(timer_thread, nullptr);
+    }
 }
