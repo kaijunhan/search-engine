@@ -46,6 +46,7 @@ enum class HttpResponseCode : uint16_t {
     MOVED_TEMPORARILY = 302,
     SEE_OTHER = 303,
     TEMPORARY_REDIRECT = 307,
+    TOO_MANY_REQUESTS = 429
 };
 
 struct HttpHeaderParser {

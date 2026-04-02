@@ -2,6 +2,7 @@
 
 #include "BloomFilter.h"
 #include "checkpoint_manager.h"
+#include "dns_cache.h"
 #include "epoll_crawler.h"
 #include "frontier/frontier_store.h"
 #include "selection_queues.h"
@@ -23,7 +24,9 @@ struct SharedState {
 
     alignas(64) CheckpointManager checkpoint_manager;
 
-    alignas(64) EPollCrawlResultQueue result_queue;
+    alignas(64) EPollCrawlResultQueues result_queues;
+
+    alignas(64) DNSCache dns_cache;
 };
 
 //////////////////////////  worker threads //////////////////////////////////
@@ -31,7 +34,7 @@ struct ThreadArgs {
     int tid;
     const Config config;
     SharedState &shared_state;
-    EpollCrawler &crawler; // to trigger shutdown when done
+    int shutdown_fd; // to trigger shutdown when done
 };
 
 // pull from result_queues and push into checkpoint_manager for disk writing

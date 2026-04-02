@@ -5,14 +5,15 @@
 #include <spdlog/spdlog.h>
 #include <sys/stat.h>
 
-constexpr auto num_disc_buckets = 5; // we maintain 5 different buckets to push onto disk
+constexpr int num_epoll_threads = 16;
+constexpr int max_in_flight_epoll = 64;
+constexpr auto num_disc_buckets = 4; // we maintain 5 different buckets to push onto disk
 constexpr uint32_t num_worker_threads =
-    num_disc_buckets * 2; // we need to parse and write to disk, so maybe 2x is enough
+    num_disc_buckets; // we need to parse and write to disk, so maybe 2x is enough
 constexpr uint8_t max_seed_dist_depth = 32; // TODO: adjust to a better seed dist
 constexpr uint32_t num_selection_queues = 256;
 constexpr std::size_t num_per_batch = 8192;
 constexpr double bloom_filter_fp_rate = 0.025;
-constexpr double force_save_percentage = 0.50;
 constexpr int max_refill_retries = 3;
 constexpr int retry_delay_ms = 5000;
 constexpr double bloom_filter_checkpoint_percentage = 0.05; // 5% incr saves

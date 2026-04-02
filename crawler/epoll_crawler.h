@@ -3,6 +3,8 @@
 #include "HashTable.h"
 #include "LinuxGet.h"
 #include "circular_buffer.h"
+#include "config.h"
+#include "dns_cache.h"
 #include "lock.h"
 #include "selection_queues.h"
 #include "types.h"
@@ -30,7 +32,6 @@ struct InFlightRequest {
     DiscoveredLink link;
     ParsedUrl url;
     int redirect_count;
-    AddrInfoWrapper addr_info;
     SocketWrapper socket_wrapper;
 
     NetworkStates state;
@@ -68,6 +69,10 @@ struct alignas(64) EPollCrawlResultQueue {
     bool stopped;
 };
 
+struct EPollCrawlResultQueues {
+    EPollCrawlResultQueue queues[num_worker_threads];
+};
+
 struct EpollLoop {
     EpollLoop(int max_inflight);
 
@@ -89,7 +94,7 @@ struct EpollLoop {
     virtual void stop();
 
     // start this thread
-    void run();
+    virtual void run();
 
     // wake this thread up
     void wake();
@@ -111,7 +116,8 @@ struct EpollLoop {
 };
 
 struct EpollCrawler : EpollLoop {
-    EpollCrawler(SelectionQueues &sel, EPollCrawlResultQueue &q, int max_inflight = 1024);
+    EpollCrawler(SelectionQueues &q, EPollCrawlResultQueues &res_q, DNSCache &cache, int refill_fd,
+                 int shutdown_fd, int max_inflight = max_in_flight_epoll);
 
     ~EpollCrawler();
 
@@ -125,10 +131,7 @@ struct EpollCrawler : EpollLoop {
 
     void onError(int fd) override;
     void onIdle() override;
-
-    // use this to wait on epollcrawler, will trigger when a selection_queue is starting to be empty
-    CrawlerSignal wait();
-
+    void run() override;
     void stop() override;
 
     void refillDone();
@@ -137,15 +140,17 @@ struct EpollCrawler : EpollLoop {
     static constexpr int redirect_limit = 5;
     static constexpr auto num_file_extensions = 64;
     static constexpr auto longest_ext = 6;
-    SelectionQueues &selection_queues;   // to pull connections from
-    EPollCrawlResultQueue &result_queue; // to push results to
+    SelectionQueues &selection_queues;     // to pull connections from
+    EPollCrawlResultQueues &result_queues; // to push results to
+    DNSCache &dns_cache;                   // to cache lookups
 
     std::atomic<bool> refill_requested;
     int wait_trigger;
     int max_inflight;
+    int refill_fd;
+    int shutdown_fd;
     Self::HashTable<int, InFlightRequest> connections;
     Self::HashTable<Self::string_view, bool> ban_list;
-    Self::HashTable<Self::string, uint32_t> dns_cache;
 
     void drop(int fd);
     bool isBanned(const ParsedUrl &URL);
@@ -158,5 +163,4 @@ struct EpollCrawler : EpollLoop {
     void send(int fd, InFlightRequest &req);
     void queueResults(int fd, InFlightRequest &req, EncodingType type);
     void spawnPending();
-    void trigger(CrawlerSignal signal);
 };

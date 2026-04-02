@@ -293,7 +293,7 @@ WorkerAction CheckpointManager::addParsedPage(HtmlParser &&parser,
     if (total >= config.total_num_links) {
         return WorkerAction::ExitAndSignal;
     }
-
+    writer.num_links_crawled++;
     if (writer.num_links_crawled % config.bloom_filter_writeout_num == 0) {
         writer.writeBloomSnapshot();
     }

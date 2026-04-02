@@ -2,6 +2,7 @@
 #include "StringLib.h"
 #include "checkpoint_manager.h"
 #include "config.h"
+#include "dns_cache.h"
 #include "epoll_crawler.h"
 #include "frontier/frontier_store.h"
 #include "helpers.h"
@@ -74,7 +75,8 @@ int main(int argc, char *argv[]) {
         .frontier_bloom_mutex = {},
         .frontier_bloom_filter = Bloomfilter(config.total_num_links * 2, bloom_filter_fp_rate),
         .checkpoint_manager = {config.working_folder, config},
-        .result_queue = EPollCrawlResultQueue(),
+        .result_queues = EPollCrawlResultQueues(),
+        .dns_cache = DNSCache(),
     };
 
     if (!seed_list.empty() && fileExists(seed_list.c_str())) {
@@ -103,27 +105,29 @@ int main(int argc, char *argv[]) {
         return true;
     };
 
-    // refill and spawn crawler threads
     refillSelectionQueues();
-    auto crawler = EpollCrawler(state.selection_queues, state.result_queue);
-    pthread_t tid;
-    pthread_attr_t attr;
-    pthread_attr_init(&attr);
 
-    cpu_set_t cpuset;
-    CPU_ZERO(&cpuset);
-    CPU_SET(0, &cpuset); // pin to core 0
-    pthread_attr_setaffinity_np(&attr, sizeof(cpuset), &cpuset);
+    int refill_fd = eventfd(0, EFD_CLOEXEC);
+    int shutdown_fd = eventfd(0, EFD_CLOEXEC);
 
-    pthread_create(
-        &tid, &attr,
-        [](void *arg) -> void * {
-            static_cast<EpollCrawler *>(arg)->run();
-            return nullptr;
-        },
-        &crawler);
+    Self::UniquePtr<EpollCrawler> crawlers[num_epoll_threads];
+    for (int i = 0; i < num_epoll_threads; ++i) {
+        crawlers[i] = Self::UniquePtr<EpollCrawler>::make(
+            state.selection_queues, state.result_queues, state.dns_cache, refill_fd, shutdown_fd);
+    }
 
-    pthread_attr_destroy(&attr);
+    // spawn epoll threads
+    pthread_t epoll_tids[num_epoll_threads];
+    for (int i = 0; i < num_epoll_threads; ++i) {
+        pthread_create(
+            &epoll_tids[i], nullptr,
+            +[](void *arg) -> void * {
+                static_cast<EpollCrawler *>(arg)->run();
+                return nullptr;
+            },
+            crawlers[i].get());
+    }
+
     // spawn worker threads
     pthread_t worker_tids[num_threads];
     for (int i = 0; i < num_threads; ++i) {
@@ -131,45 +135,81 @@ int main(int argc, char *argv[]) {
             .tid = i,
             .config = config,
             .shared_state = state,
-            .crawler = crawler,
+            .shutdown_fd = shutdown_fd,
         };
         pthread_create(&worker_tids[i], nullptr, workerThread, args);
     }
 
     SPDLOG_INFO("[main] all threads spawned, entering wait loop");
+
+    int signal_epoll = epoll_create1(EPOLL_CLOEXEC);
+    epoll_event ev{};
+    ev.events = EPOLLIN;
+    ev.data.fd = refill_fd;
+    epoll_ctl(signal_epoll, EPOLL_CTL_ADD, refill_fd, &ev);
+    ev.data.fd = shutdown_fd;
+    epoll_ctl(signal_epoll, EPOLL_CTL_ADD, shutdown_fd, &ev);
+
+    epoll_event fired[2];
     while (true) {
-        auto signal = crawler.wait();
-        if (signal == CrawlerSignal::Shutdown) {
-            break;
-        }
-        SPDLOG_INFO("[main] received Refill signal");
-        bool refill_succeeded = false;
-        for (int i = 0; i < max_refill_retries; ++i) {
-            if (refillSelectionQueues()) {
-                refill_succeeded = true;
-                break;
+        int n = epoll_wait(signal_epoll, fired, 2, -1);
+        bool should_shutdown = false;
+        bool should_refill = false;
+        for (int i = 0; i < n; ++i) {
+            uint64_t val;
+            read(fired[i].data.fd, &val, sizeof(val));
+            if (fired[i].data.fd == shutdown_fd) {
+                should_shutdown = true;
             } else {
-                usleep(retry_delay_ms * 1000);
+                should_refill = true;
             }
         }
-        if (!refill_succeeded) {
-            crawler.stop();
+        if (should_shutdown) {
             break;
         }
-        crawler.refillDone();
-        crawler.wake();
+        if (should_refill) {
+            SPDLOG_INFO("[main] received Refill signal");
+            bool refill_succeeded = false;
+            for (int i = 0; i < max_refill_retries; ++i) {
+                if (refillSelectionQueues()) {
+                    refill_succeeded = true;
+                    break;
+                } else {
+                    usleep(retry_delay_ms * 1000);
+                }
+            }
+            if (!refill_succeeded) {
+                SPDLOG_INFO("[main] refill failed, stopping");
+                uint64_t val = 1;
+                write(shutdown_fd, &val, sizeof(val));
+                break;
+            }
+            for (int i = 0; i < num_epoll_threads; ++i) {
+                crawlers[i]->refillDone();
+                crawlers[i]->wake();
+            }
+        }
     }
 
-    // join epoll crawler
-    pthread_join(tid, nullptr);
+    close(signal_epoll);
 
-    {
-        Self::LockGuard guard(state.result_queue.mutex);
-        state.result_queue.stopped = true;
-        state.result_queue.cv.broadcast();
+    // stop and join epoll crawlers
+    for (int i = 0; i < num_epoll_threads; ++i) {
+        crawlers[i]->stop();
+    }
+    for (int i = 0; i < num_epoll_threads; ++i) {
+        pthread_join(epoll_tids[i], nullptr);
     }
 
-    // join workers
+    close(refill_fd);
+    close(shutdown_fd);
+
+    // signal and join workers
+    for (int i = 0; i < num_threads; ++i) {
+        Self::LockGuard guard(state.result_queues.queues[i].mutex);
+        state.result_queues.queues[i].stopped = true;
+        state.result_queues.queues[i].cv.broadcast();
+    }
     for (int i = 0; i < num_threads; ++i) {
         pthread_join(worker_tids[i], nullptr);
     }

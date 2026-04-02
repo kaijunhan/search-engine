@@ -245,6 +245,8 @@ Self::string HttpResponseCodeString(HttpResponseCode code) {
         return "303";
     case HttpResponseCode::TEMPORARY_REDIRECT:
         return "307";
+    case HttpResponseCode::TOO_MANY_REQUESTS:
+        return "429";
     default:
         return "Unknown";
     }
@@ -282,7 +284,11 @@ bool HttpHeaderParser::parse() {
             default:
                 return false;
             }
-        } else {
+        } else if (header[i] == '4' && header[i + 1] == '2' && header[i + 2] == '9') {
+            status_code = HttpResponseCode::TOO_MANY_REQUESTS;
+        }
+
+        else {
             return false;
         }
     } else {

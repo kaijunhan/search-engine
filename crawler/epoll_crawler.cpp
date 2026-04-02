@@ -1,5 +1,6 @@
 #include "epoll_crawler.h"
 #include "Common.h"
+#include "LinuxGet.h"
 #include "StringLib.h"
 #include "config.h"
 #include "lock.h"
@@ -116,16 +117,16 @@ void EpollLoop::wake() {
     write(wakeup_fd, &val, sizeof(val));
 }
 
-EpollCrawler::EpollCrawler(SelectionQueues &sel, EPollCrawlResultQueue &q, int max_inflight)
-    : EpollLoop(max_inflight), selection_queues(sel), result_queue(q), max_inflight(max_inflight),
+EpollCrawler::EpollCrawler(SelectionQueues &q, EPollCrawlResultQueues &res_q, DNSCache &cache,
+                           int refill_fd, int shutdown_fd, int max_inflight)
+    : EpollLoop(max_inflight), selection_queues(q), result_queues(res_q), dns_cache(cache),
+      max_inflight(max_inflight), refill_fd(refill_fd), shutdown_fd(shutdown_fd),
       connections([](const int a, const int b) { return a == b; },
                   [](const int key) { return static_cast<uint64_t>(std::hash<int>{}(key)); },
                   max_inflight * 2),
       ban_list([](const Self::string_view &a, const Self::string_view &b) { return a == b; },
                [](const Self::string_view &key) { return strHash(key); },
-               num_file_extensions * 1.5),
-      dns_cache([](const Self::string &a, const Self::string &b) { return a == b; },
-                [](const Self::string &key) { return strHash(key); }, max_inflight * 2) {
+               num_file_extensions * 1.5) {
     for (const auto &ext :
          {".3g2",  ".3gp", ".7z",   ".aac",  ".abw",  ".arc",  ".avi",  ".azw",   ".bin",   ".bz",
           ".bz2",  ".csh", ".css",  ".csv",  ".doc",  ".docx", ".eot",  ".epub",  ".gif",   ".ico",
@@ -148,7 +149,7 @@ EpollCrawler::~EpollCrawler() { ::close(wait_trigger); }
 void EpollCrawler::stop() {
     SPDLOG_INFO("[EpollCrawler] stop requested");
     EpollLoop::stop();
-    trigger(CrawlerSignal::Shutdown);
+    wake();
 }
 
 void EpollCrawler::onReadable(int fd) {
@@ -200,21 +201,10 @@ void EpollCrawler::onError(int fd) { drop(fd); }
 
 void EpollCrawler::onIdle() { spawnPending(); }
 
-CrawlerSignal EpollCrawler::wait() {
-    uint64_t val;
-    read(wait_trigger, &val, sizeof(val));
-    SPDLOG_DEBUG("[EpollCrawler] wait received signal={}", val);
-    if (val & static_cast<uint64_t>(CrawlerSignal::Shutdown)) {
-        return CrawlerSignal::Shutdown;
-    }
-    return CrawlerSignal::Refill;
-}
-
 void EpollCrawler::drop(int fd) {
     SPDLOG_DEBUG("[EpollCrawler] dropping fd={}", fd);
     remove(fd);            // unregister from epoll
     connections.erase(fd); // destructor closes socket + SSL
-    spawnPending();        // immediately try to fill slots
 }
 
 bool EpollCrawler::isBanned(const ParsedUrl &URL) {
@@ -251,13 +241,23 @@ void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int r
         return;
     }
 
-    auto cached = dns_cache.Find(URL.host.data());
-    addrinfo *curr = nullptr;
-    if (cached != nullptr) {
+    SocketWrapper socket_wrapper(is_ssl);
+    int fd = socket_wrapper.fd;
+
+    bool connected = false;
+    auto cached = dns_cache.find(URL.host);
+    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
+
+    if (cached != 0) {
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
         addr.sin_port = htons(atoi(URL.port.data()));
-        addr.sin_addr.s_addr = cached->value;
+        addr.sin_addr.s_addr = cached;
+
+        int ret = ::connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr));
+        if (ret == 0 || errno == EINPROGRESS) {
+            connected = true;
+        }
     } else {
         AddrInfoWrapper addr_info(URL.host.data(), URL.port.data());
         if (addr_info.status != 0 || !addr_info.head_addr) {
@@ -265,21 +265,20 @@ void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int r
                          URL.host.data(), URL.port.data(), addr_info.status);
             return;
         }
-    }
 
-    SocketWrapper socket_wrapper(is_ssl);
-    int fd = socket_wrapper.fd;
-
-    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
-    bool connected = false;
-    for (addrinfo *curr = addr_info.head_addr; curr != nullptr; curr = curr->ai_next) {
-        int ret = ::connect(fd, curr->ai_addr, curr->ai_addrlen);
-        if (ret == 0 || errno == EINPROGRESS) {
-            connected = true;
-            break; // epoll will tell us when it completes via EPOLLOUT
+        for (addrinfo *curr = addr_info.head_addr; curr != nullptr; curr = curr->ai_next) {
+            int ret = ::connect(fd, curr->ai_addr, curr->ai_addrlen);
+            if (ret == 0 || errno == EINPROGRESS) {
+                connected = true;
+                auto *ipv4 = reinterpret_cast<sockaddr_in *>(curr->ai_addr);
+                dns_cache.insert(URL.host, ipv4->sin_addr.s_addr);
+                break;
+            }
+            SPDLOG_WARN("[EpollCrawler] connect failed for {}: {}", URL.host.data(),
+                        strerror(errno));
         }
-        SPDLOG_WARN("[EpollCrawler] connect failed for {}: {}", URL.host.data(), strerror(errno));
     }
+
     if (!connected) {
         SPDLOG_DEBUG("[EpollCrawler] unable to connect host={} port={}", URL.host.data(),
                      URL.port.data());
@@ -291,9 +290,9 @@ void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int r
     SPDLOG_DEBUG("[EpollCrawler] queued request fd={} host={} path={}", fd, URL.host.data(),
                  URL.path.empty() ? "None" : URL.path.data());
 
-    auto *entry = connections.emplace(
-        fd, std::move(discovered_link), std::move(URL), redirect_count, std::move(addr_info),
-        std::move(socket_wrapper), NetworkStates::Connecting, std::move(request));
+    auto *entry = connections.emplace(fd, std::move(discovered_link), std::move(URL),
+                                      redirect_count, std::move(socket_wrapper),
+                                      NetworkStates::Connecting, std::move(request));
     if (entry == nullptr) {
         SPDLOG_ERROR("[EpollCrawler] failed to emplace fd={} connections.size={}", fd,
                      connections.size());
@@ -418,6 +417,8 @@ void EpollCrawler::parseHeader(int fd, InFlightRequest &req, int body_offset) {
         return;
     case HttpResponseCode::OK:
         break;
+    case HttpResponseCode::TOO_MANY_REQUESTS:
+        SPDLOG_DEBUG("Crawler has been rate limited on link: {}", req.link.link.cstr());
     default:
         drop(fd);
         return;
@@ -596,33 +597,39 @@ void EpollCrawler::send(int fd, InFlightRequest &req) {
 
 void EpollCrawler::queueResults(int fd, InFlightRequest &req, EncodingType type) {
     // need to push to result_queue
-    Self::LockGuard guard(result_queue.mutex);
+    const auto index = strHash(req.link.link) % num_worker_threads;
+    auto &q = result_queues.queues[index];
+    Self::LockGuard guard(q.mutex);
     SPDLOG_DEBUG("[EpollCrawler] queue result fd={} type={} body_bytes={}", fd,
                  static_cast<int>(type), req.response_body.size());
-    result_queue.results.push(
-        EPollCrawlResult{type, std::move(req.link), std::move(req.response_body)});
-    result_queue.cv.broadcast();
+    q.results.push(EPollCrawlResult{type, std::move(req.link), std::move(req.response_body)});
+    q.cv.signal();
     drop(fd);
 }
 
 void EpollCrawler::spawnPending() {
     // pull from selection queue and create InFlightRequests
-    // may need to request from main to refill, will use wait/trigger for that
-    while (connections.size() < max_inflight) {
+    // may need to request from main to refill
+    for (size_t i = connections.size(); i < static_cast<size_t>(max_inflight); ++i) {
         auto next = selection_queues.getNext();
-        if (next.has_value()) {
-            createInFlightRequest(std::move(next.value()), 0);
-        } else if (!refill_requested.load(std::memory_order_acquire)) {
-            SPDLOG_DEBUG("[EpollCrawler] selection queues empty, requesting refill");
-            trigger(CrawlerSignal::Refill);
+        if (!next.has_value()) {
+            if (!refill_requested.load(std::memory_order_acquire)) {
+                SPDLOG_DEBUG("[EpollCrawler] selection queues empty, requesting refill");
+                uint64_t val = 1;
+                write(refill_fd, &val, sizeof(val));
+                refill_requested.store(true, std::memory_order_release);
+            }
             break;
         }
+        createInFlightRequest(std::move(next.value()), 0);
     }
 }
 
-void EpollCrawler::trigger(CrawlerSignal signal) {
-    uint64_t val = static_cast<uint64_t>(signal);
-    write(wait_trigger, &val, sizeof(val));
-}
-
 void EpollCrawler::refillDone() { refill_requested.store(false, std::memory_order_release); }
+
+void EpollCrawler::run() {
+    EpollLoop::run();
+    SPDLOG_INFO("[EpollCrawler] dropping {} remaining connections", connections.size());
+    connections.clear();
+    SPDLOG_INFO("[EpollCrawler] dropped remaining connections, exiting");
+}

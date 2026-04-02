@@ -5,6 +5,8 @@
 #include "HtmlTags.h"
 #include "StringLib.h"
 #include "VectorLib.h"
+#include "spdlog/spdlog.h"
+#include "types.h"
 #include <cstdint>
 
 class Link {
@@ -46,6 +48,7 @@ class HtmlParser {
     Self::vector<Link> links;
     Self::vector<Self::string> description; // TODO: parse this
     Self::string base;
+    bool valid_base;
 
     HtmlParser() : valid(false) {}
 
@@ -53,7 +56,8 @@ class HtmlParser {
     // - its a valid title (ASCII only words)
     // - title length is < UINT8_MAX
     // - all words < UINT8_MAX
-    HtmlParser(const char *buffer, size_t length) : valid(false), original_html_size(length) {
+    HtmlParser(const char *buffer, size_t length)
+        : valid(false), original_html_size(length), valid_base(false) {
         words.reserve(length / 8);
         titleWords.reserve(32);
         // NOTE: we must init all the vectors before we can call parse
@@ -281,10 +285,26 @@ class HtmlParser {
 
                     if (curr_action == DesiredAction::Base) {
                         base = Self::string(url_start, url_end - url_start);
+                        ParsedUrl b(base);
+                        if (b.valid) {
+                            valid_base = true;
+                            if (base[base.size() - 1] != '/') {
+                                base.pushBack('/');
+                            }
+                        }
                     } else {
                         if (isValidUrl(url_start, url_end)) {
                             url_detected = true;
                             links.emplaceBack(Self::string(url_start, url_end - url_start));
+                        } else if (valid_base && !base.empty()) {
+                            url_detected = true;
+                            if (*url_start == '/') {
+                                ++url_start;
+                            }
+                            SPDLOG_INFO(
+                                "Relative link: [{}]",
+                                (base + Self::string(url_start, url_end - url_start)).cstr());
+                            links.emplaceBack(base + Self::string(url_start, url_end - url_start));
                         }
                     }
                 } else {

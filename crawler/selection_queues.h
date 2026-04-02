@@ -16,8 +16,7 @@ class SelectionQueues {
   public:
     SelectionQueues(uint32_t machine_id, uint32_t total_num_machines)
         : machine_id(machine_id), total_num_machines(total_num_machines),
-          num_global_queues(num_selection_queues * total_num_machines), current_index(0),
-          remote_buckets() {
+          num_global_queues(num_selection_queues * total_num_machines), index(0), remote_buckets() {
         // NOTE: we have 1 extra space here since this machine itself has a "remote bucket", but we
         // keep it for easier indexing
         remote_buckets.resize(total_num_machines);
@@ -91,11 +90,11 @@ class SelectionQueues {
 
     std::optional<DiscoveredLink> getNext() {
         for (int i = 0; i < num_selection_queues; ++i) {
-            current_index = (current_index + 1) % num_selection_queues;
-            if (buckets[current_index].mut.tryLock()) {
-                Self::LockGuard guard(buckets[current_index].mut, Self::LockGuard::Adopt);
-                if (buckets[current_index].queue.size() > 0) {
-                    return buckets[current_index].queue.pull();
+            auto old_index = fetchIncrMod(index, num_selection_queues, 0);
+            if (buckets[old_index].mut.tryLock()) {
+                Self::LockGuard guard(buckets[old_index].mut, Self::LockGuard::Adopt);
+                if (buckets[old_index].queue.size() > 0) {
+                    return buckets[old_index].queue.pull();
                 } else {
                     return std::nullopt;
                 }
@@ -109,12 +108,13 @@ class SelectionQueues {
     const uint32_t total_num_machines;
     const uint32_t num_global_queues;
 
-    int current_index;
+    alignas(64) std::atomic<int> index;
 
     struct alignas(64) QueueBucket {
         Self::Mutex mut;
         CircularBuffer<DiscoveredLink> queue;
     };
+
     QueueBucket buckets[num_selection_queues];
     Self::vector<QueueBucket> remote_buckets;
 
@@ -130,5 +130,17 @@ class SelectionQueues {
             sent += n;
         }
         return true;
+    }
+
+    static int fetchIncrMod(std::atomic<int> &num, const int range, const int offset) {
+        auto old_val = num.load(std::memory_order_relaxed);
+        int new_val;
+        do {
+            // Cycle within [offset, offset + range)
+            int relative = old_val - offset;
+            new_val = offset + ((relative + 1) % range);
+        } while (!num.compare_exchange_weak(old_val, new_val, std::memory_order_release,
+                                            std::memory_order_relaxed));
+        return old_val;
     }
 };

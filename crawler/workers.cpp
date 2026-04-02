@@ -16,8 +16,8 @@ void *workerThread(void *arg) {
     auto tid = state->tid;
     auto config = state->config;
     auto &shared = state->shared_state;
-    auto &crawler = state->crawler;
-    auto &result_queue = shared.result_queue;
+    int shutdown_fd = state->shutdown_fd;
+    auto &result_queue = shared.result_queues.queues[tid];
 
     delete state;
     SPDLOG_INFO("[thread {}] started", tid);
@@ -98,7 +98,8 @@ void *workerThread(void *arg) {
             bool should_exit = false;
             switch (action) {
             case WorkerAction::ExitAndSignal: {
-                crawler.stop();
+                uint64_t val = 1;
+                write(shutdown_fd, &val, sizeof(val));
                 [[fallthrough]];
             }
             case WorkerAction::Exit:
