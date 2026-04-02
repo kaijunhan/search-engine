@@ -13,7 +13,8 @@ concept EpollFdType = std::is_enum_v<T> && requires { T::Wakeup; };
 enum class DefaultFdType : bool { Wakeup, Default };
 
 template <EpollFdType FdType>
-struct EpollLoop {
+class EpollLoop {
+  public:
     EpollLoop(int max_inflight);
 
     ~EpollLoop();

@@ -233,14 +233,7 @@ inline LinkView readLinkView(const char *&buf) {
     return l;
 }
 
-ParsedHTMLData ParsedHTMLData::read(const char *buf, const char *end) {
-    // DiskQueueViewer needs read implemented 
-    ParsedHTMLData res;
-    res.parsed_html_view = ParsedHTMLDataView::read(buf, end);
-    return res; 
-    // im removing this error thrown because DiskQueueViewer needs read 
-    // throw std::runtime_error("Read not implemented");
-}
+ParsedHTMLData ParsedHTMLData::read(const char *buf, const char *end) { return {}; }
 
 /*
     REQUIRES: sufficiently sized buffer to read into
@@ -249,10 +242,10 @@ ParsedHTMLData ParsedHTMLData::read(const char *buf, const char *end) {
 ParsedHTMLDataView ParsedHTMLDataView::read(const char *start, const char *end) {
     assert(start && end && start < end);
 
-    // IndexedLink (prefixed by uint16_t size)
+    // DiscoveredLinkView (prefixed by uint16_t size)
     uint16_t link_size = readVectorSize<uint16_t>(start);
     assert(start + link_size <= end);
-    IndexedLinkView data_view(start, start + link_size);
+    DiscoveredLinkView data_view(start, start + link_size);
     start += link_size;
 
     ParsedHTMLDataView res{data_view};

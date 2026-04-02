@@ -599,4 +599,5 @@ struct StaticRankingData {
 
 using DiscoveredLink = LinkData<PreCrawlData>;
 using IndexedLink = LinkData<StaticRankingData>;
+using DiscoveredLinkView = LinkDataView<PreCrawlData>;
 using IndexedLinkView = LinkDataView<StaticRankingData>;

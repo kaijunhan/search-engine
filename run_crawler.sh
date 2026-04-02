@@ -3,7 +3,7 @@
 set -e
 
 BUILD_DIR="build"
-NUMBER=10000
+NUMBER=1000
 
 usage() {
     echo "Usage: $0 [-r] [-d] [-m] [--number <n>]"
@@ -91,7 +91,7 @@ else
 fi
 
 cmake -DCMAKE_BUILD_TYPE=$BUILD_TYPE .. -Wno-dev
-make -j"$(sysctl -n hw.ncpu)" crawl
+make -j 4 crawl
 
 if [[ "$MULTI" == 1 ]]; then
     pids=()

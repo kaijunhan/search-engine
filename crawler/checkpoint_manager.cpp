@@ -262,21 +262,7 @@ WorkerAction CheckpointManager::addParsedPage(HtmlParser &&parser,
     const auto index = strHash(discovered_link.link) % num_disc_buckets;
 
     ParsedHTMLData disk_output = {
-        .data =
-            IndexedLink{
-                .data =
-                    StaticRankingData{
-                        .dist_from_seed = discovered_link.data.dist_from_seed,
-                        .has_robots_file = false,
-                        .has_sitemap_file = false,
-                        .HTML_to_words_ratio =
-                            static_cast<float>(parser.original_html_size) / num_words,
-                        .unique_to_total_words_ratio =
-                            static_cast<float>(parser.num_unique_words) / num_words,
-                        .num_incoming_links = 0,
-                    },
-                .link = std::move(discovered_link.link),
-            },
+        .data = std::move(discovered_link),
         .parsed_html_owned = std::move(parser),
     };
 

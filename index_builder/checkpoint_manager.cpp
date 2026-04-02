@@ -111,8 +111,7 @@ WorkerAction CheckpointManager::addParsedPage(HtmlParser &&parser,
                 .has_robots_file = false,  // TODO: how to figure this out?
                 .has_sitemap_file = false, // TODO: same as above
                 .HTML_to_words_ratio = static_cast<float>(parser.original_html_size) / num_words,
-                .unique_to_total_words_ratio =
-                    (static_cast<float>(parser.num_unique_words) / num_words),
+                .unique_to_total_words_ratio = 0,
             },
         .link = std::move(discovered_link.link),
     };

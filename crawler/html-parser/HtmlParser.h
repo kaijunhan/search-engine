@@ -42,7 +42,6 @@ static constexpr BoolTable ws_or_tag_table = make_table({'\t', '\n', '\v', '\f',
 class HtmlParser {
   public:
     bool valid;
-    uint32_t num_unique_words;
     size_t original_html_size;
     Self::vector<Self::string> words, titleWords;
     Self::vector<Link> links;
@@ -62,33 +61,23 @@ class HtmlParser {
         titleWords.reserve(32);
         // NOTE: we must init all the vectors before we can call parse
         valid = parse(buffer, length) && (words.size() > 0 || titleWords.size() > 0);
-        // TODO: is there a better way to count unique words? Store only as a hashset as opposed to
-        // words/titleWords?
-        // NOTE: we need this before inserting into the index so we know where to insert previously,
-        // we computed unique words using indexer structures, but now for speed we want it here so
-        // inserting into each tier is multithreaded
-        Self::HashTable<Self::string, bool> unique_set(
-            [](const Self::string &a, const Self::string &b) { return a == b; },
-            [](const Self::string &key) { return strHash(key); }, words.size() + titleWords.size());
-        const auto countUniqueWords = [&](const Self::vector<Self::string> &vec) {
-            for (const auto &word : vec) {
-                if (unique_set.Find(word) == nullptr) {
-                    ++num_unique_words;
-                    unique_set[word] = true;
-                }
-            }
-        };
-        countUniqueWords(words);
-        countUniqueWords(titleWords);
     }
 
   private:
-    bool isValidUrl(const char *start, const char *end) {
-        static constexpr char https[] = "https://";
-        static constexpr size_t https_len = 8;
+    bool hasService(const char *start, const char *end) {
+        static constexpr char http[] = "http";
+        static constexpr size_t http_len = 4;
+        return memcmp(start, http, http_len) == 0;
+    }
+
+    // REQUIRES: hasService returns true on the range
+    bool isPredictedHttps(const char *start, const char *end) {
+        static constexpr char https[] = "s://";
+        static constexpr size_t offset = 4;
+        static constexpr size_t https_len = 4;
         if (end - start < 14) // too short for https://xxx.xx
             return false;
-        return memcmp(start, https, https_len) == 0;
+        return memcmp(start + offset, https, https_len) == 0;
     }
 
     bool parse(const char *buffer, size_t length) {
@@ -293,15 +282,17 @@ class HtmlParser {
                             }
                         }
                     } else {
-                        if (isValidUrl(url_start, url_end)) {
-                            url_detected = true;
-                            links.emplaceBack(Self::string(url_start, url_end - url_start));
+                        if (hasService(url_start, url_end)) {
+                            if (isPredictedHttps(url_start, url_end)) {
+                                url_detected = true;
+                                links.emplaceBack(Self::string(url_start, url_end - url_start));
+                            }
                         } else if (valid_base && !base.empty()) {
                             url_detected = true;
                             if (*url_start == '/') {
                                 ++url_start;
                             }
-                            SPDLOG_INFO(
+                            SPDLOG_DEBUG(
                                 "Relative link: [{}]",
                                 (base + Self::string(url_start, url_end - url_start)).cstr());
                             links.emplaceBack(base + Self::string(url_start, url_end - url_start));

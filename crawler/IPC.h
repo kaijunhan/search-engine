@@ -1,6 +1,7 @@
 #pragma once
 
 #include "HashTable.h"
+#include "epoll.h"
 #include "selection_queues.h"
 
 enum class PeerState { Disconnected, Connecting, Connected };
@@ -15,7 +16,7 @@ struct PeerInfo {
     uint16_t port;
 };
 
-class IPCWorker {
+class IPCWorker : public EpollLoop<DefaultFdType> {
   public:
     IPCWorker(int machine_id, Self::vector<PeerInfo> &&peers, SelectionQueues &queues);
 

@@ -12,18 +12,6 @@ using namespace std;
 // Helpers
 // -----------------------------------------------------------------------
 
-// Build a minimal valid StaticRankingData
-static StaticRankingData makeSRD(uint8_t dist = 1) {
-    StaticRankingData srd{};
-    srd.dist_from_seed = dist;
-    srd.has_robots_file = true;
-    srd.has_sitemap_file = false;
-    srd.HTML_to_words_ratio = 2.5f;
-    srd.unique_to_total_words_ratio = 0.7f;
-    srd.num_incoming_links = 42;
-    return srd;
-}
-
 // Build a ParsedHTMLData with the given fields populated
 static ParsedHTMLData
 makeParsedHTMLData(const Self::string &url, const Self::vector<Self::string> &titleWords,
@@ -36,7 +24,7 @@ makeParsedHTMLData(const Self::string &url, const Self::vector<Self::string> &ti
     // one and overwrite the fields after.
     const char *dummy = "<html><head><title>x</title></head><body>y</body></html>";
     ParsedHTMLData co{
-        .data = IndexedLink{makeSRD(), url},
+        .data = DiscoveredLink{{1}, url},
         .parsed_html_owned = HtmlParser(dummy, strlen(dummy)),
     };
 
@@ -77,7 +65,7 @@ void testEncodingSizeMinimal() {
         makeParsedHTMLData("https://example.com", empty_vec, empty_vec, empty_links, empty_vec, "");
 
     uint32_t size = co.encodingSize();
-    // Should be > 0 even with empty vectors (still has size prefixes + IndexedLink)
+    // Should be > 0 even with empty vectors (still has size prefixes + DiscoveredLink)
     assert(size > 0);
     cout << "testEncodingSizeMinimal passed\n";
 }
@@ -162,7 +150,7 @@ void testRoundTripEmptyFields() {
     ParsedHTMLData co =
         makeParsedHTMLData("https://example.com", empty_vec, empty_vec, empty_links, empty_vec, "");
 
-    alignas(StaticRankingData) char buf[8192];
+    alignas(PreCrawlData) char buf[8192];
     uint32_t written = co.write(buf, buf + sizeof(buf));
     assert(written > 0);
 
@@ -186,7 +174,7 @@ void testRoundTripTitleWords() {
     ParsedHTMLData co =
         makeParsedHTMLData("https://example.com", titles, empty_vec, empty_links, empty_vec, "");
 
-    alignas(StaticRankingData) char buf[8192];
+    alignas(PreCrawlData) char buf[8192];
     uint32_t written = co.write(buf, buf + sizeof(buf));
     assert(written > 0);
 
@@ -208,7 +196,7 @@ void testRoundTripDescription() {
     ParsedHTMLData co =
         makeParsedHTMLData("https://example.com", empty_vec, desc, empty_links, empty_vec, "");
 
-    alignas(StaticRankingData) char buf[8192];
+    alignas(PreCrawlData) char buf[8192];
     uint32_t written = co.write(buf, buf + sizeof(buf));
     assert(written > 0);
 
@@ -235,7 +223,7 @@ void testRoundTripLinks() {
     ParsedHTMLData co =
         makeParsedHTMLData("https://example.com", empty_vec, empty_vec, links, empty_vec, "");
 
-    alignas(StaticRankingData) char buf[8192];
+    alignas(PreCrawlData) char buf[8192];
     uint32_t written = co.write(buf, buf + sizeof(buf));
     assert(written > 0);
 
@@ -268,7 +256,7 @@ void testRoundTripWords() {
     ParsedHTMLData co =
         makeParsedHTMLData("https://example.com", empty_vec, empty_vec, empty_links, words, "");
 
-    alignas(StaticRankingData) char buf[8192];
+    alignas(PreCrawlData) char buf[8192];
     uint32_t written = co.write(buf, buf + sizeof(buf));
     assert(written > 0);
 
@@ -288,7 +276,7 @@ void testRoundTripBase() {
     ParsedHTMLData co = makeParsedHTMLData("https://example.com", empty_vec, empty_vec, empty_links,
                                            empty_vec, "https://example.com/base");
 
-    alignas(StaticRankingData) char buf[8192];
+    alignas(PreCrawlData) char buf[8192];
     uint32_t written = co.write(buf, buf + sizeof(buf));
     assert(written > 0);
 
@@ -322,14 +310,14 @@ void testRoundTripAllFields() {
     ParsedHTMLData co = makeParsedHTMLData("https://example.com/article", titles, desc, links,
                                            words, "https://example.com");
 
-    alignas(StaticRankingData) char buf[16384];
+    alignas(PreCrawlData) char buf[16384];
     uint32_t written = co.write(buf, buf + sizeof(buf));
     assert(written > 0);
     assert(written == co.encodingSize());
 
     ParsedHTMLDataView view = ParsedHTMLDataView::read(buf, buf + written);
 
-    // Verify IndexedLink data is accessible
+    // Verify DiscoveredLink data is accessible
     assert(view.data.data != nullptr);
 
     // title words
@@ -431,7 +419,7 @@ void testRoundTripMultipleLinksVaryingAnchors() {
     ParsedHTMLData co =
         makeParsedHTMLData("https://example.com", empty_vec, empty_vec, links, empty_vec, "");
 
-    alignas(StaticRankingData) char buf[16384];
+    alignas(PreCrawlData) char buf[16384];
     uint32_t written = co.write(buf, buf + sizeof(buf));
     assert(written > 0);
 
@@ -504,10 +492,10 @@ void testEncodingSizeMatchesWriteVariousConfigs() {
 }
 
 // -----------------------------------------------------------------------
-// ParsedHTMLDataView::read correctly advances through IndexedLink
+// ParsedHTMLDataView::read correctly advances through DiscoveredLink
 // -----------------------------------------------------------------------
 
-void testParsedHTMLDataViewReadsIndexedLinkData() {
+void testParsedHTMLDataViewReadsDiscoveredLinkData() {
     Self::vector<Self::string> titles;
     titles.pushBack("test");
 
@@ -517,22 +505,18 @@ void testParsedHTMLDataViewReadsIndexedLinkData() {
     ParsedHTMLData co = makeParsedHTMLData("https://example.com/page", titles, empty_vec,
                                            empty_links, empty_vec, "");
 
-    alignas(StaticRankingData) char buf[8192];
+    alignas(PreCrawlData) char buf[8192];
     uint32_t written = co.write(buf, buf + sizeof(buf));
     assert(written > 0);
 
     ParsedHTMLDataView view = ParsedHTMLDataView::read(buf, buf + written);
 
-    // The IndexedLinkView should have been constructed from the buffer
+    // The DiscoveredLinkView should have been constructed from the buffer
     assert(view.data.data != nullptr);
     // Check dist_from_seed matches what we set in makeSRD()
     assert(view.data.data->dist_from_seed == 1);
-    assert(view.data.data->has_robots_file == true);
-    assert(view.data.data->has_sitemap_file == false);
-    assert(fabs(view.data.data->HTML_to_words_ratio - 2.5f) < 1e-6f);
-    assert(fabs(view.data.data->unique_to_total_words_ratio - 0.7f) < 1e-6f);
 
-    cout << "testParsedHTMLDataViewReadsIndexedLinkData passed\n";
+    cout << "testParsedHTMLDataViewReadsDiscoveredLinkData passed\n";
 }
 
 // -----------------------------------------------------------------------
@@ -556,7 +540,7 @@ void testRoundTripSingleCharStrings() {
 
     ParsedHTMLData co = makeParsedHTMLData("https://y.co", titles, desc, links, words, "e");
 
-    alignas(StaticRankingData) char buf[8192];
+    alignas(PreCrawlData) char buf[8192];
     uint32_t written = co.write(buf, buf + sizeof(buf));
     assert(written > 0);
 
@@ -588,7 +572,7 @@ void testViewsPointIntoBuffer() {
     ParsedHTMLData co =
         makeParsedHTMLData("https://example.com", titles, empty_vec, empty_links, words, "base");
 
-    alignas(StaticRankingData) char buf[8192];
+    alignas(PreCrawlData) char buf[8192];
     uint32_t written = co.write(buf, buf + sizeof(buf));
     assert(written > 0);
 
@@ -618,7 +602,7 @@ void testLinkUrlEncoding() {
     ParsedHTMLData co =
         makeParsedHTMLData("https://example.com", empty_vec, empty_vec, links, empty_vec, "");
 
-    alignas(StaticRankingData) char buf[8192];
+    alignas(PreCrawlData) char buf[8192];
     uint32_t written = co.write(buf, buf + sizeof(buf));
 
     ParsedHTMLDataView view = ParsedHTMLDataView::read(buf, buf + written);
@@ -658,7 +642,7 @@ int main() {
     testRoundTripSingleCharStrings();
 
     // ParsedHTMLDataView specific
-    testParsedHTMLDataViewReadsIndexedLinkData();
+    testParsedHTMLDataViewReadsDiscoveredLinkData();
     testViewsPointIntoBuffer();
     testLinkUrlEncoding();
 

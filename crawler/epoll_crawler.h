@@ -72,7 +72,8 @@ struct EPollCrawlResultQueues {
     EPollCrawlResultQueue queues[num_worker_threads];
 };
 
-struct EpollCrawler : EpollLoop<DefaultFdType> {
+class EpollCrawler : public EpollLoop<DefaultFdType> {
+  public:
     EpollCrawler(SelectionQueues &q, EPollCrawlResultQueues &res_q, DNSCache &cache, int refill_fd,
                  int shutdown_fd, int max_inflight = max_in_flight_epoll);
 
