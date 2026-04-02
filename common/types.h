@@ -36,6 +36,8 @@ static constexpr float URL_LENGTH_WEIGHT = 0.3;
 static constexpr float TLD_TIER_WEIGHT = 0.4;
 static constexpr float RESOURCE_NEST_WEIGHT = 0.5;
 static constexpr float NON_ALPHANUM_WEIGHT = -0.5;
+static constexpr float NON_ASCII_WEIGHT = -0.5;
+static constexpr float QUERY_SIZE_WEIGHT = -0.5;
 
 static constexpr float POST_SEEDLIST_WEIGHT = 0.75;
 static constexpr float ROBOTS_WEIGHT = 0.4;
@@ -121,7 +123,8 @@ inline LinkTierList get_domain_tierlist(const Self::string_view domain) {
 }
 
 inline float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier,
-                                 uint8_t resource_nest_measure, uint8_t non_alphanum_chars) {
+                                 uint8_t resource_nest_measure, uint8_t non_ascii_chars,
+                                 uint8_t non_alphanum_chars, uint8_t query_size) {
 
     // Max taken because non_alphanum_chars can make score go negative
     // TODO: PLEASE SANITY CHECK THIS CALCULATION AS WELL
@@ -133,7 +136,7 @@ inline float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier,
               static_cast<uint8_t>(LinkTierList::Valid_Count)) +
          RESOURCE_NEST_WEIGHT *
              ((MAX_NESTING_ALLOWED - resource_nest_measure) / MAX_NESTING_ALLOWED) +
-         NON_ALPHANUM_WEIGHT * non_alphanum_chars));
+         NON_ALPHANUM_WEIGHT * non_alphanum_chars + NON_ASCII_WEIGHT * non_ascii_chars + QUERY_SIZE_WEIGHT * query_size));
 }
 
 // TODO: MAKE THIS FUNCTION CORRECT IN REGARDS TO WHETHER A VALUE BEING HIGHER IS WORSE/BETTER
@@ -149,7 +152,7 @@ inline float calc_postcrawl_score(uint8_t dist_from_seed, bool has_robots, bool 
             DESC_TAG_WEIGHT * desc_length);
 }
 
-const float MAX_LINKDATA_SCORE = calc_linkdata_score(0, LinkTierList::S_tier, 0, 0);
+const float MAX_LINKDATA_SCORE = calc_linkdata_score(0, LinkTierList::S_tier, 0, 0, 0, 0);
 const float MAX_PRECRAWL_SCORE = 1;
 
 // TODO: fix the magic numbers according to constants that are reflective of real world scenario
@@ -445,6 +448,9 @@ struct LinkData {
         ParsedUrl url(link);
 
         // higher is worse
+        if(url.host.size() + url.path.size() + url.queries.size() > 130) {
+            return 0.0f;
+        }
         uint8_t url_length = url.host.size() + url.path.size() +
                              url.queries.size(); // TODO: this can overflow easily, need to check
         // lower tier is worse, .gov, .edu = s-tier, .com = a-tier, etc
@@ -454,25 +460,29 @@ struct LinkData {
         // more special chars = worse, measured by going through the url and matching against
         // ascii ranges
         uint8_t non_alphanum_chars = 0;
+        uint8_t non_ascii_chars = 0;
 
         for (auto c : url.host) {
             if (static_cast<int>(c) >= 128) [[unlikely]] {
+                ++non_ascii_chars;
+            } else if (!((48 <= c && c <= 57) || (65 <= c && c <= 90) || (97 <= c && c <= 122))) {
                 ++non_alphanum_chars;
             }
         }
 
         for (auto c : url.path) {
             if (static_cast<int>(c) >= 128) [[unlikely]] {
+                ++non_ascii_chars;
+            } else if (!((48 <= c && c <= 57) || (65 <= c && c <= 90) || (97 <= c && c <= 122))) {
                 ++non_alphanum_chars;
-            } else if (c == '/') {
-                ++resource_nest_measure;
+                if (c == '/') {
+                    ++resource_nest_measure;
+                }
             }
         }
 
         // normalize over max precrawl score
-        // TODO: this is incomplete, need to call .score() on data too
-        return calc_linkdata_score(url_length, tld_tier, resource_nest_measure,
-                                   non_alphanum_chars) /
+        return calc_linkdata_score(url_length, tld_tier, resource_nest_measure, non_ascii_chars, non_alphanum_chars, url.query.size()) /
                    MAX_LINKDATA_SCORE +
                data.score();
     }
