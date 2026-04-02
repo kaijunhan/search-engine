@@ -208,6 +208,8 @@ class DocEndPostingList : public PostingListBase<DocEndPost, DocEndPostingList> 
         return {static_cast<uint32_t>(index.skip_nodes.size()),
                 static_cast<uint32_t>(posts.size())};
     }
+    WordPosition prev_pos = 0;
+    bool has_prev = false;
 };
 
 class AnchorTextPostingList : public PostingListBase<AnchorTextPost, AnchorTextPostingList> {

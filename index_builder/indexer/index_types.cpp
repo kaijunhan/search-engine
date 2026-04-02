@@ -29,7 +29,11 @@ void PostingList::insertPost(WordPosition pos, DocumentNumber curr_doc) {
 }
 
 void DocEndPostingList::insertDocEnd(WordPosition pos, DocumentNumber curr_doc) {
-    posts.emplaceBack(pos, curr_doc);
+    const WordPosition delta = has_prev ? (pos - prev_pos) : pos;
+    assert(delta <= UINT32_MAX);
+    posts.emplaceBack(delta, curr_doc);
+    prev_pos = pos;
+    has_prev = true;
 }
 
 void AnchorTextPostingList::insertPost(WordPosition pos, uint8_t freq) {

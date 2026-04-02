@@ -155,15 +155,9 @@ class DocEndISR : public ISR {
             valid = false;
             return nullptr;
         }
-        uint32_t size = ReadUtf8(&next_post, posts_end);
-        const auto *end = next_post + size;
-        assert(end <= posts_end);
-        curr_delta = ReadUtf8(&next_post, end);
+        curr_delta = ReadUtf8(&next_post, posts_end);
         curr.pos += curr_delta;
-        curr.doc_num = ReadUtf8(&next_post, end);
-        curr.title_start = next_post;
-        curr.title_end = end;
-        next_post = end;
+        curr.doc_num = ReadUtf8(&next_post, posts_end);
         return &curr;
     }
 
@@ -194,15 +188,9 @@ class DocEndISR : public ISR {
         if (node) {
             // skip node offset points to [size] of this post
             const Utf8 *p = posts_start + node->offset;
-            uint32_t size = ReadUtf8(&p, posts_end);
-            const auto *post_end = p + size;
-
-            curr_delta = ReadUtf8(&p, post_end); // skip [delta] — use skip node's absolute position instead
+            curr_delta = ReadUtf8(&p, posts_end); // skip [delta] — use skip node's absolute position instead
             curr.pos = node->word_location;
-            curr.doc_num = ReadUtf8(&p, post_end);
-            curr.title_start = p;
-            curr.title_end = post_end;
-            next_post = post_end;
+            curr.doc_num = ReadUtf8(&p, posts_end);
         } else {
             // if we couldn't jump via skip nodes and we're past the target, reset to start
             if (curr.pos > num){
@@ -255,18 +243,12 @@ class DocEndISR : public ISR {
     // Currently, after calling seek(0), size is read to be 947 which is absurd
     void loadFirstPost(){
         next_post = posts_start;
-        // first post: [size][delta][doc_num][titles][sentinel]
-        uint32_t size = ReadUtf8(&next_post, posts_end);
-        const auto *post_end = next_post + size;
-        
-        curr.pos = static_cast<WordPosition>(
-            ReadUtf8(&next_post, post_end)); // read pos then advance pointer
+        // first post: [delta][doc_num]
+        curr_delta = static_cast<WordPosition>(
+            ReadUtf8(&next_post, posts_end)); // read pos then advance pointer
+        curr.pos = curr_delta;
         curr.doc_num = static_cast<DocumentNumber>(
-            ReadUtf8(&next_post, post_end)); // read doc num then advance pointer
-        curr.title_start = next_post;
-        curr.title_end = post_end;
-        next_post = post_end;
+            ReadUtf8(&next_post, posts_end)); // read doc num then advance pointer
         valid = true;
-        curr_delta = curr.pos;
     }
 };
