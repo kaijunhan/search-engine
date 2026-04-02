@@ -3,6 +3,7 @@
 #include "StringLib.h"
 #include "VectorLib.h"
 #include "index_views.h"
+#include "ranker.h"
 #include <algorithm>
 #include <atomic>
 #include <cassert>
@@ -10,10 +11,10 @@
 #include <cstdio>
 #include <cxxopts.hpp>
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <fstream>
 #include <iostream>
-#include <errno.h>
 #include <netdb.h>
 #include <pthread.h>
 #include <semaphore.h>
@@ -25,7 +26,6 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include <vector>
-#include "ranker.h"
 
 using std::endl;
 using std::to_string;
@@ -266,8 +266,8 @@ Self::vector<Self::string> get_index_chunk_files() {
         SPDLOG_INFO("[main] scanning index directory={} for chunk files", dir_path.cstr());
         DIR *dir = opendir(dir_path.cstr());
         if (!dir) {
-            SPDLOG_INFO("[main] unable to open index directory={} errno={} err='{}'", dir_path.cstr(),
-            errno, strerror(errno));
+            SPDLOG_INFO("[main] unable to open index directory={} errno={} err='{}'",
+                        dir_path.cstr(), errno, strerror(errno));
             continue;
         }
 
@@ -333,7 +333,8 @@ void *worker_thread(void *arg) {
         QueryRanker ranker(*state->query);
 
         size_t local_match_count = 0;
-        while (UniquePtr<PageObject> matching_document = std::move(constraint_solver.getNextDocument())) {
+        while (UniquePtr<PageObject> matching_document =
+                   std::move(constraint_solver.getNextDocument())) {
             local_match_count++;
             ranker.push_page(std::move(matching_document));
         }
@@ -341,13 +342,14 @@ void *worker_thread(void *arg) {
         pthread_mutex_lock(&state->result_mutex);
         state->successful_tasks++;
         state->total_matches += local_match_count;
-        auto results = ranker.get_results(50); //TODO: decide how many results to pull
-        for (auto &ranked : results ){ 
+        auto results = ranker.get_results(); // TODO: decide how many results to pull
+        for (auto &ranked : results) {
             state->ranked_documents.pushBack(std::move(ranked));
         }
         pthread_mutex_unlock(&state->result_mutex);
 
-        SPDLOG_INFO("[worker] finished chunk={} matched_docs={}", chunk_path.cstr(), local_match_count);
+        SPDLOG_INFO("[worker] finished chunk={} matched_docs={}", chunk_path.cstr(),
+                    local_match_count);
     }
 
     return nullptr;
@@ -452,7 +454,8 @@ void *handle_request(void *talkSocket) {
                 size_t successful_tasks = request_state.successful_tasks;
                 size_t total_matches = request_state.total_matches;
 
-                SPDLOG_INFO("[main] workers done success={}/{} total_matches={}", successful_tasks, index_locations.size(), total_matches);
+                SPDLOG_INFO("[main] workers done success={}/{} total_matches={}", successful_tasks,
+                            index_locations.size(), total_matches);
 
                 std::ostringstream body_stream;
                 body_stream << "query: " << query.cstr() << "\n";
@@ -462,10 +465,12 @@ void *handle_request(void *talkSocket) {
                 if (request_state.ranked_documents.empty()) {
                     body_stream << "(no matches)\n";
                 } else {
-                    const size_t max_results = std::min<size_t>(request_state.ranked_documents.size(), 50);
+                    const size_t max_results =
+                        std::min<size_t>(request_state.ranked_documents.size(), 50);
                     for (size_t rank = 0; rank < max_results; ++rank) {
-                        body_stream << (rank + 1) << ". " << request_state.ranked_documents[rank]->url
-                                    << " | static=" << request_state.ranked_documents[rank]->score << "\n";
+                        body_stream
+                            << (rank + 1) << ". " << request_state.ranked_documents[rank]->url
+                            << " | static=" << request_state.ranked_documents[rank]->score << "\n";
                     }
                 }
 
@@ -504,10 +509,9 @@ int main(int argc, char **argv) {
 
     cxxopts::Options options("QueryEngine", "Serves search queries over HTTP");
 
-    options.add_options()
-        ("h,help", "Print help")
-        ("p,port", "Port to listen on", cxxopts::value<int>())
-        ("r,rootdirectory", "Project root directory", cxxopts::value<std::string>());
+    options.add_options()("h,help", "Print help")("p,port", "Port to listen on",
+                                                  cxxopts::value<int>())(
+        "r,rootdirectory", "Project root directory", cxxopts::value<std::string>());
     // clang-format on
     auto parsed_options = options.parse(argc, argv);
     if (parsed_options["help"].as<bool>()) {
@@ -551,7 +555,8 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    int bind_result = bind(listenSocket, reinterpret_cast<sockaddr *>(&listenAddress), sizeof(listenAddress));
+    int bind_result =
+        bind(listenSocket, reinterpret_cast<sockaddr *>(&listenAddress), sizeof(listenAddress));
     if (bind_result < 0) {
         SPDLOG_INFO("[main] bind() failed port={} errno={} err='{}'", port, errno, strerror(errno));
         return 1;

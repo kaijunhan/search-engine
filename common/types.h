@@ -136,15 +136,17 @@ inline float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier,
          NON_ALPHANUM_WEIGHT * non_alphanum_chars));
 }
 
-//TODO: MAKE THIS FUNCTION CORRECT IN REGARDS TO WHETHER A VALUE BEING HIGHER IS WORSE/BETTER
+// TODO: MAKE THIS FUNCTION CORRECT IN REGARDS TO WHETHER A VALUE BEING HIGHER IS WORSE/BETTER
 inline float calc_postcrawl_score(uint8_t dist_from_seed, bool has_robots, bool has_sitemap,
                                   float HTML_to_words, float unique_to_total, uint16_t num_incoming,
-                                  uint16_t num_outgoing, float relevance, bool base, uint8_t title_length, uint8_t desc_length) {
+                                  uint16_t num_outgoing, float relevance, bool base,
+                                  uint8_t title_length, uint8_t desc_length) {
     return (POST_SEEDLIST_WEIGHT * ((MAX_DIST_ALLOWED - dist_from_seed) / MAX_DIST_ALLOWED) +
             ROBOTS_WEIGHT * has_robots + SITEMAP_WEIGHT * has_sitemap +
             HTML_WORDS_WEIGHT * HTML_to_words + UNIQUE_TOTAL_WEIGHT * unique_to_total +
             NUM_INCOMING_WEIGHT * num_incoming + NUM_OUTGOING_WEIGHT * num_outgoing +
-            RELEVANCE_WEIGHT * relevance + TITLE_LENGTH_WEIGHT * title_length + DESC_TAG_WEIGHT * desc_length);
+            RELEVANCE_WEIGHT * relevance + TITLE_LENGTH_WEIGHT * title_length +
+            DESC_TAG_WEIGHT * desc_length);
 }
 
 const float MAX_LINKDATA_SCORE = calc_linkdata_score(0, LinkTierList::S_tier, 0, 0);
@@ -152,7 +154,7 @@ const float MAX_PRECRAWL_SCORE = 1;
 
 // TODO: fix the magic numbers according to constants that are reflective of real world scenario
 const float MAX_POSTCRAWL_SCORE =
-    calc_postcrawl_score(0, true, true, 0, 1, UINT16_MAX, UINT16_MAX, 10000, true, 0, 256);
+    calc_postcrawl_score(0, true, true, 0, 1, UINT16_MAX, UINT16_MAX, 10000, true, 0, 255);
 
 class ParsedUrl {
   public:
@@ -469,7 +471,7 @@ struct LinkData {
 
         // normalize over max precrawl score
         // TODO: this is incomplete, need to call .score() on data too
-        return calc_linkdata_score(0, url_length, tld_tier, resource_nest_measure,
+        return calc_linkdata_score(url_length, tld_tier, resource_nest_measure,
                                    non_alphanum_chars) /
                    MAX_LINKDATA_SCORE +
                data.score();
@@ -582,7 +584,8 @@ struct StaticRankingData {
         return calc_postcrawl_score(dist_from_seed, has_robots_file, has_sitemap_file,
                                     HTML_to_words_ratio, unique_to_total_words_ratio,
                                     num_incoming_links, num_outgoing_links, title_relevance,
-                                    has_base_tag, title_length, desc_length) / MAX_POSTCRAWL_SCORE;
+                                    has_base_tag, title_length, desc_length) /
+               MAX_POSTCRAWL_SCORE;
     }
 
     friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {

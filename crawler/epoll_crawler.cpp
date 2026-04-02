@@ -12,111 +12,6 @@
 #include <stdexcept>
 #include <sys/epoll.h>
 
-EpollLoop::EpollLoop(int max_inflight)
-    : tags([](const int a, const int b) { return a == b; },
-           [](const int key) { return static_cast<uint64_t>(std::hash<int>{}(key)); },
-           max_inflight * 1.5) {
-    epoll_fd = epoll_create1(EPOLL_CLOEXEC);
-    if (epoll_fd < 0) {
-        throw std::runtime_error("epoll_create1 failed");
-    }
-
-    wakeup_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
-    if (wakeup_fd < 0) {
-        throw std::runtime_error("eventfd failed");
-    }
-
-    add(wakeup_fd, EPOLLIN, FdType::Wakeup);
-}
-
-EpollLoop::~EpollLoop() {
-    ::close(wakeup_fd);
-    ::close(epoll_fd);
-}
-
-void EpollLoop::add(int fd, uint32_t events, FdType type) {
-    tags[fd] = type;
-    SPDLOG_DEBUG("[EpollLoop] add fd={} events={} type={}", fd, events, static_cast<int>(type));
-    epoll_event ev{};
-    ev.events = events;
-    ev.data.fd = fd;
-    epoll_ctl(epoll_fd, EPOLL_CTL_ADD, fd, &ev);
-}
-
-void EpollLoop::mod(int fd, uint32_t events) {
-    SPDLOG_DEBUG("[EpollLoop] mod fd={} events={}", fd, events);
-    epoll_event ev{};
-    ev.events = events;
-    ev.data.fd = fd;
-    epoll_ctl(epoll_fd, EPOLL_CTL_MOD, fd, &ev);
-}
-
-void EpollLoop::remove(int fd) {
-    SPDLOG_DEBUG("[EpollLoop] remove fd={}", fd);
-    epoll_ctl(epoll_fd, EPOLL_CTL_DEL, fd, nullptr);
-    tags.erase(fd);
-}
-
-bool EpollLoop::poll(int timeout_ms) {
-    int n = epoll_wait(epoll_fd, events, MAX_EVENTS, timeout_ms);
-    if (n < 0 && errno != EINTR) {
-        return false;
-    }
-    for (int i = 0; i < n; ++i) {
-        int fd = events[i].data.fd;
-        uint32_t ev = events[i].events;
-        auto *tag_entry = tags.Find(fd);
-        if (!tag_entry) {
-            continue;
-        }
-        FdType type = tag_entry->value;
-        if (type == FdType::Wakeup) {
-            uint64_t val;
-            read(wakeup_fd, &val, sizeof(val));
-            continue;
-        }
-        if (ev & (EPOLLERR | EPOLLHUP)) {
-            onError(fd);
-            continue;
-        }
-        switch (type) {
-        case FdType::Crawler:
-            if (ev & EPOLLOUT) {
-                onWritable(fd);
-            }
-            if (ev & EPOLLIN) {
-                onReadable(fd);
-            }
-            break;
-        case FdType::SyncOutbound:
-        case FdType::SyncInbound:
-            if (ev & EPOLLOUT) {
-                // onSyncWritable(fd);
-            }
-            if (ev & EPOLLIN) {
-                // onSyncReadable(fd);
-            }
-            break;
-        default:
-            break;
-        }
-    }
-    return true;
-}
-
-void EpollLoop::stop() { running.store(false, std::memory_order_release); }
-
-void EpollLoop::run() {
-    while (running.load(std::memory_order_acquire) && poll()) {
-        onIdle();
-    }
-}
-
-void EpollLoop::wake() {
-    uint64_t val = 1;
-    write(wakeup_fd, &val, sizeof(val));
-}
-
 EpollCrawler::EpollCrawler(SelectionQueues &q, EPollCrawlResultQueues &res_q, DNSCache &cache,
                            int refill_fd, int shutdown_fd, int max_inflight)
     : EpollLoop(max_inflight), selection_queues(q), result_queues(res_q), dns_cache(cache),
@@ -299,7 +194,7 @@ void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int r
         return;
     }
     SPDLOG_DEBUG("[EpollCrawler] emplaced fd={} connections.size={}", fd, connections.size());
-    add(fd, EPOLLOUT, FdType::Crawler);
+    add(fd, EPOLLOUT, DefaultFdType::Default);
 }
 
 void EpollCrawler::handshake(int fd, InFlightRequest &req) {

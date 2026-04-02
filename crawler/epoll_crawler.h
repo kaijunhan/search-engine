@@ -5,6 +5,7 @@
 #include "circular_buffer.h"
 #include "config.h"
 #include "dns_cache.h"
+#include "epoll.h"
 #include "lock.h"
 #include "selection_queues.h"
 #include "types.h"
@@ -14,8 +15,6 @@
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
 #include <unistd.h>
-
-enum class FdType { Crawler, SyncOutbound, SyncInbound, Wakeup };
 
 // Connection lifecycle states
 enum class NetworkStates {
@@ -73,49 +72,7 @@ struct EPollCrawlResultQueues {
     EPollCrawlResultQueue queues[num_worker_threads];
 };
 
-struct EpollLoop {
-    EpollLoop(int max_inflight);
-
-    ~EpollLoop();
-
-    // add an fd and event to listen to
-    void add(int fd, uint32_t events, FdType type);
-
-    // modify an existing fd's event
-    void mod(int fd, uint32_t events);
-
-    // stop listening to this fd
-    void remove(int fd);
-
-    // handle up to MAX_EVENTS number of fds
-    bool poll(int timeout_ms = 100);
-
-    // stop this thread
-    virtual void stop();
-
-    // start this thread
-    virtual void run();
-
-    // wake this thread up
-    void wake();
-
-    virtual void onReadable(int fd) = 0;
-    virtual void onWritable(int fd) = 0;
-    virtual void onError(int fd) = 0;
-    virtual void onIdle() = 0;
-
-  private:
-    static constexpr int MAX_EVENTS = 128;
-
-    int wakeup_fd;
-    int epoll_fd;
-
-    Self::HashTable<int, FdType> tags;
-    epoll_event events[MAX_EVENTS];
-    std::atomic<bool> running{true};
-};
-
-struct EpollCrawler : EpollLoop {
+struct EpollCrawler : EpollLoop<DefaultFdType> {
     EpollCrawler(SelectionQueues &q, EPollCrawlResultQueues &res_q, DNSCache &cache, int refill_fd,
                  int shutdown_fd, int max_inflight = max_in_flight_epoll);
 

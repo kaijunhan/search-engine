@@ -1,4 +1,5 @@
 #pragma once
+#include "circular_buffer.h"
 #include "types.h"
 #include <PageObject.h>
 #include <PriorityQueueLib.h>
@@ -8,7 +9,6 @@
 #include <lock.h>
 #include <pthread.h>
 #include <unistd.h>
-#include "circular_buffer.h"
 
 // NOTE: SET THIS MANUALLY
 inline constexpr uint64_t TIMELIMIT = 0;
@@ -23,13 +23,14 @@ struct RankedDocument {
     // Alternatively, we could get rid of this and just store values directly instead of views
     Self::UniquePtr<PageObject> page;
 
-    RankedDocument(const Self::string_view& u, const uint32_t s, Self::UniquePtr<PageObject>&& p):
-      url(u), score(s), page(std::move(p)), description() {}
+    RankedDocument(const Self::string_view &u, const uint32_t s, Self::UniquePtr<PageObject> &&p)
+        : url(u), score(s), page(std::move(p)), description() {}
 };
 
 class CalculateScore {
   public:
-    bool operator()(const Self::UniquePtr<RankedDocument> &page1, const Self::UniquePtr<RankedDocument> &page2);
+    bool operator()(const Self::UniquePtr<RankedDocument> &page1,
+                    const Self::UniquePtr<RankedDocument> &page2);
 };
 
 class QueryRanker {
@@ -49,7 +50,7 @@ class QueryRanker {
     Self::priority_queue<Self::UniquePtr<RankedDocument>, CalculateScore> pq;
 
   public:
-    QueryRanker(const Self::string &query, uint16_t pool_size, uint16_t num_results);
+    QueryRanker(const Self::string &query, uint16_t pool_size = 1, uint16_t num_results = 100);
 
     /*
     This function will pop an PageObject from the buffer, calculate its score,

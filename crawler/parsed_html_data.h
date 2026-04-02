@@ -11,7 +11,7 @@ struct LinkView {
 };
 
 struct ParsedHTMLDataView {
-    IndexedLinkView data;
+    IndexedLinkView data; // TODO: Kai same thing here, need a DiscoveredLinkView
     Self::vector<Self::string_view> titleWords;
     Self::vector<Self::string_view> description;
     Self::vector<LinkView> links;
@@ -22,9 +22,9 @@ struct ParsedHTMLDataView {
 };
 
 struct ParsedHTMLData {
-    IndexedLink data;
+    IndexedLink data;             // TODO: Kai, this might be a DiscoveredLink instead
     HtmlParser parsed_html_owned; // this is initialized in the constructor and used when writing
-    
+
     ParsedHTMLDataView parsed_html_view;
     /**
     Writes out to disk in the following way
@@ -37,7 +37,7 @@ struct ParsedHTMLData {
     [uint8_t num_desc_words]
         [uint8_t word_len][char[word_len]]
         ... x num_desc_words times
-    [uint16_t num_links]
+    [uint16_t num_links] <- these are outgoing links
         [link - LinkCodec encoded URL but normal anchortext]
         ... x num_links times
         [uint16_t url size] [LinkCodec encoded URL] [uint16_t anchortext vector size] ... x

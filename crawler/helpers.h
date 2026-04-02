@@ -1,14 +1,10 @@
 #pragma once
 
 #include "BloomFilter.h"
+#include "IPC.h"
 #include "frontier/frontier_store.h"
 #include <spdlog/spdlog.h>
 #include <sys/stat.h>
-
-struct PeerHost {
-    Self::string host;
-    uint16_t port;
-};
 
 inline bool fileExists(const char *path) {
     struct stat st;
@@ -55,8 +51,8 @@ inline bool insertSeedListLinks(const Self::string &seed_list, FrontierStore &fr
     return true;
 }
 
-inline Self::vector<PeerHost> parseHostFile(const Self::string &hosts_file, const int machine_id) {
-    Self::vector<PeerHost> hosts;
+inline Self::vector<PeerInfo> parseHostFile(const Self::string &hosts_file, const int machine_id) {
+    Self::vector<PeerInfo> hosts;
     if (hosts_file.size() > 0) {
         FILE *f = fopen(hosts_file.cstr(), "r");
         if (!f) {
