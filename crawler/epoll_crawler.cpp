@@ -4,6 +4,7 @@
 #include "StringLib.h"
 #include "config.h"
 #include "lock.h"
+#include "smart_ptr.h"
 #include "types.h"
 
 #include <atomic>
@@ -15,7 +16,8 @@
 EpollCrawler::EpollCrawler(SelectionQueues &q, EPollCrawlResultQueues &res_q, DNSCache &cache,
                            int refill_fd, int shutdown_fd, int max_inflight)
     : EpollLoop(max_inflight), selection_queues(q), result_queues(res_q), dns_cache(cache),
-      max_inflight(max_inflight), refill_fd(refill_fd), shutdown_fd(shutdown_fd),
+      connection_cache(), max_inflight(max_inflight), refill_fd(refill_fd),
+      shutdown_fd(shutdown_fd),
       connections([](const int a, const int b) { return a == b; },
                   [](const int key) { return static_cast<uint64_t>(std::hash<int>{}(key)); },
                   max_inflight * 2),
@@ -39,12 +41,24 @@ EpollCrawler::EpollCrawler(SelectionQueues &q, EPollCrawlResultQueues &res_q, DN
     }
 }
 
+Self::string EpollCrawler::makeConnectionCacheKey(bool is_ssl, const Self::string_view &host,
+                                                  const Self::string_view &port) {
+    Self::string key;
+    key.reserve(host.size() + port.size() + 10);
+    key += is_ssl ? "https" : "http";
+    key.append("\0", 1);
+    key += host;
+    key.append("\0", 1);
+    key += port;
+    return key;
+}
+
 EpollCrawler::~EpollCrawler() { ::close(wait_trigger); }
 
 void EpollCrawler::stop() {
     SPDLOG_INFO("[EpollCrawler] stop requested");
     EpollLoop::stop();
-    wake();
+    EpollLoop::wake();
 }
 
 void EpollCrawler::onReadable(int fd) {
@@ -136,8 +150,28 @@ void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int r
         return;
     }
 
-    SocketWrapper socket_wrapper(is_ssl);
-    int fd = socket_wrapper.fd;
+    auto cache_key = makeConnectionCacheKey(is_ssl, URL.host, URL.port);
+    ConnectionCache::Entry pooled_entry;
+    if (connection_cache.take(cache_key, pooled_entry) && pooled_entry.socket) {
+        int fd = pooled_entry.socket->fd;
+        Self::string request = buildGetHTTPReq(URL);
+
+        auto *inflight_entry = connections.emplace(fd, std::move(discovered_link), std::move(URL),
+                                                   redirect_count, std::move(pooled_entry.socket),
+                                                   NetworkStates::Sending, std::move(request));
+        if (inflight_entry == nullptr) {
+            SPDLOG_ERROR("[EpollCrawler] failed to emplace reused fd={} connections.size={}", fd,
+                         connections.size());
+            return;
+        }
+        add(fd, EPOLLOUT, DefaultFdType::Default);
+        SPDLOG_DEBUG("[EpollCrawler] connection reused: [{}]",
+                     inflight_entry->value.link.link.data());
+        return;
+    }
+
+    Self::UniquePtr<SocketWrapper> socket_wrapper(new SocketWrapper(is_ssl));
+    int fd = socket_wrapper->fd;
 
     bool connected = false;
     auto cached = dns_cache.find(URL.host);
@@ -199,14 +233,14 @@ void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int r
 
 void EpollCrawler::handshake(int fd, InFlightRequest &req) {
     req.state = NetworkStates::SSLHandshake;
-    int rc = SSL_connect(req.socket_wrapper.ssl);
+    int rc = SSL_connect(req.socket_wrapper->ssl);
     if (rc == 1) {
         SPDLOG_DEBUG("[EpollCrawler] ssl handshake complete fd={}", fd);
         req.state = NetworkStates::Sending;
         mod(fd, EPOLLOUT);
         return;
     }
-    switch (SSL_get_error(req.socket_wrapper.ssl, rc)) {
+    switch (SSL_get_error(req.socket_wrapper->ssl, rc)) {
     case SSL_ERROR_WANT_READ:
         mod(fd, EPOLLIN);
         return;
@@ -215,7 +249,7 @@ void EpollCrawler::handshake(int fd, InFlightRequest &req) {
         return;
     default:
         SPDLOG_DEBUG("[EpollCrawler] ssl handshake failed fd={} err={}", fd,
-                     SSL_get_error(req.socket_wrapper.ssl, rc));
+                     SSL_get_error(req.socket_wrapper->ssl, rc));
         drop(fd);
         return;
     }
@@ -225,7 +259,7 @@ void EpollCrawler::readHeader(int fd, InFlightRequest &req) {
     char buf[512];
     int index = 0;
     while (true) {
-        int n = req.socket_wrapper.recv_wrapper(buf, sizeof(buf));
+        int n = req.socket_wrapper->recv_wrapper(buf, sizeof(buf));
         if (n > 0) {
             // we have data
             auto &buffer = req.response_header;
@@ -258,7 +292,8 @@ void EpollCrawler::readHeader(int fd, InFlightRequest &req) {
                 }
             }
         } else {
-            int err = req.socket_wrapper.is_ssl ? SSL_get_error(req.socket_wrapper.ssl, n) : errno;
+            int err =
+                req.socket_wrapper->is_ssl ? SSL_get_error(req.socket_wrapper->ssl, n) : errno;
             if (err == EAGAIN || err == SSL_ERROR_WANT_READ) {
                 // no more data for now or retry errors
                 return;
@@ -295,7 +330,7 @@ void EpollCrawler::parseHeader(int fd, InFlightRequest &req, int body_offset) {
             Self::string next = req.parsed_header->location;
             if (req.parsed_header->location[0] == '/') { // relative redirect
                 Self::string abs_path;
-                abs_path += req.socket_wrapper.is_ssl ? "https://" : "http://";
+                abs_path += req.socket_wrapper->is_ssl ? "https://" : "http://";
                 abs_path += req.url.host;
                 abs_path += req.parsed_header->location;
                 next = std::move(abs_path);
@@ -338,7 +373,7 @@ void EpollCrawler::readBody(int fd, InFlightRequest &req) {
     if (!parsed_header.transfer_encoding.empty()) {
         if (parsed_header.transfer_encoding == "chunked") {
             while (true) {
-                int n = req.socket_wrapper.recv_wrapper(buf, sizeof(buf));
+                int n = req.socket_wrapper->recv_wrapper(buf, sizeof(buf));
                 if (n > 0) {
                     req.response_body.append(buf, n);
                     if (req.response_body.size() > InFlightRequest::MAX_BYTES_ALLOWED) {
@@ -357,8 +392,8 @@ void EpollCrawler::readBody(int fd, InFlightRequest &req) {
                         return;
                     }
                 } else {
-                    int err = req.socket_wrapper.is_ssl ? SSL_get_error(req.socket_wrapper.ssl, n)
-                                                        : errno;
+                    int err = req.socket_wrapper->is_ssl ? SSL_get_error(req.socket_wrapper->ssl, n)
+                                                         : errno;
                     if (err == EAGAIN || err == SSL_ERROR_WANT_READ) {
                         return;
                     }
@@ -369,7 +404,7 @@ void EpollCrawler::readBody(int fd, InFlightRequest &req) {
 
         } else if (parsed_header.transfer_encoding == "gzip") {
             while (true) {
-                int n = req.socket_wrapper.recv_wrapper(buf, sizeof(buf));
+                int n = req.socket_wrapper->recv_wrapper(buf, sizeof(buf));
                 if (n > 0) {
                     req.response_body.append(buf, n);
                     if (req.response_body.size() > InFlightRequest::MAX_BYTES_ALLOWED) {
@@ -382,8 +417,8 @@ void EpollCrawler::readBody(int fd, InFlightRequest &req) {
                     queueResults(fd, req, EncodingType::Gzip);
                     return;
                 } else {
-                    int err = req.socket_wrapper.is_ssl ? SSL_get_error(req.socket_wrapper.ssl, n)
-                                                        : errno;
+                    int err = req.socket_wrapper->is_ssl ? SSL_get_error(req.socket_wrapper->ssl, n)
+                                                         : errno;
                     if (err == EAGAIN || err == SSL_ERROR_WANT_READ) {
                         return;
                     }
@@ -417,13 +452,13 @@ void EpollCrawler::readBody(int fd, InFlightRequest &req) {
         }
 
         while (bytes_recv < content_length) {
-            int n = req.socket_wrapper.recv_wrapper(req.response_body.data() + bytes_recv,
-                                                    content_length - bytes_recv);
+            int n = req.socket_wrapper->recv_wrapper(req.response_body.data() + bytes_recv,
+                                                     content_length - bytes_recv);
             if (n > 0) {
                 bytes_recv += n;
             } else {
                 int err =
-                    req.socket_wrapper.is_ssl ? SSL_get_error(req.socket_wrapper.ssl, n) : errno;
+                    req.socket_wrapper->is_ssl ? SSL_get_error(req.socket_wrapper->ssl, n) : errno;
                 if (err == EAGAIN || err == SSL_ERROR_WANT_READ) {
                     req.bytes = bytes_recv;
                     return;
@@ -452,8 +487,8 @@ void EpollCrawler::connect(int fd, InFlightRequest &req) {
         return;
     }
 
-    if (req.socket_wrapper.is_ssl) {
-        SSL_set_tlsext_host_name(req.socket_wrapper.ssl, req.url.host.data());
+    if (req.socket_wrapper->is_ssl) {
+        SSL_set_tlsext_host_name(req.socket_wrapper->ssl, req.url.host.data());
         SPDLOG_DEBUG("[EpollCrawler] connected fd={} host={} (ssl)", fd, req.url.host.data());
         req.state = NetworkStates::SSLHandshake;
         mod(fd, EPOLLOUT);
@@ -467,8 +502,8 @@ void EpollCrawler::connect(int fd, InFlightRequest &req) {
 void EpollCrawler::send(int fd, InFlightRequest &req) {
     const auto len = req.request.size();
     while (req.bytes < len) {
-        int sent = req.socket_wrapper.send_wrapper(req.request.data() + req.bytes,
-                                                   req.request.size() - req.bytes);
+        int sent = req.socket_wrapper->send_wrapper(req.request.data() + req.bytes,
+                                                    req.request.size() - req.bytes);
         if (sent > 0) {
             req.bytes += sent;
         } else if (sent == 0) {
@@ -476,7 +511,7 @@ void EpollCrawler::send(int fd, InFlightRequest &req) {
             return;
         } else {
             int err =
-                req.socket_wrapper.is_ssl ? SSL_get_error(req.socket_wrapper.ssl, sent) : errno;
+                req.socket_wrapper->is_ssl ? SSL_get_error(req.socket_wrapper->ssl, sent) : errno;
             if (err == EAGAIN || err == SSL_ERROR_WANT_READ) {
                 return;
             }
@@ -499,7 +534,19 @@ void EpollCrawler::queueResults(int fd, InFlightRequest &req, EncodingType type)
                  static_cast<int>(type), req.response_body.size());
     q.results.push(EPollCrawlResult{type, std::move(req.link), std::move(req.response_body)});
     q.cv.signal();
-    drop(fd);
+
+    if (req.parsed_header.has_value() && req.parsed_header->connection_close) {
+        SPDLOG_DEBUG("[EpollCrawler] connection closed [{}]", req.url.host.data());
+        drop(fd);
+        return;
+    }
+    SPDLOG_DEBUG("[EpollCrawler] connection kept-alive [{}]", req.url.host.data());
+
+    auto origin_key =
+        makeConnectionCacheKey(req.socket_wrapper->is_ssl, req.url.host, req.url.port);
+    connection_cache.insert(origin_key, std::move(req.socket_wrapper));
+    remove(fd);
+    connections.erase(fd);
 }
 
 void EpollCrawler::spawnPending() {
@@ -525,6 +572,9 @@ void EpollCrawler::refillDone() { refill_requested.store(false, std::memory_orde
 void EpollCrawler::run() {
     EpollLoop::run();
     SPDLOG_INFO("[EpollCrawler] dropping {} remaining connections", connections.size());
+    for (auto it = connections.begin(); it != connections.end(); ++it) {
+        remove(it->key); // NOTE: can't use drop since that erases from connections too
+    }
     connections.clear();
     SPDLOG_INFO("[EpollCrawler] dropped remaining connections, exiting");
 }

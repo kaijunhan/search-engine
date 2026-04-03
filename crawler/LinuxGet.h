@@ -51,6 +51,7 @@ enum class HttpResponseCode : uint16_t {
 
 struct HttpHeaderParser {
     bool valid;
+    bool connection_close;
     HttpResponseCode status_code;
     uint32_t content_length;
 
@@ -63,8 +64,9 @@ struct HttpHeaderParser {
     Self::string header;
 
     HttpHeaderParser(Self::string &&header)
-        : valid(false), status_code(HttpResponseCode::NONE), content_length(0), transfer_encoding(),
-          content_encoding(), content_type(), header(std::move(header)) {
+        : valid(false), connection_close(true), status_code(HttpResponseCode::NONE),
+          content_length(0), transfer_encoding(), content_encoding(), content_type(),
+          header(std::move(header)) {
         to_lower(
             header); // lowercase everything once TODO: might be better to do it on the fly though
 
@@ -107,6 +109,8 @@ class SocketWrapper {
 
         other.fd = -1;
         other.ssl = nullptr;
+
+        return *this;
     }
 
     /**

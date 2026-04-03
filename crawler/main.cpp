@@ -1,4 +1,5 @@
 #include "BloomFilter.h"
+#include "IPC.h"
 #include "StringLib.h"
 #include "checkpoint_manager.h"
 #include "config.h"
@@ -8,6 +9,8 @@
 #include "helpers.h"
 #include "lock.h"
 #include "selection_queues.h"
+#include "smart_ptr.h"
+#include "timer_thread.h"
 #include "types.h"
 #include "workers.h"
 #include <arpa/inet.h>
@@ -58,7 +61,6 @@ int main(int argc, char *argv[]) {
 
     auto hosts = parseHostFile(hosts_file, machine_id);
     const int total_num_machines = hosts.empty() ? 1 : static_cast<int>(hosts.size());
-    assert(num_selection_queues % total_num_machines == 0);
 
     Config config(machine_id, total_num_machines, total_num_links, working_folder);
     spdlog::set_pattern("[%H:%M:%S.%e] [%^%l%$] %v");
@@ -119,13 +121,16 @@ int main(int argc, char *argv[]) {
     // spawn epoll threads
     pthread_t epoll_tids[num_epoll_threads];
     for (int i = 0; i < num_epoll_threads; ++i) {
-        pthread_create(
-            &epoll_tids[i], nullptr,
-            +[](void *arg) -> void * {
-                static_cast<EpollCrawler *>(arg)->run();
-                return nullptr;
-            },
-            crawlers[i].get());
+        if (pthread_create(
+                &epoll_tids[i], nullptr,
+                +[](void *arg) -> void * {
+                    static_cast<EpollCrawler *>(arg)->run();
+                    return nullptr;
+                },
+                crawlers[i].get())) {
+            SPDLOG_ERROR("[main] failed to spawn epoll crawler thread {}", i);
+            return 1;
+        }
     }
 
     // spawn worker threads
@@ -137,7 +142,42 @@ int main(int argc, char *argv[]) {
             .shared_state = state,
             .shutdown_fd = shutdown_fd,
         };
-        pthread_create(&worker_tids[i], nullptr, workerThread, args);
+        if (pthread_create(&worker_tids[i], nullptr, workerThread, args)) {
+            SPDLOG_ERROR("[main] failed to spawn worker thread {}", i);
+            return 1;
+        }
+    }
+
+    // spawn epoll IPC thread + timer thread if needed
+    pthread_t ipc_tid;
+    pthread_t timer_thread;
+    Self::UniquePtr<IPCWorker> ipc;
+
+    const auto triggerRemoteBuckets = [&]() { ipc->triggerSend(); };
+    using TriggerFunc = decltype(triggerRemoteBuckets);
+    auto timer_args = TimerThreadArgs<TriggerFunc>{
+        .retry_delay_ms = 10000, // 10s timer
+        .shutdown_signal = false,
+        .callback = &triggerRemoteBuckets,
+    };
+
+    if (total_num_machines > 1) {
+        ipc = Self::UniquePtr<IPCWorker>(new IPCWorker(
+            machine_id, std::move(hosts), state.selection_queues, state.frontier_store));
+        if (pthread_create(
+                &ipc_tid, nullptr,
+                +[](void *arg) -> void * {
+                    static_cast<IPCWorker *>(arg)->run();
+                    return nullptr;
+                },
+                ipc.get())) {
+            SPDLOG_ERROR("[main] failed to spawn IPC thread");
+        }
+
+        if (pthread_create(&timer_thread, nullptr, timerThread<TriggerFunc>, &timer_args) != 0) {
+            SPDLOG_ERROR("[main] failed to spawn timer thread");
+            return 1;
+        }
     }
 
     SPDLOG_INFO("[main] all threads spawned, entering wait loop");
@@ -203,6 +243,17 @@ int main(int argc, char *argv[]) {
 
     close(refill_fd);
     close(shutdown_fd);
+    SPDLOG_INFO("[main] EPoll crawler threads joined");
+
+    // then stop timer & ipc
+    if (total_num_machines > 1) {
+        timer_args.shutdown_signal.store(true, std::memory_order_release);
+        ipc->stop();
+        pthread_join(timer_thread, nullptr);
+        SPDLOG_INFO("[main] Timer thread joined");
+        pthread_join(ipc_tid, nullptr);
+        SPDLOG_INFO("[main] IPC thread joined");
+    }
 
     // signal and join workers
     for (int i = 0; i < num_threads; ++i) {
@@ -214,6 +265,8 @@ int main(int argc, char *argv[]) {
         pthread_join(worker_tids[i], nullptr);
     }
 
+    SPDLOG_INFO("[main] Worker threads joined");
+
     state.checkpoint_manager.save();
 
     //////// graceful shutdown /////////
@@ -221,7 +274,7 @@ int main(int argc, char *argv[]) {
                        std::chrono::steady_clock::now() - start)
                        .count();
 
-    SPDLOG_INFO("[main] done, took: {}s", elapsed / 1000.0);
+    SPDLOG_INFO("[main] Done, took: {}s", elapsed / 1000.0);
     state.checkpoint_manager.printStats();
 
     return 0;

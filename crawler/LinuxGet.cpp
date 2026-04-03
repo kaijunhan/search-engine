@@ -56,7 +56,7 @@ Self::string buildGetHTTPReq(const ParsedUrl &parsed_url) {
     req += "User-Agent: LinuxGetUrl/2.0 closedaiengine@umich.edu (Linux)\r\n";
     req += "Accept: */*\r\n";
     req += "Accept-Encoding: identity\r\n";
-    req += "Connection: close\r\n\r\n";
+    req += "Connection: keep-alive\r\n\r\n";
     return req;
 }
 
@@ -349,6 +349,10 @@ bool HttpHeaderParser::parse() {
             content_type = value;
         } else if (key_lower == "location") {
             location = value;
+        } else if (key_lower == "connection") {
+            if (value.startsWith("keep-alive")) {
+                connection_close = false;
+            }
         }
     }
     return true;

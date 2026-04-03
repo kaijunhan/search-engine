@@ -4,10 +4,12 @@
 #include "LinuxGet.h"
 #include "circular_buffer.h"
 #include "config.h"
+#include "connection_cache.h"
 #include "dns_cache.h"
 #include "epoll.h"
 #include "lock.h"
 #include "selection_queues.h"
+#include "smart_ptr.h"
 #include "types.h"
 #include <atomic>
 #include <cstdio>
@@ -31,7 +33,7 @@ struct InFlightRequest {
     DiscoveredLink link;
     ParsedUrl url;
     int redirect_count;
-    SocketWrapper socket_wrapper;
+    Self::UniquePtr<SocketWrapper> socket_wrapper;
 
     NetworkStates state;
     Self::string request;
@@ -101,6 +103,7 @@ class EpollCrawler : public EpollLoop<DefaultFdType> {
     SelectionQueues &selection_queues;     // to pull connections from
     EPollCrawlResultQueues &result_queues; // to push results to
     DNSCache &dns_cache;                   // to cache lookups
+    ConnectionCache connection_cache;      // to cache reusable sockets
 
     std::atomic<bool> refill_requested;
     int wait_trigger;
@@ -109,6 +112,9 @@ class EpollCrawler : public EpollLoop<DefaultFdType> {
     int shutdown_fd;
     Self::HashTable<int, InFlightRequest> connections;
     Self::HashTable<Self::string_view, bool> ban_list;
+
+    static Self::string makeConnectionCacheKey(bool is_ssl, const Self::string_view &host,
+                                               const Self::string_view &port);
 
     void drop(int fd);
     bool isBanned(const ParsedUrl &URL);

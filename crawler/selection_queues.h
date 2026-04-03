@@ -63,29 +63,35 @@ class SelectionQueues {
      * drain remote_buckets[target] and send over an already-connected fd.
      * format: [uint16_t count] then per link: [uint16_t encoded_size][encoded bytes]
      */
-    void drainAndSend(uint32_t target, int fd) {
-        uint16_t count;
-        {
-            Self::LockGuard guard(remote_buckets[target].mut);
-            count = static_cast<uint16_t>(remote_buckets[target].queue.size());
-        }
-        if (count == 0) {
-            return;
-        }
-        sendAll(fd, reinterpret_cast<const char *>(&count), sizeof(uint16_t));
-        char buf[2048];
-        DiscoveredLink link;
-        for (size_t i = 0; i < count; ++i) {
-            {
-                Self::LockGuard guard(remote_buckets[target].mut);
-                link = remote_buckets[target].queue.pull();
-            }
-            uint16_t sz = link.encodingSize();
-            uint16_t written = link.write(buf, buf + sizeof(buf));
-            assert(written > 0);
-            sendAll(fd, reinterpret_cast<const char *>(&sz), sizeof(uint16_t));
-            sendAll(fd, buf, sz);
-        }
+    // void drainAndSend(uint32_t target, int fd) {
+    //     uint16_t count;
+    //     {
+    //         Self::LockGuard guard(remote_buckets[target].mut);
+    //         count = static_cast<uint16_t>(remote_buckets[target].queue.size());
+    //     }
+    //     if (count == 0) {
+    //         return;
+    //     }
+    //     sendAll(fd, reinterpret_cast<const char *>(&count), sizeof(uint16_t));
+    //     char buf[2048];
+    //     DiscoveredLink link;
+    //     for (size_t i = 0; i < count; ++i) {
+    //         {
+    //             Self::LockGuard guard(remote_buckets[target].mut);
+    //             link = remote_buckets[target].queue.pull();
+    //         }
+    //         uint16_t sz = link.encodingSize();
+    //         uint16_t written = link.write(buf, buf + sizeof(buf));
+    //         assert(written > 0);
+    //         sendAll(fd, reinterpret_cast<const char *>(&sz), sizeof(uint16_t));
+    //         sendAll(fd, buf, sz);
+    //     }
+    // }
+
+    uint16_t serializeRemoteFirstLink(uint32_t target, char *buffer, const char *end) {
+        Self::LockGuard guard(remote_buckets[target].mut);
+        auto tmp = remote_buckets[target].queue.pull();
+        return tmp.write(buffer, end);
     }
 
     std::optional<DiscoveredLink> getNext() {

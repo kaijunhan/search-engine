@@ -66,8 +66,8 @@ inline Self::vector<PeerInfo> parseHostFile(const Self::string &hosts_file, cons
             if (colon == Self::string::npos) {
                 continue;
             }
-            hosts.pushBack(
-                {s.substr(0, colon), static_cast<uint16_t>(std::atoi(s.substr(colon + 1).cstr()))});
+            const auto end = s.find('\n', colon);
+            hosts.pushBack({s.substr(0, colon), s.substr(colon + 1, end - colon - 1)});
         }
         fclose(f);
         if (hosts.empty()) {

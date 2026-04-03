@@ -126,7 +126,8 @@ bool EpollLoop<FdType>::poll(int timeout_ms) {
             read(wakeup_fd, &val, sizeof(val));
             continue;
         }
-        if (ev & (EPOLLERR | EPOLLHUP)) {
+        if (ev & (EPOLLERR | EPOLLHUP | EPOLLRDHUP)) {
+            // errors that are fine -> normally just terminate, but up to child to decide
             onError(fd);
             continue;
         }
