@@ -190,7 +190,7 @@ Self::string build_response_body(const Self::string &query, const size_t total_m
         const size_t max_results = std::min<size_t>(results.size(), 50);
         for (size_t rank = 0; rank < max_results; ++rank) {
             body_stream << (rank + 1) << ". " << results[rank]->url
-                        << " | static=" << results[rank]->score << "\n";
+                        << " | score=" << results[rank]->score << "\n";
         }
     }
 
