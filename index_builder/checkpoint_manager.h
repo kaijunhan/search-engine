@@ -30,7 +30,7 @@ struct alignas(64) BucketIndexNums {
 Owns all shared indexing state, used to checkpoint correctly with index tiers and bloom_filter
 */
 struct CheckpointManager {
-    CheckpointManager(const Self::string &folder, const Config &cfg);
+    CheckpointManager(const Config &cfg);
 
     /**
      * @RETURNS: Action worker thread needs to take -> continue crawling, done, or done+signal
@@ -45,17 +45,21 @@ struct CheckpointManager {
 
     void printStats();
 
+    // TODO: provide writer thread with a function that checkpoints
+    void *readerThread(void *arg);
+
+    void *writerThread(void *arg);
+
   private:
+    
     BucketIndexNums indices[num_disc_buckets];
-    Self::vector<ChunkWriters> writers;
+    ChunkWriters writers[num_writer_threads];
 
     alignas(64) std::atomic<uint32_t> num_chunks_written;
-    bool force_saved;
-
-    const Self::string folder;
     const Config &config;
-
-    CircularBuffer<ParsedHTMLDataView> tiered_queues;
+    bool force_saved;
+    
+    CircularBuffer<ParsedHTMLDataView> tiered_queues[num_writer_threads]; // reader pushes here 
 
     static inline const Self::string tier_folders[static_cast<int>(LinkTierList::Valid_Count)] = {
         "S_tier", "A_tier", "B_tier", "C_tier", "D_tier"};

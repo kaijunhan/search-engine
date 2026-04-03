@@ -4,6 +4,7 @@
 #include "HtmlParser.h"
 #include "StringLib.h"
 #include "index_types.h"
+#include "parsed_html_data.h"
 #include "types.h"
 #include <cstdint>
 
@@ -23,7 +24,7 @@ class IndexChunkWriter {
      * EFFECT: stores HTML of a link into our index
      * RETURNS: true if successfully inserted
      */
-    bool insert(HtmlParser &&parsed_object, IndexedLink &&index_link);
+    bool insert(ParsedHTMLDataView &&parsed_object);
 
     /**
      * Add this anchor text if from->to is not seen before

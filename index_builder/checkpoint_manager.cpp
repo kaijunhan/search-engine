@@ -11,12 +11,16 @@
 #include <filesystem>
 #include <stdexcept>
 
-CheckpointManager::CheckpointManager(const Self::string &folder, const Config &cfg)
-    : writers(), aggregate({}, {static_cast<int>(cfg.total_num_links), bloom_filter_fp_rate}),
-      num_chunks_written(0), force_saved(false), folder(folder), config(cfg) {
+// TODO: find a way to construct checkpointManager without providing default constructor for indexChunkWriter 
+//TODO:  check if this assigns a chunkwriter appropriately for indexchunkwriter for tessa to use
+// indexchunkwriter is still incomplete need to modify it such that the destructor will reset it so it can be reused 
+CheckpointManager::CheckpointManager(const Config &cfg)
+    : num_chunks_written(0), force_saved(false), config(cfg) {
+    
+    assert(num_writer_threads ==  static_cast<int>(LinkTierList::Valid_Count));    
 
     auto initTier = [&](const Self::string &tier_name, ChunkWriters &writer) {
-        Self::string tier_path = folder + "/" + tier_name;
+        Self::string tier_path = config.write_folder + "/" + tier_name;
 
         DIR *dir = opendir(tier_path.cstr());
         if (!dir) {
@@ -72,8 +76,6 @@ CheckpointManager::CheckpointManager(const Self::string &folder, const Config &c
                 break;
             }
             fclose(f);
-            // add to aggregate bloom filter since valid
-            aggregate.main_bloom.combine(Bloomfilter(chunk_path + "/" + bloom_name));
         }
 
         for (const auto &path : to_delete) {
@@ -84,15 +86,12 @@ CheckpointManager::CheckpointManager(const Self::string &folder, const Config &c
             return;
         }
 
-        writer.prev_run_chunk_num = chunk_nums.size() - 1;
         writer.curr_chunk_num = chunk_nums.size();
     };
 
-    writers.reserve(static_cast<int>(LinkTierList::Valid_Count));
     for (int i = 0; i < static_cast<int>(LinkTierList::Valid_Count); ++i) {
-        writers.emplaceBack(folder, cfg.num_links_per_chunk, cfg.total_num_links,
-                            bloom_filter_fp_rate);
-        initTier(tier_folders[i], writers.back());
+        writers[i] = ChunkWriters(config.write_folder, cfg.num_links_per_chunk);
+        initTier(tier_folders[i], writers[i]);
     }
 }
 
@@ -255,4 +254,18 @@ void CheckpointManager::checkAndCreateFolder(const Self::string &folder) {
     if (mkdir(folder.cstr(), 0755) != 0) {
         throw std::runtime_error(("Failed to create chunk folder: " + folder).cstr());
     }
+}
+
+// todo: help
+void CheckpointManager::insertQueue(ParsedHTMLDataView& view) {
+    tiered_queues[num_writer_threads].push(view);
+}
+
+// todo: help
+ParsedHTMLDataView CheckpointManager::pullQueue(int tid) {
+    return tiered_queues[num_writer_threads].pull();
+}
+
+bool CheckpointManager::isQueueEmpty() {
+    return tiered_queues[num_writer_threads].size() == 0 ? true : false;
 }
