@@ -6,6 +6,7 @@
 #include "StringLib.h"
 #include "VectorLib.h"
 #include "index_types.h"
+#include "parsed_html_data.h
 #include "types.h"
 #include <cmath>
 #include <cstdint>
@@ -25,8 +26,8 @@ IndexChunkWriter::IndexChunkWriter(uint32_t expected_num_links_per_chunk)
                           expected_num_links_per_chunk * average_num_unique_words_per_page *
                               hashtable_load_factor) {};
 
-bool IndexChunkWriter::insert(HtmlParser &&parsed_object, IndexedLink &&index_link) {
-    assert(parsed_object.valid);
+bool IndexChunkWriter::insert(ParsedHTMLDataView&& parsed_object) {
+    // assert(parsed_object.valid);
 
     const auto num_words = parsed_object.titleWords.size() + parsed_object.words.size();
 
@@ -51,16 +52,16 @@ bool IndexChunkWriter::insert(HtmlParser &&parsed_object, IndexedLink &&index_li
     doc_ends.insertDocEnd(num_tokens++, doc_num);
 
     // add data for this document
-    auto &ranking = accumulated_data[index_link.link].static_ranking;
+    auto &ranking = accumulated_data[parsed_object.data.link].static_ranking;
 
     // data for num_incoming_links is tracked internally so we need to do this
     std::swap(ranking.num_incoming_links, index_link.data.num_incoming_links);
-    ranking = std::move(index_link.data);
+    ranking = std::move(parsed_object.data);
 
     accumulated_data[index_link.link].title = std::move(parsed_object.titleWords);
     accumulated_data[index_link.link].description = std::move(parsed_object.description);
 
-    indexed_links.pushBack(std::move(index_link.link));
+    indexed_links.pushBack(std::move(parsed_object.data.llink));
 
     return true;
 }
