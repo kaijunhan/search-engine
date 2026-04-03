@@ -45,7 +45,7 @@ enum class TokenType : char {
 };
 
 // ==================================
-// ==ADJUST WEIGHING CONSTANTS HERE==
+// ==TUNING PARAMETERS FOR STATIC SCORE==
 // ==================================
 constexpr uint32_t W_DIST_FROM_SEED = 0.30f;
 constexpr uint32_t W_HAS_ROBOTS_FILE = 0.10f;
@@ -53,6 +53,14 @@ constexpr uint32_t W_HAS_SITEMAP_FILE = 0.05f;
 constexpr uint32_t W_HTML_TO_WORDS_RATIO = 0.15f;
 constexpr uint32_t W_UNIQUE_TO_TOTAL_RATIO = 0.20f;
 constexpr uint32_t W_INCOMING_LINKS = 0.20f;
+
+// ==================================
+// ==TUNING PARAMETERS FOR BM25 SCORE==
+// ==================================
+// k = [1.2, 2.0] (tuning parameter)
+// b = [0.75] (tuning parameter)
+constexpr uint32_t k = 1.5f;
+constexpr uint32_t b = 0.75f;
 
 using DomainTierTable = Self::HashTable<Self::string_view, LinkTierList>;
 inline DomainTierTable makeDomainTierTable() {
@@ -525,6 +533,12 @@ struct StaticRankingData {
     uint32_t num_incoming_links;
     // TODO: add more, target about 10-15 total?
     // inappropriate words, number of incoming links?
+
+    // domain tier
+    // title length
+    // achor text to words ratio
+    // document length
+    // num params in url
 
     static StaticRankingData read(const char *buf) {
         StaticRankingData data;
