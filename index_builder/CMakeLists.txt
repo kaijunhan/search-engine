@@ -7,8 +7,8 @@ add_executable(index ${MAIN_SOURCES})
 target_link_libraries(index
     PUBLIC
         common
-        html_parser
         indexer
+        crawler_lib
 )
 
 set_target_properties(index PROPERTIES

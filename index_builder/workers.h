@@ -9,48 +9,12 @@
 #include <netdb.h>
 #include <sys/poll.h>
 
-struct SenderBackoffTimer {
-    uint32_t delay_ms;
-    uint64_t next_send_ms;
-
-    static constexpr uint32_t max_delay_ms = 60000;
-
-    SenderBackoffTimer();
-    void success();
-    void failure();
-    bool ready();
-    uint64_t now();
-};
-
 /**
 Represents all shared state between threads
 Is aligned to 64 to minimize cache line bouncing
 */
 struct SharedState {
-    FrontierStore &frontier_store;
-
-    SelectionQueues selection_queues;
-    static_assert(alignof(SelectionQueues) == 64);
-
-    alignas(64) Self::Mutex signal_mutex;
-    MainThreadSignal signal;
-    Self::CV signal_cv;
-    Self::CV refill_done_cv;
-
-    alignas(64) Self::Mutex frontier_bloom_mutex;
-    Bloomfilter frontier_bloom_filter;
-
-    alignas(64) CheckpointManager checkpoint_manager;
-
-    alignas(64) std::atomic<bool> receiver_done;
-
-    struct alignas(64) SenderSyncEntry {
-        Self::Mutex mutex;
-        Self::CV cv;
-        SenderAction action;
-        SenderBackoffTimer timer;
-    };
-    alignas(64) Self::vector<SenderSyncEntry> sender_sync; // indexed by machine ID
+    CheckpointManager checkpoint_manager;
 };
 
 ////////////////////////// crawler worker threads //////////////////////////////////

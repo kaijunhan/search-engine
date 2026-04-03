@@ -5,14 +5,9 @@
 #include <spdlog/spdlog.h>
 #include <sys/stat.h>
 
-constexpr uint32_t num_worker_threads = 16;
-constexpr uint8_t max_seed_dist_depth = 255; // TODO: adjust to a better seed dist
-constexpr uint32_t num_selection_queues = 256;
-constexpr std::size_t num_per_batch = 8192;
-constexpr double bloom_filter_fp_rate = 0.025;
-constexpr double force_save_percentage = 0.50;
-constexpr int max_refill_retries = 3;
-constexpr int retry_delay_ms = 5000;
+constexpr auto num_disc_buckets = 8;
+constexpr auto num_reader_threads = num_disc_buckets;
+constexpr auto num_writer_threads = 5;
 
 struct Config {
     const int machine_id;

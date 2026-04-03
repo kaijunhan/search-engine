@@ -136,7 +136,8 @@ inline float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier,
               static_cast<uint8_t>(LinkTierList::Valid_Count)) +
          RESOURCE_NEST_WEIGHT *
              ((MAX_NESTING_ALLOWED - resource_nest_measure) / MAX_NESTING_ALLOWED) +
-         NON_ALPHANUM_WEIGHT * non_alphanum_chars + NON_ASCII_WEIGHT * non_ascii_chars + QUERY_SIZE_WEIGHT * query_size));
+         NON_ALPHANUM_WEIGHT * non_alphanum_chars + NON_ASCII_WEIGHT * non_ascii_chars +
+         QUERY_SIZE_WEIGHT * query_size));
 }
 
 // TODO: MAKE THIS FUNCTION CORRECT IN REGARDS TO WHETHER A VALUE BEING HIGHER IS WORSE/BETTER
@@ -444,11 +445,10 @@ struct LinkData {
     }
 
     float score() const {
-        // TODO: this in the link itself
         ParsedUrl url(link);
 
         // higher is worse
-        if(url.host.size() + url.path.size() + url.queries.size() > 130) {
+        if (url.host.size() + url.path.size() + url.queries.size() > 130) {
             return 0.0f;
         }
         uint8_t url_length = url.host.size() + url.path.size() +
@@ -482,7 +482,8 @@ struct LinkData {
         }
 
         // normalize over max precrawl score
-        return calc_linkdata_score(url_length, tld_tier, resource_nest_measure, non_ascii_chars, non_alphanum_chars, url.query.size()) /
+        return calc_linkdata_score(url_length, tld_tier, resource_nest_measure, non_ascii_chars,
+                                   non_alphanum_chars, url.queries.size()) /
                    MAX_LINKDATA_SCORE +
                data.score();
     }
