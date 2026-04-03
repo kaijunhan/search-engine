@@ -300,4 +300,3 @@ void CheckpointManager::printStats() {
         SPDLOG_INFO("[checkpoint_manager] bucket {} bloom_count={}", i, writer.bloom.count());
     }
 }
-
