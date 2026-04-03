@@ -46,7 +46,7 @@ float PageObject::calculate_BM25_score(const Self::string &query) const {
     DictionaryView dict = index->getDictionaryView();
 
     uint32_t total_num_docs = index->getLinksView().getNumUrls();
-    float avgdl = dict.getNumTokens() / (float)total_num_docs; // FIXME: over counting tokens 
+    float avgdl = dict.getNumUniqueTokens() / (float)total_num_docs;
     uint32_t doc_len = doc_end - doc_start;
 
 
