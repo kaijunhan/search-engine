@@ -44,6 +44,16 @@ enum class TokenType : char {
     EndOfDoc = '%',
 };
 
+// ==================================
+// ==ADJUST WEIGHING CONSTANTS HERE==
+// ==================================
+constexpr uint32_t W_DIST_FROM_SEED = 0.30f;
+constexpr uint32_t W_HAS_ROBOTS_FILE = 0.10f;
+constexpr uint32_t W_HAS_SITEMAP_FILE = 0.05f;
+constexpr uint32_t W_HTML_TO_WORDS_RATIO = 0.15f;
+constexpr uint32_t W_UNIQUE_TO_TOTAL_RATIO = 0.20f;
+constexpr uint32_t W_INCOMING_LINKS = 0.20f;
+
 using DomainTierTable = Self::HashTable<Self::string_view, LinkTierList>;
 inline DomainTierTable makeDomainTierTable() {
     static DomainTierTable table(

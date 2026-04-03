@@ -1,5 +1,6 @@
 #include "PageObject.h"
 #include "index_views.h"
+#include <cmath>
 
 size_t bin_search(const Self::vector<WordPosition> &container, WordPosition target) {
     size_t left = 0, right = container.size() - 1;
@@ -108,10 +109,35 @@ uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
            ((num_non_rarest_words_in_doc + 1) / (float)words.size());
 }
 
+// =====================
+// TODO: ADJUST AS NEEDED 
+// =====================
 uint32_t PageObject::calculate_static_score() const {
     const StaticRankingData static_data = *get_link_data().data;
-    // TODO
-    return 0;
+
+    uint8_t dist_from_seed = static_data.dist_from_seed;
+    bool has_robots_file = static_data.has_robots_file;
+    bool has_sitemap_file = static_data.has_sitemap_file;
+    float HTML_to_words_ratio = static_data.HTML_to_words_ratio;
+    float unique_to_total_words_ratio = static_data.unique_to_total_words_ratio;
+    uint32_t num_incoming_links = static_data.num_incoming_links;
+
+    // For each component cap each score between 0 and 1
+    float dist_component = 1.0 / (1.0f + static_cast<float>(dist_from_seed)); // lower dist_from_seed is better
+    float robots_component  = has_robots_file  ? 1.0f : 0.0f;
+    float sitemap_component = has_sitemap_file ? 1.0f : 0.0f;
+    float html_ratio_component = 1.0f - std::min(HTML_to_words_ratio, 1.0f); // higher HTML to word ratio is worse?
+    float unique_word_ratio_component = std::min(unique_to_total_words_ratio, 1.0f);
+    float incoming_links_component = num_incoming_links / (num_incoming_links + 1.0f); // more incoming links is better
+
+    float score = W_DIST_FROM_SEED * dist_component
+                + W_HAS_ROBOTS_FILE * robots_component
+                + W_HAS_SITEMAP_FILE * sitemap_component
+                + W_HTML_TO_WORDS_RATIO * html_ratio_component
+                + W_UNIQUE_TO_TOTAL_RATIO * unique_word_ratio_component
+                + W_INCOMING_LINKS * incoming_links_component;
+
+    return static_cast<uint32_t>(score);
 }
 
 uint32_t PageObject::calculate_score(const Self::string &query) const {
