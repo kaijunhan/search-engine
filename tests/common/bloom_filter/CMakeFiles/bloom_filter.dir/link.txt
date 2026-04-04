@@ -1,0 +1,2 @@
+/usr/bin/ar qc libbloom_filter.a CMakeFiles/bloom_filter.dir/BloomFilter.cpp.o
+/usr/bin/ranlib libbloom_filter.a

@@ -98,25 +98,46 @@ CheckpointManager::CheckpointManager(const Config &cfg)
     };
 
     for (int i = 0; i < static_cast<int>(LinkTierList::Valid_Count); ++i) {
-        writers[i] = ChunkWriters(config.write_folder, cfg.num_links_per_chunk);
+        writers[i] = ChunkWriters(config.write_folder, cfg.num_links_per_chunk, bloom_size, bloom_fp_rate, 0);
         initTier(tier_folders[i], writers[i]);
     }
 }
 
-void BucketWriters::writeBloomSnapshot() {
-    uint16_t next = latest_bf_checkpoint_num + 1;
-    Self::string path = getBfCheckpointPath(next);
-    bloom.write(path);
+Self::string ChunkWriters::getBfCheckpointPath(uint16_t n) const {
+    char buf[32];
+    snprintf(buf, sizeof(buf), "/bloom%06u.dat", n);
+    return bloom_folder + buf;
+}
+
+Self::string ChunkWriters::getChunkPath(uint16_t n) const {
+    char buf[32];
+    snprintf(buf, sizeof(buf), "/chunk_%06u.dat", n);
+    return writer_folder + buf;
+}
+
+/**
+* EFFECTS: save the state of current bloom filter and checkpoint indices PLUS reset num_links_in_chunk and increment curr_chunk_num
+*/
+void ChunkWriters::save() {
+    const auto curr_folder =  config.write_folder + tier_folders[tid] + "/metadata";
+
+    Self::string path = getBfCheckpointPath(curr_chunk_num);
+
+    curr_bloom.write(path);
     if (latest_bf_checkpoint_num > 0) {
         remove(getBfCheckpointPath(latest_bf_checkpoint_num).cstr());
     }
     latest_bf_checkpoint_num = next;
-}
 
-void CheckpointManager::save() {
-    for (int i = 0; i < num_disc_buckets; ++i) {
-        disk_writers[i]->writeBloomSnapshot();
-    }
+    // save the bloom filter
+    curr_bloom.write(path);
+
+    // save the checkpoint indices 
+    write(checkpoint_indices);
+
+    // update writer thread local variables
+    num_links_in_chunk = 0;
+    curr_chunk_num++;
 }
 
 // called during graceful shutdown of the 
@@ -126,11 +147,11 @@ void CheckpointManager::forceSave(double threshold) {
                 static_cast<int>(LinkTierList::Valid_Count));
     for (int i = 0; i < static_cast<int>(LinkTierList::Valid_Count); ++i) {
         auto &writer = writers[i];
-        if (writer.num_links_crawled < threshold * config.num_links_per_chunk) {
+        if (writer.num_links_in_chunk < threshold * config.num_links_per_chunk) {
             continue;
         }
         const auto chunk_num = writer.curr_chunk_num++;
-        const auto curr_folder = folder + "/" + tier_folders[i] + "/" + Self::to_string(chunk_num);
+        const auto curr_folder = config.write_folder + "/" + tier_folders[i] + "/" + Self::to_string(chunk_num);
         SPDLOG_INFO("[checkpoint_manager] force saving tier [{}] chunk {} to {}",
                     tier_folders[i].cstr(), chunk_num, curr_folder.cstr());
         checkAndCreateFolder(curr_folder);

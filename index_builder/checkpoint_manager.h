@@ -25,7 +25,7 @@ struct alignas(64) ChunkWriters {
     IndexChunkWriter index; 
 
     ChunkWriters(const Self::string &folder, uint32_t expected_num_links, uint32_t bloom_size,
-                 double bloom_fp_rate, uint16_t curr_chunk) : index(expected_num_links), curr_chunk_num(curr_chunk), was_force_saved(false), curr_bloom(bloom_size, bloom_fp_rate), num_links_indexed(0) 
+                 double bloom_fp_rate, uint16_t curr_chunk) : index(expected_num_links), curr_chunk_num(curr_chunk), was_force_saved(false), curr_bloom(bloom_size, bloom_fp_rate), num_links_in_chunk(0) 
     {
         if(curr_chunk_num != 0){
             // we are restarting from saved state after a crash
@@ -33,10 +33,14 @@ struct alignas(64) ChunkWriters {
         } 
     }
 
-    // save the state of current bloom filter and checkpoint indices PLUS reset num_links_in_chunk and increment curr_chunk_num
-    void save(); // call this when writer thread is finished with one index chunk BEFORE WRITING OUT TO DISK 
-    
-    void restore(); // read and restore from metadata file 
+    Self::string getBfCheckpointPath(uint16_t n) const;
+
+    Self::string getChunkPath(uint16_t n) const;
+
+    void save(); // call this when writer thread is finished with one index chunk BEFORE WRITING
+                    // OUT TO DISK
+
+    void restore(); // read and restore from metadata file
 };
 
 struct alignas(64) BucketIndexNums {
@@ -68,6 +72,8 @@ struct CheckpointManager {
     void *writerThread(void *arg);
 
   private:
+    friend struct ChunkWriters;
+
     bool force_saved;
     alignas(64) std::atomic<uint32_t> num_chunks_written;
     alignas(64) std::atomic<uint32_t> num_pages_indexed;

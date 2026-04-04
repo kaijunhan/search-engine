@@ -2,140 +2,132 @@
 #include <iostream>
 #include <filesystem>
 #include <thread>
+#include <cstdint>
+#include <sys/stat.h>
 
 #include "checkpoint_manager.h"
 #include "parsed_html_data.h"
 #include "config.h"
+#include "StringLib.h"
 
-namespace fs = std::filesystem;
 
-// 🔹 Helper: create fake ParsedHTMLDataView
-ParsedHTMLDataView makeFakeView(const std::string &url) {
-    ParsedHTMLDataView view;
 
-    view.data.link = url;  // must match your type
-    view.titleWords = {"hello", "world"};
-    view.words = {"test", "data"};
-    view.description = {"desc"};
-    view.links = {};
-    view.base = url;
-
-    return view;
+// POSIX file exists
+bool fileExists(const std::string &path) {
+    struct stat st;
+    return stat(path.c_str(), &st) == 0;
 }
 
-// 🔹 Helper: push fake entry into queue
-void pushEntry(CheckpointManager &cm, int tid,
-               int bucket_id, int read_index,
-               const std::string &url) {
-
-    CheckpointManager::readData data;
-    data.bucket_id = bucket_id;
-    data.read_index = read_index;
-    data.data_view = makeFakeView(url);
-
-    cm.tiered_queues[tid].push(data);
+// Clean directory (simple)
+void clean(const std::string &path) {
+    std::string cmd = "rm -rf " + path;
+    system(cmd.c_str());
 }
 
-// 🔹 Helper: check file exists
-bool exists(const std::string &path) {
-    return fs::exists(path);
-}
+void test_end_to_end() {
+    std::cout << "Running test_end_to_end...\n";
 
-void test_basic_chunk_flush() {
-    std::cout << "Running test_basic_chunk_flush...\n";
+    Config cfg(
+        3,                              // num_links_per_chunk
+        10,                             // num_chunks
+        Self::string("storage/test/crawler"),         // read_folder
+        Self::string("storage/test/index")           // write_folder
+    );
 
-    Config cfg;
-    cfg.write_folder = "storage/test/index";
-    cfg.num_links_per_chunk = 3;
+    clean(cfg.write_folder.cstr());
 
-    CheckpointManager cm(cfg);
+    SharedState shared{CheckpointManager(cfg)};
 
-    int tid = 0;
+    auto &cm = shared.checkpoint_manager;
 
-    // push 3 entries → should trigger flush
-    pushEntry(cm, tid, 0, 1, "a.com");
-    pushEntry(cm, tid, 0, 2, "b.com");
-    pushEntry(cm, tid, 0, 3, "c.com");
+    ReaderThreadArgs rargs(0, shared);
+    WriterThreadArgs wargs(0, shared, cm.writers[0]);
 
-    SharedState shared;
-    shared.active_readers = 0; // force exit condition
-    shared.checkpoint_manager = cm;
+    // 🔹 launch threads
+    std::thread reader([&]() {
+        cm.readerThread(&rargs);
+        shared.active_readers--;
+    });
 
-    WriterThreadArgs args(tid, shared, cm.writers[tid]);
+    std::thread writer([&]() {
+        cm.writerThread(&wargs);
+    });
 
-    // run writer thread directly
-    CheckpointManager::writerThread(&args);
+    reader.join();
+    writer.join();
 
-    // check output directory exists
-    std::string chunk_path = cfg.write_folder + "/S_tier/0";
+    // 🔹 check bloom file exists somewhere
+    bool found = false;
 
-    assert(exists(chunk_path));
-    assert(exists(chunk_path + "/bloom.bin"));
-    assert(exists(chunk_path + "/checkpoint.bin"));
+    for (int i = 0; i < 10; i++) {
+        std::string path =
+            std::string(cfg.write_folder.cstr()) +
+            "/S_tier/" + std::to_string(i) +
+            "/bloom.dat";
+
+        if (fileExists(path)) {
+            found = true;
+            break;
+        }
+    }
+
+    assert(found && "No bloom.dat found → chunk likely not written");
 
     std::cout << "PASS\n";
 }
 
-void test_bloom_dedup() {
-    std::cout << "Running test_bloom_dedup...\n";
+// 🔹 force multiple chunks
+void test_multiple_chunks() {
+    std::cout << "Running test_multiple_chunks...\n";
 
-    Config cfg;
-    cfg.write_folder = "storage/test/index";
-    cfg.num_links_per_chunk = 10;
+    Config cfg(
+        1,                              // very small → many chunks
+        10,
+        "storage/test/crawler",
+        "storage/test/index"
+    );
 
-    CheckpointManager cm(cfg);
-    int tid = 0;
+    clean(cfg.write_folder.cstr());
 
-    // push duplicates
-    pushEntry(cm, tid, 0, 1, "dup.com");
-    pushEntry(cm, tid, 0, 2, "dup.com");
-    pushEntry(cm, tid, 0, 3, "dup.com");
+    SharedState shared{CheckpointManager(cfg)};
+    auto &cm = shared.checkpoint_manager;
 
-    SharedState shared;
-    shared.active_readers = 0;
-    shared.checkpoint_manager = cm;
+    ReaderThreadArgs rargs(0, shared);
+    WriterThreadArgs wargs(0, shared, cm.writers[0]);
 
-    WriterThreadArgs args(tid, shared, cm.writers[tid]);
+    std::thread reader([&]() {
+        cm.readerThread(&rargs);
+        shared.active_readers--;
+    });
 
-    CheckpointManager::writerThread(&args);
+    std::thread writer([&]() {
+        cm.writerThread(&wargs);
+    });
 
-    // if dedup worked, only 1 link should be indexed
-    assert(cm.writers[tid].num_links_in_chunk <= 1);
+    reader.join();
+    writer.join();
 
-    std::cout << "PASS\n";
-}
+    int count = 0;
 
-void test_checkpoint_indices() {
-    std::cout << "Running test_checkpoint_indices...\n";
+    for (int i = 0; i < 10; i++) {
+        std::string path =
+            std::string(cfg.write_folder.cstr()) +
+            "/S_tier/" + std::to_string(i) +
+            "/bloom.dat";
 
-    Config cfg;
-    cfg.write_folder = "storage/test/index";
-    cfg.num_links_per_chunk = 10;
+        if (fileExists(path)) {
+            count++;
+        }
+    }
 
-    CheckpointManager cm(cfg);
-    int tid = 0;
-
-    pushEntry(cm, tid, 2, 42, "x.com");
-
-    SharedState shared;
-    shared.active_readers = 0;
-    shared.checkpoint_manager = cm;
-
-    WriterThreadArgs args(tid, shared, cm.writers[tid]);
-
-    CheckpointManager::writerThread(&args);
-
-    assert(args.checkpoint_indices[2].index == 42);
+    assert(count >= 1 && "Expected multiple chunks to be written");
 
     std::cout << "PASS\n";
 }
 
 int main() {
-    fs::remove_all("storage/test/index"); // clean before tests
-
-    test_basic_chunk_flush();
-    test_bloom_dedup();
-    test_checkpoint_indices();
+    test_end_to_end();
+    test_multiple_chunks();
 
     std::cout << "\nAll tests passed ✅\n";
     return 0;

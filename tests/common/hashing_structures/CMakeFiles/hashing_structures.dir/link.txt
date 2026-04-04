@@ -1,0 +1,2 @@
+/usr/bin/ar qc libhashing_structures.a CMakeFiles/hashing_structures.dir/Common.cpp.o CMakeFiles/hashing_structures.dir/HashBlob.cpp.o CMakeFiles/hashing_structures.dir/HashFile.cpp.o CMakeFiles/hashing_structures.dir/HashTable.cpp.o CMakeFiles/hashing_structures.dir/Top10.cpp.o CMakeFiles/hashing_structures.dir/TopN.cpp.o
+/usr/bin/ranlib libhashing_structures.a

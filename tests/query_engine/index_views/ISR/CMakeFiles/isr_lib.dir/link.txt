@@ -1,0 +1,2 @@
+/usr/bin/ar qc libisr_lib.a CMakeFiles/isr_lib.dir/composite_ISR.cpp.o
+/usr/bin/ranlib libisr_lib.a

@@ -1,0 +1,14 @@
+# Target labels
+ spdlog-populate
+# Source files and their labels
+/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/_deps/spdlog-subbuild/CMakeFiles/spdlog-populate
+/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/_deps/spdlog-subbuild/CMakeFiles/spdlog-populate.rule
+/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/_deps/spdlog-subbuild/CMakeFiles/spdlog-populate-complete.rule
+/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/_deps/spdlog-subbuild/spdlog-populate-prefix/src/spdlog-populate-stamp/spdlog-populate-build.rule
+/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/_deps/spdlog-subbuild/spdlog-populate-prefix/src/spdlog-populate-stamp/spdlog-populate-configure.rule
+/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/_deps/spdlog-subbuild/spdlog-populate-prefix/src/spdlog-populate-stamp/spdlog-populate-download.rule
+/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/_deps/spdlog-subbuild/spdlog-populate-prefix/src/spdlog-populate-stamp/spdlog-populate-install.rule
+/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/_deps/spdlog-subbuild/spdlog-populate-prefix/src/spdlog-populate-stamp/spdlog-populate-mkdir.rule
+/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/_deps/spdlog-subbuild/spdlog-populate-prefix/src/spdlog-populate-stamp/spdlog-populate-patch.rule
+/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/_deps/spdlog-subbuild/spdlog-populate-prefix/src/spdlog-populate-stamp/spdlog-populate-test.rule
+/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/_deps/spdlog-subbuild/spdlog-populate-prefix/src/spdlog-populate-stamp/spdlog-populate-update.rule

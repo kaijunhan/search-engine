@@ -1,0 +1,2 @@
+/usr/bin/ar qc libcrawler_lib.a CMakeFiles/crawler_lib.dir/IPC.cpp.o CMakeFiles/crawler_lib.dir/LinuxGet.cpp.o CMakeFiles/crawler_lib.dir/checkpoint_manager.cpp.o CMakeFiles/crawler_lib.dir/epoll_crawler.cpp.o CMakeFiles/crawler_lib.dir/main.cpp.o CMakeFiles/crawler_lib.dir/parsed_html_data.cpp.o CMakeFiles/crawler_lib.dir/workers.cpp.o
+/usr/bin/ranlib libcrawler_lib.a

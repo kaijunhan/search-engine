@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG -arch arm64 -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/test_disk_queue_viewer.dir/test_disk_queue_viewer.cpp.o -o test_disk_queue_viewer  ../common/bloom_filter/libbloom_filter.a ../common/utf_encoding/libutf_encoding_lib.a ../common/hashing_structures/libhashing_structures.a

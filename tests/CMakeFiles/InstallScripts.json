@@ -1,0 +1,33 @@
+{
+	"InstallScripts" : 
+	[
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/_deps/spdlog-build/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/common/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/common/hashing_structures/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/common/string_lib/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/common/vector_lib/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/common/bloom_filter/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/common/disk_queue/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/common/smart_ptr/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/common/multithreading/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/common/utf_encoding/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/common/pq_lib/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/common/circular_buffer/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/common/linked_list/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/common/lru_cache/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/crawler/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/crawler/frontier/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/crawler/html-parser/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/index_builder/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/index_builder/indexer/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/query_engine/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/query_engine/index_views/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/query_engine/index_views/ISR/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/query_engine/compiler/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/query_engine/constraint_solver/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/query_engine/ranker/cmake_install.cmake",
+		"/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/tests/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

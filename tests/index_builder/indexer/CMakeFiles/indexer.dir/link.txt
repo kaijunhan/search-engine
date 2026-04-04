@@ -1,0 +1,2 @@
+/usr/bin/ar qc libindexer.a CMakeFiles/indexer.dir/index_types.cpp.o CMakeFiles/indexer.dir/indexer.cpp.o
+/usr/bin/ranlib libindexer.a
