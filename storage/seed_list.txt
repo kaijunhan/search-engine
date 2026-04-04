@@ -535,3 +535,5 @@ https://www.cia.gov/the-world-factbook
 https://www.indexmundi.com
 https://www.countrymeters.info
 https://www.worldometers.info
+https://cppreference.com
+https://cplusplus.com/reference/
