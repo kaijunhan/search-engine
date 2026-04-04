@@ -147,7 +147,7 @@ inline const DomainTierTable &getDomainTierTable() {
 }
 static const DomainTierTable domain_tier_table = getDomainTierTable();
 
-const LinkTierList get_domain_tierlist(const Self::string_view domain) {
+inline const LinkTierList get_domain_tierlist(const Self::string_view domain) {
     auto it = domain_tier_table.Find(domain);
     if (it != nullptr) {
         return it->value;

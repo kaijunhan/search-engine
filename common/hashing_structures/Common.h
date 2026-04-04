@@ -1,8 +1,6 @@
 #pragma once
 // Common code used by the various hashing sample applications.
 
-// Nicole Hamilton  nham@umich.edu
-
 #include "../string_lib/StringLib.h"
 #include "../vector_lib/VectorLib.h"
 #include "HashTable.h"

@@ -1,7 +1,4 @@
 // Common code used by the various hashing sample applications.
-
-// Nicole Hamilton nham@umich.edu
-
 #include "Common.h"
 #include "HashTable.h"
 #include <cstring>

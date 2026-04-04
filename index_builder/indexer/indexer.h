@@ -4,6 +4,7 @@
 #include "StringLib.h"
 #include "index_types.h"
 #include "types.h"
+#include "parsed_html_data.h"
 #include <cstdint>
 
 class IndexChunkWriter {

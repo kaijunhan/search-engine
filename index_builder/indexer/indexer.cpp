@@ -56,14 +56,16 @@ bool IndexChunkWriter::insert(ParsedHTMLDataView&& parsed_object) {
     // add data for this document
     auto &ranking = accumulated_data[parsed_object.data.link].static_ranking;
 
+    auto& index_link = parsed_object.data;
+    
     // data for num_incoming_links is tracked internally so we need to do this
     std::swap(ranking.num_incoming_links, index_link.data.num_incoming_links);
     ranking = std::move(parsed_object.data);
-
+    
     accumulated_data[index_link.link].title = std::move(parsed_object.titleWords);
     accumulated_data[index_link.link].description = std::move(parsed_object.description);
 
-    indexed_links.pushBack(std::move(parsed_object.data.llink));
+    indexed_links.pushBack(std::move(index_link.link));
 
     return true;
 }
