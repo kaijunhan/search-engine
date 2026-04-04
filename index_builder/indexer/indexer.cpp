@@ -79,6 +79,8 @@ bool IndexChunkWriter::addAnchorText(const Link &to, const Self::string &from) {
     return true;
 }
 
+
+// TODO: might have to reset all the data structures for IndexChunkWriter here -> provided the logic does not already exist 
 void IndexChunkWriter::write(const Self::string &folder) {
     writeRegularDictionary(folder);
     writeAnchorDictionary(folder);

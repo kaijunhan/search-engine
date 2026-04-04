@@ -33,7 +33,7 @@ struct alignas(64) ChunkWriters {
         } 
     }
 
-    // save the state of current bloom filter and checkpoint indices 
+    // save the state of current bloom filter and checkpoint indices PLUS reset num_links_in_chunk and increment curr_chunk_num
     void save(); // call this when writer thread is finished with one index chunk BEFORE WRITING OUT TO DISK 
     
     void restore(); // read and restore from metadata file 

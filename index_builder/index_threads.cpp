@@ -101,21 +101,20 @@ void *CheckpointManager::writerThread(void *arg) {
         // index writer insert 
         auto success = index_writer.insert(std::move(entry.data_view));
         if (!success) [[unlikely]] {
-            SPDLOG_ERROR("[checkpoint_manager]: failed to index [{}]", indexed_link.link.cstr());
+            SPDLOG_ERROR("[checkpoint_manager]: failed to index [{}]", link.cstr());
             continue; //! used to be return WorkerAction::Continue;
         }
         
         ++chunk_writer.num_links_in_chunk; //? do i handle this here
         
         // if full we write it out to disk
-        if () { //! index is full - chunk_writer.num_links_indexed = ?
+        if (chunk_writer.num_links_in_chunk == config.num_links_per_chunk ) [[unlikely]] { //! index is full - chunk_writer.num_links_indexed = ?
             chunk_writer.num_links_in_chunk = 0; // prolly don't need to though ,since it's per thread
             const auto chunk_num = chunk_writer.curr_chunk_num++;
             auto local_writer = std::move(index_writer);
             auto local_bloom = std::move(writer_bloom);
             index_writer = IndexChunkWriter(chunk_writer.num_links_in_chunk);
             writer_bloom = Bloomfilter(num_bloom_obj, bloom_filter_fp_rate);
-            aggregate.main_bloom.combine(local_bloom); // idk what this does 
 
             // path to write to
             const auto curr_folder = path + "/" + cm.tier_folders[tid] + "/" + Self::to_string(chunk_num); 
@@ -123,18 +122,22 @@ void *CheckpointManager::writerThread(void *arg) {
             
             // create folder first 
             checkAndCreateFolder(curr_folder);
+
+            // chunk is full - save state of curr bloom and checkpoint indices, before writing to disk 
+            chunk_writer.save();
+
+            // write to disk
             local_bloom.write(curr_folder + "/" + bloom_name);
             local_writer.write(curr_folder);
             SPDLOG_INFO("[checkpoint_manager] chunk {} for tier [{}] written, total chunks written: {} ", 
                         chunk_num, tier_folders[tid].cstr(), num_chunks_written.load(std::memory_order_relaxed) + 1);
-            
+                
+            // if the writer thread has already written out a specified number of chunks then it will quit 
             auto prev = num_chunks_written.fetch_add(1, std::memory_order_release);
             if (prev == config.num_chunks - 1) [[unlikely]] {
-                return; //! how to return thread done (prev was WorkerAction::ExitAndSignalDone)
+                break; 
             }
         }
-        
-        continue; // logic? copied from old addParsdPage
     }
 
     fclose(f);
