@@ -1,0 +1,14 @@
+# Target labels
+ cxxopts-populate
+# Source files and their labels
+/Users/kaijun/Documents/Winter26/SearchEngine/search-engine/tests/_deps/cxxopts-subbuild/CMakeFiles/cxxopts-populate
+/Users/kaijun/Documents/Winter26/SearchEngine/search-engine/tests/_deps/cxxopts-subbuild/CMakeFiles/cxxopts-populate.rule
+/Users/kaijun/Documents/Winter26/SearchEngine/search-engine/tests/_deps/cxxopts-subbuild/CMakeFiles/cxxopts-populate-complete.rule
+/Users/kaijun/Documents/Winter26/SearchEngine/search-engine/tests/_deps/cxxopts-subbuild/cxxopts-populate-prefix/src/cxxopts-populate-stamp/cxxopts-populate-build.rule
+/Users/kaijun/Documents/Winter26/SearchEngine/search-engine/tests/_deps/cxxopts-subbuild/cxxopts-populate-prefix/src/cxxopts-populate-stamp/cxxopts-populate-configure.rule
+/Users/kaijun/Documents/Winter26/SearchEngine/search-engine/tests/_deps/cxxopts-subbuild/cxxopts-populate-prefix/src/cxxopts-populate-stamp/cxxopts-populate-download.rule
+/Users/kaijun/Documents/Winter26/SearchEngine/search-engine/tests/_deps/cxxopts-subbuild/cxxopts-populate-prefix/src/cxxopts-populate-stamp/cxxopts-populate-install.rule
+/Users/kaijun/Documents/Winter26/SearchEngine/search-engine/tests/_deps/cxxopts-subbuild/cxxopts-populate-prefix/src/cxxopts-populate-stamp/cxxopts-populate-mkdir.rule
+/Users/kaijun/Documents/Winter26/SearchEngine/search-engine/tests/_deps/cxxopts-subbuild/cxxopts-populate-prefix/src/cxxopts-populate-stamp/cxxopts-populate-patch.rule
+/Users/kaijun/Documents/Winter26/SearchEngine/search-engine/tests/_deps/cxxopts-subbuild/cxxopts-populate-prefix/src/cxxopts-populate-stamp/cxxopts-populate-test.rule
+/Users/kaijun/Documents/Winter26/SearchEngine/search-engine/tests/_deps/cxxopts-subbuild/cxxopts-populate-prefix/src/cxxopts-populate-stamp/cxxopts-populate-update.rule

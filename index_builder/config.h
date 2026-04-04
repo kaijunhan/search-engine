@@ -9,9 +9,9 @@ constexpr auto num_disc_buckets = 8;
 constexpr auto num_reader_threads = num_disc_buckets;
 constexpr auto num_writer_threads = 5;
 constexpr double force_save_percentage = 0.5; // chunk must be at least half full in order to force save 
-constexpr auto bloom_size = 128;
-constexpr auto bloom_fp_rate = 0.1;
-inline const Self::string index_subfolder = "/index";
+constexpr auto bloom_size = 1280000;
+constexpr auto bloom_fp_rate = 0.025;
+inline const std::string index_subfolder = "/index";
 
 struct Config {
     const uint32_t num_links_per_chunk;

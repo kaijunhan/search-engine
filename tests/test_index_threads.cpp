@@ -9,6 +9,7 @@
 #include "parsed_html_data.h"
 #include "config.h"
 #include "StringLib.h"
+#include "index_threads.h"
 
 
 
@@ -28,8 +29,8 @@ void test_end_to_end() {
     std::cout << "Running test_end_to_end...\n";
 
     Config cfg(
-        3,                              // num_links_per_chunk
-        10,                             // num_chunks
+        3,         // num_links_per_chunk
+        10,        // num_chunks
         Self::string("storage/test/crawler"),         // read_folder
         Self::string("storage/test/index")           // write_folder
     );
@@ -41,9 +42,9 @@ void test_end_to_end() {
     auto &cm = shared.checkpoint_manager;
 
     ReaderThreadArgs rargs(0, shared);
-    WriterThreadArgs wargs(0, shared, cm.writers[0]);
+    WriterThreadArgs wargs(0, shared);
 
-    // 🔹 launch threads
+    // launch threads
     std::thread reader([&]() {
         cm.readerThread(&rargs);
         shared.active_readers--;
@@ -56,7 +57,7 @@ void test_end_to_end() {
     reader.join();
     writer.join();
 
-    // 🔹 check bloom file exists somewhere
+    // check bloom file exists somewhere
     bool found = false;
 
     for (int i = 0; i < 10; i++) {
@@ -76,7 +77,7 @@ void test_end_to_end() {
     std::cout << "PASS\n";
 }
 
-// 🔹 force multiple chunks
+// force multiple chunks
 void test_multiple_chunks() {
     std::cout << "Running test_multiple_chunks...\n";
 
@@ -93,7 +94,7 @@ void test_multiple_chunks() {
     auto &cm = shared.checkpoint_manager;
 
     ReaderThreadArgs rargs(0, shared);
-    WriterThreadArgs wargs(0, shared, cm.writers[0]);
+    WriterThreadArgs wargs(0, shared);
 
     std::thread reader([&]() {
         cm.readerThread(&rargs);

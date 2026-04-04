@@ -19,7 +19,7 @@ using namespace std;
 using namespace Self;
 
 /**
- * REQUIRES: read folder path and write folder path are specified
+ * REQUIRES: read folder path and write folder path are specified and these folder paths do not have trailing / 
  * EFFECTS: builds the index and writes it out onto disk 
  * RETURNS: exit code 0 for success 
  */
@@ -46,14 +46,18 @@ int main(int argc, char *argv[]) {
     }
 
     const auto read_folder = result["read"].as<std::string>();
-    const auto write_folder = result["write"].as<std::string>();
+    const auto write_arg = result["write"].as<std::string>(); 
+    
+    // assert that the read and write folders do not 
+    assert(!read_folder.empty() && read_folder.back() != '/');
+    assert(!write_arg.empty() && write_arg.back() != '/');
+
+    const auto write_folder = write_arg + index_subfolder;
     const auto num_links_per_chunk = result["number"].as<uint32_t>();
     const auto num_chunks = result["chunks"].as<uint16_t>();
 
     spdlog::set_pattern("[%H:%M:%S.%e] [%^%l%$] %v");
     spdlog::set_level(spdlog::level::debug);
-
-    write_folder += index_subfolder; // append /index to the writer_folder
 
     // Handle rare case when we want a small index to test, we might create too many otherwise
     auto cfg = Config(num_links_per_chunk, num_chunks, read_folder, write_folder);
@@ -72,14 +76,14 @@ int main(int argc, char *argv[]) {
     pthread_t reader_threads[num_reader_threads];
     for (int i = 0; i < num_reader_threads; ++i) {
         auto *args = new ReaderThreadArgs(i, state);
-        pthread_create(reader_threads + i, NULL, readerThread, args);
+        pthread_create(reader_threads + i, NULL, CheckpointManager::readerThread, args);
     }
 
     // Make writer threads for pulling from tiered queues, building index chunk and then writing it out to the a file in the correct tier folder
     pthread_t writer_threads[num_writer_threads];
     for (int i = 0; i < num_writer_threads; ++i) {
         auto *args = new WriterThreadArgs(i, state);
-        pthread_create(writer_threads + i, NULL, writerThread, args);
+        pthread_create(writer_threads + i, NULL, CheckpointManager::writerThread, args);
     }
 
     /**
