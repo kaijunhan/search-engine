@@ -37,6 +37,7 @@ static constexpr float RESOURCE_NEST_WEIGHT = 0.5;
 static constexpr float NON_ALPHANUM_WEIGHT = -0.5;
 static constexpr float NON_ASCII_WEIGHT = -0.5;
 static constexpr float QUERY_SIZE_WEIGHT = -0.5;
+static constexpr float BAD_PERCENT_ENCODING_WEIGHT = -0.5;
 
 static constexpr float POST_SEEDLIST_WEIGHT = 0.75;
 static constexpr float ROBOTS_WEIGHT = 0.4;
@@ -57,6 +58,43 @@ enum class TokenType : char {
     AnchorText = '$',
     EndOfDoc = '%',
 };
+
+using PercentEncodingSet = Self::HashTable<Self::string_view, bool>;
+
+inline const PercentEncodingSet &getPercentEncodingSet() {
+    static PercentEncodingSet table = []() {
+        PercentEncodingSet t(
+            [](const Self::string_view &a, const Self::string_view &b) { return a == b; },
+            [](const Self::string_view &key) { return strHash(key); }, 128);
+
+        t["3A"] = true; //':'
+        t["2F"] = true; //'/'
+        t["3F"] = true; //'?'
+        t["23"] = true; //'#'
+        t["5B"] = true; //'['
+        t["5D"] = true; //']'
+        t["40"] = true; //'@'
+        t["24"] = true; //'!'
+        t["21"] = true; //'$'
+        t["26"] = true; //'&'
+        t["27"] = true; //"'"
+        t["28"] = true; //'('
+        t["29"] = true; //')'
+        t["2A"] = true; //'*'
+        t["2B"] = true; //'+'
+        t["2C"] = true; //','
+        t["3B"] = true; //';'
+        t["3D"] = true; //'='
+        t["25"] = true; //'%'
+        t["20"] = true; //' '
+
+        t.Optimize();
+        return t;
+    }();
+    return table;
+}
+
+static const PercentEncodingSet percent_encoding_set = getPercentEncodingSet();
 
 using DomainTierTable = Self::HashTable<Self::string_view, LinkTierList>;
 inline const DomainTierTable &getDomainTierTable() {
@@ -109,7 +147,7 @@ inline const DomainTierTable &getDomainTierTable() {
 }
 static const DomainTierTable domain_tier_table = getDomainTierTable();
 
-constexpr LinkTierList get_domain_tierlist(const Self::string_view domain) {
+const LinkTierList get_domain_tierlist(const Self::string_view domain) {
     auto it = domain_tier_table.Find(domain);
     if (it != nullptr) {
         return it->value;
@@ -120,7 +158,8 @@ constexpr LinkTierList get_domain_tierlist(const Self::string_view domain) {
 
 constexpr float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier,
                                     uint8_t resource_nest_measure, uint8_t non_ascii_chars,
-                                    uint8_t non_alphanum_chars, uint8_t query_size) {
+                                    uint8_t non_alphanum_chars, uint8_t query_size,
+                                    uint8_t bad_percent_encoded) {
 
     // Max taken because non_alphanum_chars can make score go negative
     // TODO: PLEASE SANITY CHECK THIS CALCULATION AS WELL
@@ -129,7 +168,8 @@ constexpr float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier,
                                                static_cast<uint8_t>(tld_tier))) +
                            RESOURCE_NEST_WEIGHT * ((MAX_NESTING_ALLOWED - resource_nest_measure)) +
                            NON_ALPHANUM_WEIGHT * non_alphanum_chars +
-                           NON_ASCII_WEIGHT * non_ascii_chars + QUERY_SIZE_WEIGHT * query_size));
+                           NON_ASCII_WEIGHT * non_ascii_chars + QUERY_SIZE_WEIGHT * query_size +
+                           BAD_PERCENT_ENCODING_WEIGHT * bad_percent_encoded));
 }
 
 // TODO: MAKE THIS FUNCTION CORRECT IN REGARDS TO WHETHER A VALUE BEING HIGHER IS WORSE/BETTER
@@ -145,7 +185,7 @@ constexpr float calc_postcrawl_score(uint8_t dist_from_seed, bool has_robots, bo
             DESC_TAG_WEIGHT * desc_length);
 }
 
-constexpr float MAX_LINKDATA_SCORE = calc_linkdata_score(0, LinkTierList::S_tier, 0, 0, 0, 0);
+constexpr float MAX_LINKDATA_SCORE = calc_linkdata_score(0, LinkTierList::S_tier, 0, 0, 0, 0, 0);
 constexpr float MAX_PRECRAWL_SCORE =
     PRE_SEEDLIST_WEIGHT * MAX_DIST_ALLOWED; // seed list distance = 0
 
@@ -577,8 +617,32 @@ struct LinkData {
         // ascii ranges
         uint8_t non_alphanum_chars = 0;
         uint8_t non_ascii_chars = 0;
+        uint8_t num_percent_encode = 0;
 
-        for (auto c : url.host) {
+        char c;
+        char comp_str[3];
+        comp_str[2] = 0; // null terminate
+
+        for (size_t i = 0; i < url.host.size(); ++i) {
+
+            while (url.host[i] == '%') {
+                comp_str[0] = url.host[i + 1];
+                comp_str[1] = url.host[i + 2];
+
+                /*
+                Two cases:
+                1.) %xx is not in the percent encoding set at all
+                2.) %xx is in the percent encoding set, but is part of a larger UTF8 string
+                */
+
+                if (!percent_encoding_set.Find(comp_str) ||
+                    (i + 3 < url.host.size() && url.host[i + 3] == '%') ||
+                    (3 <= i && url.host[i - 3] == '%')) {
+                    num_percent_encode++;
+                }
+                i += 3;
+            }
+            c = url.host[i];
             if (static_cast<int>(c) >= 128) [[unlikely]] {
                 ++non_ascii_chars;
             } else if (!((48 <= c && c <= 57) || (65 <= c && c <= 90) || (97 <= c && c <= 122))) {
@@ -586,7 +650,19 @@ struct LinkData {
             }
         }
 
-        for (auto c : url.path) {
+        for (size_t i = 0; i < url.path.size(); ++i) {
+            while (url.path[i] == '%') {
+                comp_str[0] = url.path[i + 1];
+                comp_str[1] = url.path[i + 2];
+
+                if (!percent_encoding_set.Find(comp_str) ||
+                    (i + 3 < url.path.size() && url.path[i + 3] == '%') ||
+                    (3 <= i && url.path[i - 3] == '%')) {
+                    num_percent_encode++;
+                }
+                i += 3;
+            }
+            c = url.path[i];
             if (static_cast<int>(c) >= 128) [[unlikely]] {
                 ++non_ascii_chars;
             } else if (!((48 <= c && c <= 57) || (65 <= c && c <= 90) || (97 <= c && c <= 122))) {
@@ -599,7 +675,7 @@ struct LinkData {
 
         // normalize over max precrawl score
         return calc_linkdata_score(url_length, tld_tier, resource_nest_measure, non_ascii_chars,
-                                   non_alphanum_chars, url.queries.size()) +
+                                   non_alphanum_chars, url.queries.size(), num_percent_encode) +
                data.score();
     }
 
