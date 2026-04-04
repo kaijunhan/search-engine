@@ -536,4 +536,14 @@ https://www.indexmundi.com
 https://www.countrymeters.info
 https://www.worldometers.info
 https://cppreference.com
-https://cplusplus.com/reference/
+https://cplusplus.com/reference
+https://en.wikipedia.org/wiki/University_of_Michigan
+https://en.wikipedia.org/wiki/Ann_Arbor,_Michigan
+https://cse.engin.umich.edu
+https://eecs.engin.umich.edu
+https://nicolehamilton.com
+https://lsa.umich.edu/technology-services
+https://canvas.it.umich.edu
+https://www.gradescope.com
+https://www.nvidia.com/en-us
+https://www.tomshardware.com/pc-components
