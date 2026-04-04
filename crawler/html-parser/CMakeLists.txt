@@ -1,4 +1,4 @@
-file(GLOB HTML_PARSER_SOURCES *.cpp)
+file(GLOB HTML_PARSER_SOURCES *.cpp *.h)
 
 add_library(html_parser ${HTML_PARSER_SOURCES})
 
