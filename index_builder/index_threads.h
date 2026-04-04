@@ -44,8 +44,7 @@ struct ReaderThreadArgs {
 
 struct WriterThreadArgs {
     int tid;
-    SharedState &shared_state;
-    ChunkWriters writer;
+    SharedState &shared_state; // access chunkwriter from here 
 
     WriterThreadArgs(int t, SharedState &st, ChunkWriters &cw) : tid(t), shared_state(st), writer(cw) {}
 };

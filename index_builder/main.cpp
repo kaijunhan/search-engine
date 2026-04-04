@@ -53,6 +53,8 @@ int main(int argc, char *argv[]) {
     spdlog::set_pattern("[%H:%M:%S.%e] [%^%l%$] %v");
     spdlog::set_level(spdlog::level::debug);
 
+    write_folder += index_subfolder; // append /index to the writer_folder
+
     // Handle rare case when we want a small index to test, we might create too many otherwise
     auto cfg = Config(num_links_per_chunk, num_chunks, read_folder, write_folder);
 
@@ -64,7 +66,7 @@ int main(int argc, char *argv[]) {
         .cv = {}
     };
 
-    Self::LockGuard guard(state.mutex);
+    Self::LockGuard guard(state.mutex); // acquire mutex before initializing r/w threads
 
     // Make reader threads for reading from disk queue and pushing into tiered_queues
     pthread_t reader_threads[num_reader_threads];
@@ -76,7 +78,7 @@ int main(int argc, char *argv[]) {
     // Make writer threads for pulling from tiered queues, building index chunk and then writing it out to the a file in the correct tier folder
     pthread_t writer_threads[num_writer_threads];
     for (int i = 0; i < num_writer_threads; ++i) {
-        auto *args = new WriterThreadArgs(i, state, state.checkpoint_manager.getChunkWriter(i));
+        auto *args = new WriterThreadArgs(i, state);
         pthread_create(writer_threads + i, NULL, writerThread, args);
     }
 
@@ -85,6 +87,7 @@ int main(int argc, char *argv[]) {
      */
     SPDLOG_INFO("[main] all threads spawned, entering wait loop");
     
+    // atomically release lock and go to sleep on cv 
     while(state.active_readers  > 0 || state.active_writers > 0){
         state.cv.wait(state.mutex); // last writer will be the one to wake this up 
     }
@@ -105,7 +108,7 @@ int main(int argc, char *argv[]) {
     }
 
     // // save whatever extra work has been done so far
-    // state.checkpoint_manager.forceSave(force_save_percentage);
+    state.checkpoint_manager.forceSave(force_save_percentage);
 
     auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
                         std::chrono::steady_clock::now() - start)

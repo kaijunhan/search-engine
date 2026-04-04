@@ -8,6 +8,7 @@
 constexpr auto num_disc_buckets = 8;
 constexpr auto num_reader_threads = num_disc_buckets;
 constexpr auto num_writer_threads = 5;
+inline const Self::string index_subfolder = "/index";
 
 struct Config {
     const uint32_t num_links_per_chunk;
@@ -15,8 +16,6 @@ struct Config {
     const Self::string read_folder;
     const Self::string write_folder;
 
-    // static inline const Self::string frontier_subfolder = "/frontier";
-    // static inline const Self::string index_subfolder = "/index";
 
     Config(uint32_t num_links_per_chunk, uint16_t num_chunks, const Self::string &read_folder, const Self::string &write_folder)
         : num_links_per_chunk(num_links_per_chunk),

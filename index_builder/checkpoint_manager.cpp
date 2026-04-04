@@ -13,16 +13,22 @@
 
 // TODO: find a way to construct checkpointManager without providing default constructor for indexChunkWriter 
 //TODO:  check if this assigns a chunkwriter appropriately for indexchunkwriter for tessa to use
-// indexchunkwriter is still incomplete need to modify it such that the destructor will reset it so it can be reused 
+// indexchunkwriter is still incomplete need to modify it such that the destructor will reset it so it can be reused
+
+/**
+TODO: upon a restart, loop through each index chunk and initialize the read_indices to the minimum of all the arrays of read indices for that bucket
+*/
 CheckpointManager::CheckpointManager(const Config &cfg)
     : num_chunks_written(0), force_saved(false), config(cfg) {
     
     assert(num_writer_threads ==  static_cast<int>(LinkTierList::Valid_Count));    
+    assert(num_reader_threads == num_disc_buckets); 
 
     auto initTier = [&](const Self::string &tier_name, ChunkWriters &writer) {
         Self::string tier_path = config.write_folder + "/" + tier_name;
 
-        DIR *dir = opendir(tier_path.cstr());
+        // open the tier path folder, if it doesnt exist, create one
+        DIR *dir = opendir(tier_path.cstr());   
         if (!dir) {
             // folder doesn't exist, create it and start fresh
             if (mkdir(tier_path.cstr(), 0755) != 0) {
@@ -51,6 +57,7 @@ CheckpointManager::CheckpointManager(const Config &cfg)
         closedir(dir);
 
         std::sort(chunk_nums.begin(), chunk_nums.end());
+
         for (uint16_t i = 0; i < static_cast<uint16_t>(chunk_nums.size()); ++i) {
             if (chunk_nums[i] != i) {
                 // incorrect chunk num -> delete this and higher ones
@@ -77,6 +84,7 @@ CheckpointManager::CheckpointManager(const Config &cfg)
             }
             fclose(f);
         }
+        assert(to_delete.size() <= 1); // there should not be more than one chunk that needs to be deleted (since our program writes chunks out sequentially, upon a crash it should only affect the last chunk )
 
         for (const auto &path : to_delete) {
             std::filesystem::remove_all(path.cstr());
@@ -170,6 +178,23 @@ WorkerAction CheckpointManager::addParsedPage(HtmlParser &&parser,
     return WorkerAction::Continue;
 }
 
+void BucketWriters::writeBloomSnapshot() {
+    uint16_t next = latest_bf_checkpoint_num + 1;
+    Self::string path = getBfCheckpointPath(next);
+    bloom.write(path);
+    if (latest_bf_checkpoint_num > 0) {
+        remove(getBfCheckpointPath(latest_bf_checkpoint_num).cstr());
+    }
+    latest_bf_checkpoint_num = next;
+}
+
+void CheckpointManager::save() {
+    for (int i = 0; i < num_disc_buckets; ++i) {
+        disk_writers[i]->writeBloomSnapshot();
+    }
+}
+
+// called during graceful shutdown of the 
 void CheckpointManager::forceSave(double threshold) {
     assert(threshold > 0 && threshold <= 1.0);
     SPDLOG_INFO("[checkpoint_manager] force saving {} tiers",
