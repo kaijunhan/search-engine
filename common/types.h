@@ -378,6 +378,117 @@ writes as: [ data ][ link ]
 [ data ]: LinkPayload (must have read, write, encodingSize, see concept above)
 [ link ]: url encoded by LinkCodec
 */
+
+/**
+ * Non-owning view into an existing encoded buffer
+ * Assumes that buffer outlives this type
+ */
+template <Data T>
+struct LinkDataView {
+    const T *data;
+    Self::string_view link; // LinkCodec::view of url
+
+    LinkDataView() : data(nullptr), link() {};
+
+    LinkDataView(const char *buffer, const char *end) : data(reinterpret_cast<const T *>(buffer)) {
+        assert(buffer && end);
+        const uint16_t data_size = data->encodingSize();
+        uint16_t link_len;
+        memcpy(&link_len, buffer + data_size, sizeof(uint16_t));
+        assert(buffer + data_size + sizeof(uint16_t) + link_len <= end);
+        link = LinkCodec::view(buffer + data_size + sizeof(uint16_t), link_len);
+    }
+
+    Self::string_view getHostname() const { return LinkCodec::hostname(link); }
+
+    Self::string getLink() const {
+        return LinkCodec::read(link.data(), static_cast<uint16_t>(link.size()));
+    }
+
+    friend std::ostream &operator<<(std::ostream &os, const LinkDataView &v) {
+        os << *v.data << ", Link: " << v.link;
+        return os;
+    }
+};
+
+struct PreCrawlData {
+
+    uint8_t dist_from_seed;
+
+    static PreCrawlData read(const char *buf, const char *end) {
+        assert(buf + sizeof(PreCrawlData) <= end);
+        return {static_cast<uint8_t>(*buf)};
+    }
+
+    uint16_t write(char *buf, const char *end) const {
+        if (buf + 1 > end) {
+            return 0;
+        }
+        *buf = dist_from_seed;
+        return sizeof(dist_from_seed);
+    }
+
+    uint16_t encodingSize() const { return sizeof(dist_from_seed); }
+
+    float score() const {
+        return PRE_SEEDLIST_WEIGHT * ((MAX_DIST_ALLOWED - dist_from_seed) / MAX_DIST_ALLOWED);
+    }
+
+    friend std::ostream &operator<<(std::ostream &os, const PreCrawlData &p) {
+        os << "Distance: " << static_cast<int>(p.dist_from_seed);
+        return os;
+    }
+};
+
+struct StaticRankingData {
+    uint8_t dist_from_seed;
+    bool has_robots_file;  // robots.txt => better maintained domain => probably also gets crawlers
+    bool has_sitemap_file; // same logic with robots.txt
+    float HTML_to_words_ratio;         // higher means more spam, less info
+    float unique_to_total_words_ratio; // low => repeated words => bad
+    uint16_t num_incoming_links;
+    uint16_t num_outgoing_links;
+    float title_relevance; // freq of words / length of title
+    bool has_base_tag;
+    uint8_t title_length; // lower => better
+    uint8_t desc_length;
+
+    // TODO: add more, target about 10-15 total?
+    // inappropriate words, number of incoming links?
+
+    static StaticRankingData read(const char *buf, const char *end) {
+        assert(buf + sizeof(StaticRankingData) <= end);
+        StaticRankingData data;
+        memcpy(&data, buf, sizeof(StaticRankingData));
+        return data;
+    }
+
+    uint16_t write(char *buf, const char *end) const {
+        if (buf + sizeof(StaticRankingData) > end) {
+            return 0;
+        }
+        memcpy(buf, this, sizeof(StaticRankingData));
+        return sizeof(StaticRankingData);
+    }
+
+    uint16_t encodingSize() const { return sizeof(StaticRankingData); }
+
+    float score() const {
+        return calc_postcrawl_score(dist_from_seed, has_robots_file, has_sitemap_file,
+                                    HTML_to_words_ratio, unique_to_total_words_ratio,
+                                    num_incoming_links, num_outgoing_links, title_relevance,
+                                    has_base_tag, title_length, desc_length);
+    }
+
+    friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {
+        os << "dist=" << static_cast<int>(p.dist_from_seed) << ", has_robots=" << p.has_robots_file
+           << ", has_sitemap=" << p.has_sitemap_file
+           << ", HTML_to_words_ratio=" << p.HTML_to_words_ratio
+           << ", unique_to_total_words_ratio=" << p.unique_to_total_words_ratio;
+        return os;
+    }
+};
+
 template <Data T>
 struct LinkData {
     T data;
@@ -492,115 +603,6 @@ struct LinkData {
     }
 };
 
-/**
- * Non-owning view into an existing encoded buffer
- * Assumes that buffer outlives this type
- */
-template <Data T>
-struct LinkDataView {
-    const T *data;
-    Self::string_view link; // LinkCodec::view of url
-
-    LinkDataView() : data(nullptr), link() {};
-
-    LinkDataView(const char *buffer, const char *end) : data(reinterpret_cast<const T *>(buffer)) {
-        assert(buffer && end);
-        const uint16_t data_size = data->encodingSize();
-        uint16_t link_len;
-        memcpy(&link_len, buffer + data_size, sizeof(uint16_t));
-        assert(buffer + data_size + sizeof(uint16_t) + link_len <= end);
-        link = LinkCodec::view(buffer + data_size + sizeof(uint16_t), link_len);
-    }
-
-    Self::string_view getHostname() const { return LinkCodec::hostname(link); }
-
-    Self::string getLink() const {
-        return LinkCodec::read(link.data(), static_cast<uint16_t>(link.size()));
-    }
-
-    friend std::ostream &operator<<(std::ostream &os, const LinkDataView &v) {
-        os << *v.data << ", Link: " << v.link;
-        return os;
-    }
-};
-
-struct PreCrawlData {
-
-    uint8_t dist_from_seed;
-
-    static PreCrawlData read(const char *buf, const char *end) {
-        assert(buf + sizeof(PreCrawlData) <= end);
-        return {static_cast<uint8_t>(*buf)};
-    }
-
-    uint16_t write(char *buf, const char *end) const {
-        if (buf + 1 > end) {
-            return 0;
-        }
-        *buf = dist_from_seed;
-        return sizeof(dist_from_seed);
-    }
-
-    uint16_t encodingSize() const { return sizeof(dist_from_seed); }
-
-    float score() const {
-        return PRE_SEEDLIST_WEIGHT * ((MAX_DIST_ALLOWED - dist_from_seed) / MAX_DIST_ALLOWED);
-    }
-
-    friend std::ostream &operator<<(std::ostream &os, const PreCrawlData &p) {
-        os << "Distance: " << static_cast<int>(p.dist_from_seed);
-        return os;
-    }
-};
-
-struct StaticRankingData {
-    uint8_t dist_from_seed;
-    bool has_robots_file;  // robots.txt => better maintained domain => probably also gets crawlers
-    bool has_sitemap_file; // same logic with robots.txt
-    float HTML_to_words_ratio;         // higher means more spam, less info
-    float unique_to_total_words_ratio; // low => repeated words => bad
-    uint16_t num_incoming_links;
-    uint16_t num_outgoing_links;
-    float title_relevance; // freq of words / length of title
-    bool has_base_tag;
-    uint8_t title_length; // lower => better
-    uint8_t desc_length;
-
-    // TODO: add more, target about 10-15 total?
-    // inappropriate words, number of incoming links?
-
-    static StaticRankingData read(const char *buf, const char *end) {
-        assert(buf + sizeof(StaticRankingData) <= end);
-        StaticRankingData data;
-        memcpy(&data, buf, sizeof(StaticRankingData));
-        return data;
-    }
-
-    uint16_t write(char *buf, const char *end) const {
-        if (buf + sizeof(StaticRankingData) > end) {
-            return 0;
-        }
-        memcpy(buf, this, sizeof(StaticRankingData));
-        return sizeof(StaticRankingData);
-    }
-
-    uint16_t encodingSize() const { return sizeof(StaticRankingData); }
-
-    float score() const {
-        return calc_postcrawl_score(dist_from_seed, has_robots_file, has_sitemap_file,
-                                    HTML_to_words_ratio, unique_to_total_words_ratio,
-                                    num_incoming_links, num_outgoing_links, title_relevance,
-                                    has_base_tag, title_length, desc_length);
-    }
-
-    friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {
-        os << "dist=" << static_cast<int>(p.dist_from_seed) << ", has_robots=" << p.has_robots_file
-           << ", has_sitemap=" << p.has_sitemap_file
-           << ", HTML_to_words_ratio=" << p.HTML_to_words_ratio
-           << ", unique_to_total_words_ratio=" << p.unique_to_total_words_ratio;
-        return os;
-    }
-};
 
 using DiscoveredLink = LinkData<PreCrawlData>;
 using IndexedLink = LinkData<StaticRankingData>;
