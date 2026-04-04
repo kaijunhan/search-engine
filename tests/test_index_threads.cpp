@@ -11,7 +11,7 @@
 #include "StringLib.h"
 #include "index_threads.h"
 
-
+// wip it's not compiling
 
 // POSIX file exists
 bool fileExists(const std::string &path) {

@@ -220,11 +220,11 @@ void CheckpointManager::printStats() {
         //             writer.was_force_saved ? " (last partial)" : "              ", buffered,
         //             tier_this_run, tier_all_time);
 
-        SPDLOG_INFO("  [{}] chunks flushed: {:>3} (this run) / {:>3} (total){}  buffered: {:>6}  "
-                    "links: {:>8} (this run) / {:>8} (total)",
-                    tier_folders[i].cstr(), full_chunks_this_run, writer.curr_chunk_num,
+        SPDLOG_INFO("  [{}] chunks flushed: {:>3} (total){}  buffered: {:>6}  "
+                    "links: {:>8} (total)",
+                    tier_folders[i].cstr(), writer.curr_chunk_num,
                     writer.was_force_saved ? " (last partial)" : "              ", buffered,
-                    tier_this_run, tier_all_time);
+                    tier_all_time);
     }
 
     SPDLOG_INFO("  --- Bloom filters ---");
