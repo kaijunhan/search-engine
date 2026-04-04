@@ -27,13 +27,49 @@
   <script>
     const SERVER = "http://127.0.0.1:8080"; // match your port
 
+    function normalizeHref(rawUrl) {
+      if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) {
+        return rawUrl;
+      }
+      return "https://" + rawUrl;
+    }
+
+    function renderResultsWithLinks(text) {
+      const results = document.getElementById("results");
+      results.textContent = "";
+
+      const lines = text.split(/\r?\n/);
+      for (const line of lines) {
+        const match = line.match(/^(\s*\d+\.\s+)(.*?)\s+(\|\s+score=.*)$/);
+        if (!match) {
+          results.append(document.createTextNode(line + "\n"));
+          continue;
+        }
+
+        const prefix = match[1];
+        const rawUrl = match[2];
+        const suffix = match[3];
+
+        results.append(document.createTextNode(prefix));
+
+        const link = document.createElement("a");
+        link.textContent = rawUrl;
+        link.href = normalizeHref(rawUrl);
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        results.append(link);
+
+        results.append(document.createTextNode(" " + suffix + "\n"));
+      }
+    }
+
     async function doSearch() {
       const q = document.getElementById("q").value;
       const url = `${SERVER}/search?q=${encodeURIComponent(q)}`;
       try {
         const res = await fetch(url);
         const text = await res.text();
-        document.getElementById("results").textContent = text;
+        renderResultsWithLinks(text);
       } catch (e) {
         document.getElementById("results").textContent = "Error: " + e;
       }
