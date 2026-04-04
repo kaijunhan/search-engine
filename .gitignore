@@ -8,3 +8,4 @@ storage/*
 !storage/hosts*.txt
 !storage/banned.txt
 *output*.txt
+!storage/test

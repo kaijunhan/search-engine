@@ -244,8 +244,8 @@ CheckpointManager::CheckpointManager(const Self::string &folder, const Config &c
         if (stat(pages_folder.cstr(), &st) != 0) {
             mkdir(pages_folder.cstr(), 0755);
         }
-        disk_writers[i] =
-            Self::UniquePtr<BucketWriters>::make(bucket_folder, pages_folder, cfg.total_num_links);
+        disk_writers[i] = Self::UniquePtr<BucketWriters>::make(
+            bucket_folder, pages_folder, cfg.total_num_links / (1 - expected_link_rejection_rate));
     }
 }
 
@@ -281,7 +281,10 @@ WorkerAction CheckpointManager::addParsedPage(HtmlParser &&parser,
     }
     writer.num_links_crawled++;
     if (writer.num_links_crawled % config.bloom_filter_writeout_num == 0) {
+        SPDLOG_INFO("[CheckpointManager] bucket {}: writing bloom filter for ", index);
         writer.writeBloomSnapshot();
+        SPDLOG_INFO("[CheckpointManager] bucket {} parsed {} of {} total links parsed", index,
+                    writer.num_links_crawled, num_links_crawled.load(std::memory_order_relaxed));
     }
     return WorkerAction::Continue;
 }

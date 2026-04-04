@@ -16,6 +16,9 @@ constexpr double bloom_filter_fp_rate = 0.025;
 constexpr int max_refill_retries = 3;
 constexpr int retry_delay_ms = 5000;
 constexpr double bloom_filter_checkpoint_percentage = 0.05; // 5% incr saves
+constexpr double expected_link_rejection_rate =
+    0.8; // if p is rejection rate, total_stored_links = (1-p) * total -> we allocate
+         // total_stored_links/(1-p) for blooms
 
 struct Config {
     const int machine_id;

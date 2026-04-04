@@ -246,3 +246,11 @@ el.wikipedia.org
 ro.wikipedia.org
 hu.wikipedia.org
 th.wikipedia.org
+kbd.wikipedia.org
+uk.wiktionary.org
+ka.wikibooks.org
+se.wikipedia.org
+sq.wikiquote.org
+sq.wikipedia.org
+tl.wiktionary.org
+www.google.de

@@ -77,7 +77,8 @@ int main(int argc, char *argv[]) {
         .frontier_store = FrontierStore::make(config.frontier_folder),
         .selection_queues = SelectionQueues(machine_id, total_num_machines),
         .frontier_bloom_mutex = {},
-        .frontier_bloom_filter = Bloomfilter(config.total_num_links * 2, bloom_filter_fp_rate),
+        .frontier_bloom_filter = Bloomfilter(
+            config.total_num_links / (1 - expected_link_rejection_rate), bloom_filter_fp_rate),
         .checkpoint_manager = {config.working_folder, config},
         .result_queues = EPollCrawlResultQueues(),
         .dns_cache = DNSCache(),
