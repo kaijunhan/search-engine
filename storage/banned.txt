@@ -20,7 +20,7 @@ buff.ly
 cache.google.com
 cdnjs.cloudflare.com
 cdn.jsdelivr.net
-cdn.kernel.
+cdn.kernel.org
 checkout.com
 circleci.com
 cloudflareinsights.com
