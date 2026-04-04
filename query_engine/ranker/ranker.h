@@ -1,4 +1,5 @@
 #pragma once
+#include "circular_buffer.h"
 #include "types.h"
 #include <PageObject.h>
 #include <PriorityQueueLib.h>
@@ -22,13 +23,14 @@ struct RankedDocument {
     // Alternatively, we could get rid of this and just store values directly instead of views
     Self::UniquePtr<PageObject> page;
 
-    RankedDocument(const Self::string_view& u, const uint32_t s, Self::UniquePtr<PageObject>&& p):
-      url(u), score(s), page(std::move(p)), description() {}
+    RankedDocument(const Self::string_view &u, const uint32_t s, Self::UniquePtr<PageObject> &&p)
+        : url(u), score(s), page(std::move(p)), description() {}
 };
 
 class CalculateScore {
   public:
-    bool operator()(const Self::UniquePtr<RankedDocument> &page1, const Self::UniquePtr<RankedDocument> &page2);
+    bool operator()(const Self::UniquePtr<RankedDocument> &page1,
+                    const Self::UniquePtr<RankedDocument> &page2);
 };
 
 class QueryRanker {
@@ -36,34 +38,27 @@ class QueryRanker {
     std::atomic<bool> is_dead;
     Self::string flattened_query;
 
-    Self::Mutex pq_mutex;
     Self::Mutex buffer_mutex;
     Self::CV buffer_cv;
 
+    Self::vector<pthread_t> threads;
+
+    const uint16_t ranker_size;
+
     // Intermediate page objects inserted in buffer to calculate dynamic score
-    Self::vector<Self::UniquePtr<PageObject>> buffer;
+    CircularBuffer<Self::UniquePtr<PageObject>> buffer;
 
     // After dynamic score calculated, they are pushed to the priority queue
     Self::priority_queue<Self::UniquePtr<RankedDocument>, CalculateScore> pq;
 
-    pthread_t populate_thread{};
-    pthread_t timer_thread{};
-    bool populate_thread_started = false;
-    bool timer_thread_started = false;
-
   public:
-    QueryRanker(const Self::string &query);
+    QueryRanker(const Self::string &query, uint16_t pool_size = 1, uint16_t num_results = 100);
 
     /*
     This function will pop an PageObject from the buffer, calculate its score,
     and then push it into the pq to be ranked.
     */
     void populate();
-
-    void start_query();
     void push_page(Self::UniquePtr<PageObject> &&page_ptr);
-    void stop_query();
-    Self::vector<Self::UniquePtr<RankedDocument>> get_results(uint32_t num_results);
-
-    ~QueryRanker();
+    Self::vector<Self::UniquePtr<RankedDocument>> get_results();
 };

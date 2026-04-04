@@ -1,6 +1,5 @@
 #include "PageObject.h"
 #include "index_views.h"
-#include <cmath>
 
 size_t bin_search(const Self::vector<WordPosition> &container, WordPosition target) {
     size_t left = 0, right = container.size() - 1;
@@ -24,53 +23,6 @@ size_t bin_search(const Self::vector<WordPosition> &container, WordPosition targ
     return container[right];
 }
 
-
-/*
-BM25 computes a relevance score between a query q and a document d using three main components: 
-Term Frequency (TF), Inverse Document Frequency (IDF) and Document Length Normalization
-
-IDF = std::log(total number of documents / number of documents containing term)
-term_freq_in_D = term frequency of the term in document D
-doc_len = length of document D in words
-avgdl = average doc length
-
-k = [1.2, 2.0] (tuning parameter)
-b = [0.75] (tuning parameter)
-
-score = for each query word: IDF * [(term_freq_in_D * (k+1)) / 
-                                   (term_freq_in_D + k * (1-b + b * (doc_len / avgdl)))]
-*/
-float PageObject::calculate_BM25_score(const Self::string &query) const {
-    float score = 0.0f;
-    Self::vector<Self::string> terms = query.split(' ');
-    DictionaryView dict = index->getDictionaryView();
-
-    uint32_t total_num_docs = index->getLinksView().getNumUrls();
-    float avgdl = dict.getNumUniqueTokens() / (float)total_num_docs;
-    uint32_t doc_len = doc_end - doc_start;
-
-
-    for (auto &term : terms) {
-        auto isr = dict.openISR(term.data());
-        if (!isr.has_value()) {
-            continue;
-        }
-        uint32_t term_freq_in_D = 0;
-        const WordView *view = isr->seek(doc_start);
-        while (view != nullptr && view->getStartLocation() < doc_end) {
-            ++term_freq_in_D;
-            view = isr->next();
-        }
-        uint32_t num_docs_with_term = isr->getNumOccurrences();
-        float IDF = std::log(total_num_docs / num_docs_with_term);
-        
-        score += IDF * ((term_freq_in_D * (k+1)) /
-                         (term_freq_in_D + k * (1-b + (b * (doc_len / avgdl)))));
-    }
-
-    return score;
-}
-
 uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
 
     /*
@@ -85,10 +37,16 @@ uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
     num_non_rarest_words_in_doc is the number of non-rarest words that are present in the doc
     This number can be calculated by checking how many vectors in occurrence_map are of size 0
 
+    Heuristics to use:
+    1.) Exact phrases
+    2.) Number of spans near the top -> determined by whether we are in the top k% of the page, where k is a tuning parameter
+    3.) Number of spans that are in order, BUT NOT EXACT PHRASES
+    4.) use distance_score for spans that are not in order?
+    5.) Factor of contribution based on whether title, body, or anchor text
+
     */
 
-    // TODO: Add decoration for the title words
-    // TODO: Currently single-thread (obviously), multithread using a threadpool later
+    // TODO: Add decoration for the title words, anchor text
 
     uint64_t distance_score;
 
@@ -156,36 +114,10 @@ uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
            ((num_non_rarest_words_in_doc + 1) / (float)words.size());
 }
 
-// =====================
-// TODO: ADJUST AS NEEDED 
-// =====================
-// TODO: should we add in precrawl_score here as well?
 uint32_t PageObject::calculate_static_score() const {
     const StaticRankingData static_data = *get_link_data().data;
-
-    uint8_t dist_from_seed = static_data.dist_from_seed;
-    bool has_robots_file = static_data.has_robots_file;
-    bool has_sitemap_file = static_data.has_sitemap_file;
-    float HTML_to_words_ratio = static_data.HTML_to_words_ratio;
-    float unique_to_total_words_ratio = static_data.unique_to_total_words_ratio;
-    uint32_t num_incoming_links = static_data.num_incoming_links;
-
-    // For each component cap each score between 0 and 1
-    float dist_component = (MAX_DIST_ALLOWED - dist_from_seed) / MAX_DIST_ALLOWED; // lower dist_from_seed is better
-    float robots_component  = has_robots_file  ? 1.0f : 0.0f;
-    float sitemap_component = has_sitemap_file ? 1.0f : 0.0f;
-    float html_ratio_component = 1.0f - std::min(HTML_to_words_ratio, 1.0f); // higher HTML to word ratio is worse?
-    float unique_word_ratio_component = std::min(unique_to_total_words_ratio, 1.0f);
-    float incoming_links_component = num_incoming_links / (num_incoming_links + 1.0f); // more incoming links is better
-
-    float score = W_DIST_FROM_SEED * dist_component
-                + W_HAS_ROBOTS_FILE * robots_component
-                + W_HAS_SITEMAP_FILE * sitemap_component
-                + W_HTML_TO_WORDS_RATIO * html_ratio_component
-                + W_UNIQUE_TO_TOTAL_RATIO * unique_word_ratio_component
-                + W_INCOMING_LINKS * incoming_links_component;
-
-    return static_cast<uint32_t>(score);
+    // TODO: Add static scoring from IndexedLink object
+    return 0;
 }
 
 uint32_t PageObject::calculate_score(const Self::string &query) const {

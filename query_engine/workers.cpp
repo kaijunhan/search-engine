@@ -26,7 +26,7 @@ void *worker_thread(void *arg) {
         const Self::string &chunk_path = (*state->chunk_paths)[chunk_idx];
         SPDLOG_INFO("[worker] starting chunk={} query='{}'", chunk_path.cstr(), state->query->cstr());
 
-        ConstraintSolver constraint_solver(*state->query, chunk_path); //FIXME:
+        ConstraintSolver constraint_solver(*state->query, chunk_path);
         if (!constraint_solver.isValid()) {
             SPDLOG_INFO("[worker] invalid query/chunk for chunk={}", chunk_path.cstr());
             continue;
@@ -116,12 +116,10 @@ void *handle_request(void *arg) {
         pthread_join(threads[i], nullptr);
     }
 
-    request_state.ranker->stop_query();
+    Self::vector<Self::UniquePtr<RankedDocument>> results = request_state.ranker->get_results();
 
-    Self::vector<Self::UniquePtr<RankedDocument>> results = request_state.ranker->get_results(MAX_RESULTS);
-
-    SPDLOG_INFO("[main] workers done success={}/{} total_matches={}", request_state.successful_tasks,
-                index_locations.size(), request_state.total_matches);
+    SPDLOG_INFO("[main] workers done successful tasks={} total_matches={} ranked_results={}",
+                request_state.successful_tasks, request_state.total_matches, results.size());
 
     const auto body = build_response_body(query, request_state.total_matches, std::move(results));
     Self::string response;
