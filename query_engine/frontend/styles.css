@@ -111,9 +111,20 @@ button:hover {
 	color: #202124;
 	text-align: left;
 	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	word-break: break-word;
 	font-family: 'JetBrains Mono', Menlo, monospace;
 	font-size: 0.86rem;
 	line-height: 1.45;
+}
+
+#results a {
+	color: #1a73e8;
+	text-decoration: underline;
+}
+
+#results a:visited {
+	color: #1967d2;
 }
 
 @media (max-width: 640px) {

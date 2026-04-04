@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.28)
 project(search-engine)
 
-set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 include(FetchContent)
@@ -38,7 +38,6 @@ else()
 endif()
 
 add_subdirectory(common)
-add_subdirectory(crawler)
 add_subdirectory(index_builder)
 add_subdirectory(query_engine)
 add_subdirectory(tests)
