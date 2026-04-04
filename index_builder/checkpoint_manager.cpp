@@ -205,17 +205,3 @@ void CheckpointManager::checkAndCreateFolder(const Self::string &folder) {
         throw std::runtime_error(("Failed to create chunk folder: " + folder).cstr());
     }
 }
-
-// todo: help
-void CheckpointManager::insertQueue(ParsedHTMLDataView& view) {
-    tiered_queues[num_writer_threads].push(view);
-}
-
-// todo: help
-ParsedHTMLDataView CheckpointManager::pullQueue(int tid) {
-    return tiered_queues[num_writer_threads].pull();
-}
-
-bool CheckpointManager::isQueueEmpty() {
-    return tiered_queues[num_writer_threads].size() == 0 ? true : false;
-}

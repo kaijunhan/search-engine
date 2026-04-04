@@ -11,7 +11,7 @@
 #include <arpa/inet.h>
 #include <cstdint>
 #include <dirent.h>
-#include <spdlog/spdlog.h>
+// #include <spdlog/spdlog.h>
 
 
 struct alignas(64) ChunkWriters {
