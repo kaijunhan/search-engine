@@ -37,10 +37,16 @@ uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
     num_non_rarest_words_in_doc is the number of non-rarest words that are present in the doc
     This number can be calculated by checking how many vectors in occurrence_map are of size 0
 
+    Heuristics to use:
+    1.) Exact phrases
+    2.) Number of spans near the top -> determined by whether we are in the top k% of the page, where k is a tuning parameter
+    3.) Number of spans that are in order, BUT NOT EXACT PHRASES
+    4.) use distance_score for spans that are not in order?
+    5.) Factor of contribution based on whether title, body, or anchor text
+
     */
 
-    // TODO: Add decoration for the title words
-    // TODO: Currently single-thread (obviously), multithread using a threadpool later
+    // TODO: Add decoration for the title words, anchor text
 
     uint64_t distance_score;
 
@@ -110,7 +116,7 @@ uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
 
 uint32_t PageObject::calculate_static_score() const {
     const StaticRankingData static_data = *get_link_data().data;
-    // TODO
+    // TODO: Add static scoring from IndexedLink object
     return 0;
 }
 

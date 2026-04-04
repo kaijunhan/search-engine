@@ -40,7 +40,9 @@ class QueryRanker {
 
     Self::Mutex buffer_mutex;
     Self::CV buffer_cv;
-    const uint16_t THREAD_POOL_SIZE;
+
+    Self::vector<pthread_t> threads;
+
     const uint16_t ranker_size;
 
     // Intermediate page objects inserted in buffer to calculate dynamic score

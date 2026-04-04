@@ -257,51 +257,42 @@ class ParsedUrl {
     }
 };
 
-inline LinkTierList generateTier(float score) {
-    float static_score = 1 - score;
-    /*
-    Adjust probabilities as needed
-    Current probabilities are:
-    S-tier: 35%
-    A-tier: 25%
-    B-tier: 20%
-    C-tier: 15%
-    D-tier: 5%
-    */
-    if (static_score < .35f) {
-        return LinkTierList::S_tier;
-    }
-    if (static_score < .60f) {
-        return LinkTierList::A_tier;
-    }
-    if (static_score < 80) {
-        return LinkTierList::B_tier;
-    }
-    if (static_score < 95) {
-        return LinkTierList::C_tier;
-    }
-    return LinkTierList::D_tier;
-}
-
-inline LinkTierList generateRandomTier() {
-    int random_int = std::rand() % static_cast<int>(LinkTierList::Valid_Count);
-
-    LinkTierList random_link = static_cast<LinkTierList>(random_int);
-
-    switch (random_link) {
-    case LinkTierList::S_tier:
-        return LinkTierList::S_tier;
-    case LinkTierList::A_tier:
-        return LinkTierList::A_tier;
-    case LinkTierList::B_tier:
-        return LinkTierList::B_tier;
-    case LinkTierList::C_tier:
-        return LinkTierList::C_tier;
-    case LinkTierList::D_tier:
-        return LinkTierList::D_tier;
-    default:
+inline LinkTierList generatePrecrawlTier(uint32_t score) {
+    if (score < static_cast<uint32_t>(0.05f * MAX_LINKDATA_SCORE)) {
         return LinkTierList::Discard;
     }
+    if (score < static_cast<uint32_t>(0.35f * MAX_LINKDATA_SCORE)) {
+        return LinkTierList::D_tier;
+    }
+    if (score < static_cast<uint32_t>(0.60f * MAX_LINKDATA_SCORE)) {
+        return LinkTierList::C_tier;
+    }
+    if (score < static_cast<uint32_t>(0.80f * MAX_LINKDATA_SCORE)) {
+        return LinkTierList::B_tier;
+    }
+    if (score < static_cast<uint32_t>(0.95f * MAX_LINKDATA_SCORE)) {
+        return LinkTierList::A_tier;
+    }
+    return LinkTierList::S_tier;
+}
+
+inline LinkTierList generatePostcrawlTier(uint32_t score) {
+    if (score < static_cast<uint32_t>(0.05f * MAX_LINKDATA_SCORE)) {
+        return LinkTierList::Discard;
+    }
+    if (score < static_cast<uint32_t>(0.35f * MAX_LINKDATA_SCORE)) {
+        return LinkTierList::D_tier;
+    }
+    if (score < static_cast<uint32_t>(0.60f * MAX_LINKDATA_SCORE)) {
+        return LinkTierList::C_tier;
+    }
+    if (score < static_cast<uint32_t>(0.80f * MAX_LINKDATA_SCORE)) {
+        return LinkTierList::B_tier;
+    }
+    if (score < static_cast<uint32_t>(0.95f * MAX_LINKDATA_SCORE)) {
+        return LinkTierList::A_tier;
+    }
+    return LinkTierList::S_tier;
 }
 
 inline Self::string toString(const LinkTierList &tier) {
@@ -441,10 +432,16 @@ struct LinkData {
     LinkTierList getLinkTier() const {
 
         // TODO: this score is normalized, but we may not need that
-        return generateTier(score());
+        if (std::is_same_v<T, PreCrawlData>) {
+            return generatePrecrawlTier(score());
+        } else if (std::is_same_v<T, StaticRankingData>) {
+            return generatePostcrawlTier(score());
+        }
+        // If we get some random type, just return discard
+        return LinkTierList::Discard;
     }
 
-    float score() const {
+    uint32_t score() const {
         ParsedUrl url(link);
 
         // higher is worse
@@ -483,8 +480,7 @@ struct LinkData {
 
         // normalize over max precrawl score
         return calc_linkdata_score(url_length, tld_tier, resource_nest_measure, non_ascii_chars,
-                                   non_alphanum_chars, url.queries.size()) /
-                   MAX_LINKDATA_SCORE +
+                                   non_alphanum_chars, url.queries.size()) +
                data.score();
     }
 
@@ -590,13 +586,11 @@ struct StaticRankingData {
 
     uint16_t encodingSize() const { return sizeof(StaticRankingData); }
 
-    // TODO: fix this, currently random to test writing out across many tiers
     float score() const {
         return calc_postcrawl_score(dist_from_seed, has_robots_file, has_sitemap_file,
                                     HTML_to_words_ratio, unique_to_total_words_ratio,
                                     num_incoming_links, num_outgoing_links, title_relevance,
-                                    has_base_tag, title_length, desc_length) /
-               MAX_POSTCRAWL_SCORE;
+                                    has_base_tag, title_length, desc_length);
     }
 
     friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {

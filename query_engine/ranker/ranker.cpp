@@ -43,7 +43,7 @@ void *populate_helper(void *arg) {
 }
 
 QueryRanker::QueryRanker(const Self::string &query, uint16_t pool_size, uint16_t num_results)
-    : is_dead(false), THREAD_POOL_SIZE(pool_size), ranker_size(num_results) {
+    : is_dead(false), threads(pool_size), ranker_size(num_results) {
 
     TokenStream stream(query);
     Self::string token;
@@ -62,8 +62,7 @@ QueryRanker::QueryRanker(const Self::string &query, uint16_t pool_size, uint16_t
     because member function calls implicitly have 'this' ptr passed, which
     pthread doesn't know how to handle, hence this get around.
     */
-    Self::vector<pthread_t> threads(THREAD_POOL_SIZE);
-    for(uint16_t i = 0; i < THREAD_POOL_SIZE; ++i) {
+    for(uint16_t i = 0; i < threads.size(); ++i) {
         pthread_create(threads.data() + i, NULL, populate_helper, this);
     }
 
