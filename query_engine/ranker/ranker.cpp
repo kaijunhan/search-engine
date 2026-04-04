@@ -7,7 +7,6 @@ bool CalculateScore::operator()(const Self::UniquePtr<RankedDocument> &page1,
     return page1->score > page2->score;
 }
 
-
 void QueryRanker::populate() {
 
     while (!is_dead) {
@@ -15,7 +14,8 @@ void QueryRanker::populate() {
 
         while (!buffer.size()) {
             buffer_cv.wait(buffer_mutex);
-            if(is_dead) { // all threads that are sleeping and waiting should exit if ranker no longer live
+            if (is_dead) { // all threads that are sleeping and waiting should exit if ranker no
+                           // longer live
                 return;
             }
         }
@@ -27,10 +27,9 @@ void QueryRanker::populate() {
             std::move(matched_page));
         pq.push(std::move(result));
 
-        if(pq.size() > ranker_size) {
+        if (pq.size() > ranker_size) {
             pq.pop(); // this will maintain a pq of size ranker_size
         }
-
     }
 }
 
@@ -62,12 +61,10 @@ QueryRanker::QueryRanker(const Self::string &query, uint16_t pool_size, uint16_t
     because member function calls implicitly have 'this' ptr passed, which
     pthread doesn't know how to handle, hence this get around.
     */
-    for(uint16_t i = 0; i < threads.size(); ++i) {
+    for (uint16_t i = 0; i < threads.size(); ++i) {
         pthread_create(threads.data() + i, NULL, populate_helper, this);
     }
-
 }
-
 
 void QueryRanker::push_page(Self::UniquePtr<PageObject> &&page_ptr) {
     if (!is_dead) {
@@ -78,18 +75,16 @@ void QueryRanker::push_page(Self::UniquePtr<PageObject> &&page_ptr) {
     }
 }
 
+Self::vector<Self::UniquePtr<RankedDocument>> QueryRanker::get_results() {
 
-
-std::vector<Self::UniquePtr<RankedDocument>> QueryRanker::get_results() {
-
-    std::vector<Self::UniquePtr<RankedDocument>> results;
+    Self::vector<Self::UniquePtr<RankedDocument>> results;
     Self::LockGuard guard(buffer_mutex);
-    
+
     is_dead = true;
     buffer_cv.broadcast();
 
-    while(pq.size() > 0) {
-        results.emplace_back(std::move(pq.pop()));
+    while (pq.size() > 0) {
+        results.emplaceBack(std::move(pq.pop()));
     }
 
     return results;

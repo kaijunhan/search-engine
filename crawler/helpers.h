@@ -99,15 +99,20 @@ inline Self::HashTable<Self::string, bool> parseBanListFile(const Self::string &
     int count = 0;
 
     while (fgets(s.data(), buffer_size, f)) {
-        size_t len = std::strlen(s.cstr());
+        size_t len = std::strlen(s.data()); // use data() not cstr()
         if (len > 0 && s[len - 1] == '\n') {
             --len;
         }
-        s.resize(len);
-        if (s.empty()) {
+        if (len == 0)
+            continue;
+
+        Self::string entry(s.data(), len);
+        if (entry.empty()) {
             continue;
         }
-        ban_list[s] = true;
+        SPDLOG_INFO("[main] added {} to banned domains", entry.cstr());
+        ban_list[entry] = true;
+        count++;
     }
 
     fclose(f);

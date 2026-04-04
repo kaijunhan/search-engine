@@ -33,6 +33,9 @@ while [[ "$#" -gt 0 ]]; do
     shift
 done
 
+[ ! -f "$BANNED" ] && { echo "Ban list file $BANNED does not exist."; exit 1; }
+BANNED=$(realpath "$BANNED")
+
 if [[ "$MULTI" == 1 ]]; then
     FOLDER0="./storage/working0/"
     FOLDER1="./storage/working1/"

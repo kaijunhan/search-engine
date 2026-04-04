@@ -74,13 +74,23 @@ void *workerThread(void *arg) {
             int remote_links = 0;
             int discarded = 0;
             for (const auto &link_to_explore : parser.links) {
-                auto link_data = DiscoveredLink{
-                    {static_cast<uint8_t>(curr.link.data.dist_from_seed + 1)}, link_to_explore.URL};
+                auto link_data =
+                    DiscoveredLink{{static_cast<uint8_t>(curr.link.data.dist_from_seed + 1)},
+                                   std::move(link_to_explore.URL)};
                 const auto hostname = link_data.getHostname();
                 if (shared.banned_domain_list.Find(hostname) != nullptr) {
+                    SPDLOG_DEBUG("[thread {}] banned domain: [{}]", tid, link_data.link.cstr());
                     discarded++;
                     continue;
                 }
+                const auto tier = link_data.getLinkTier();
+                if (tier == LinkTierList::Discard) {
+                    SPDLOG_DEBUG("[thread {}] discarded [{}]", tid, link_data.link.cstr());
+                    discarded++;
+                    continue;
+                }
+                SPDLOG_DEBUG("[thread {}] [{}]: tier {}", tid, link_data.link.cstr(),
+                             toString(tier).cstr());
                 if (!shared.selection_queues.isLocal(hostname)) {
                     shared.selection_queues.insertRemote(std::move(link_data));
                     remote_links++;
@@ -88,16 +98,11 @@ void *workerThread(void *arg) {
                 }
                 {
                     Self::LockGuard guard(shared.frontier_bloom_mutex);
-                    if (shared.frontier_bloom_filter.contains(link_to_explore.URL)) {
+                    if (shared.frontier_bloom_filter.contains(link_data.link)) {
                         bloom_hits++;
                         continue;
                     }
-                    shared.frontier_bloom_filter.insert(link_to_explore.URL);
-                }
-                const auto tier = link_data.getLinkTier();
-                if (tier == LinkTierList::Discard) {
-                    discarded++;
-                    continue;
+                    shared.frontier_bloom_filter.insert(link_data.link);
                 }
                 shared.frontier_store.insert(link_data, tier);
                 new_links++;
