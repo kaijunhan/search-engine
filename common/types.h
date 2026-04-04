@@ -130,12 +130,11 @@ inline float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier,
     // TODO: PLEASE SANITY CHECK THIS CALCULATION AS WELL
     return std::max(
         0.0f,
-        (URL_LENGTH_WEIGHT * ((MAX_URL_LENGTH_ALLOWED - url_length) / MAX_URL_LENGTH_ALLOWED) +
+        (URL_LENGTH_WEIGHT * ((MAX_URL_LENGTH_ALLOWED - url_length)) +
          TLD_TIER_WEIGHT *
-             ((static_cast<float>(LinkTierList::Valid_Count) - static_cast<uint8_t>(tld_tier)) /
-              static_cast<uint8_t>(LinkTierList::Valid_Count)) +
+             ((static_cast<float>(LinkTierList::Valid_Count) - static_cast<uint8_t>(tld_tier))) +
          RESOURCE_NEST_WEIGHT *
-             ((MAX_NESTING_ALLOWED - resource_nest_measure) / MAX_NESTING_ALLOWED) +
+             ((MAX_NESTING_ALLOWED - resource_nest_measure)) +
          NON_ALPHANUM_WEIGHT * non_alphanum_chars + NON_ASCII_WEIGHT * non_ascii_chars +
          QUERY_SIZE_WEIGHT * query_size));
 }
@@ -145,7 +144,7 @@ inline float calc_postcrawl_score(uint8_t dist_from_seed, bool has_robots, bool 
                                   float HTML_to_words, float unique_to_total, uint16_t num_incoming,
                                   uint16_t num_outgoing, float relevance, bool base,
                                   uint8_t title_length, uint8_t desc_length) {
-    return (POST_SEEDLIST_WEIGHT * ((MAX_DIST_ALLOWED - dist_from_seed) / MAX_DIST_ALLOWED) +
+    return (POST_SEEDLIST_WEIGHT * ((MAX_DIST_ALLOWED - dist_from_seed)) +
             ROBOTS_WEIGHT * has_robots + SITEMAP_WEIGHT * has_sitemap +
             HTML_WORDS_WEIGHT * HTML_to_words + UNIQUE_TOTAL_WEIGHT * unique_to_total +
             NUM_INCOMING_WEIGHT * num_incoming + NUM_OUTGOING_WEIGHT * num_outgoing +
@@ -154,7 +153,7 @@ inline float calc_postcrawl_score(uint8_t dist_from_seed, bool has_robots, bool 
 }
 
 const float MAX_LINKDATA_SCORE = calc_linkdata_score(0, LinkTierList::S_tier, 0, 0, 0, 0);
-const float MAX_PRECRAWL_SCORE = 1;
+const float MAX_PRECRAWL_SCORE = PRE_SEEDLIST_WEIGHT * MAX_DIST_ALLOWED; //seed list distance = 0
 
 // TODO: fix the magic numbers according to constants that are reflective of real world scenario
 const float MAX_POSTCRAWL_SCORE =
@@ -258,38 +257,38 @@ class ParsedUrl {
 };
 
 inline LinkTierList generatePrecrawlTier(uint32_t score) {
-    if (score < static_cast<uint32_t>(0.05f * MAX_LINKDATA_SCORE)) {
+    if (score < static_cast<uint32_t>(0.05f * MAX_LINKDATA_SCORE + MAX_PRECRAWL_SCORE)) {
         return LinkTierList::Discard;
     }
-    if (score < static_cast<uint32_t>(0.35f * MAX_LINKDATA_SCORE)) {
+    if (score < static_cast<uint32_t>(0.35f * MAX_LINKDATA_SCORE + MAX_PRECRAWL_SCORE)) {
         return LinkTierList::D_tier;
     }
-    if (score < static_cast<uint32_t>(0.60f * MAX_LINKDATA_SCORE)) {
+    if (score < static_cast<uint32_t>(0.60f * MAX_LINKDATA_SCORE + MAX_PRECRAWL_SCORE)) {
         return LinkTierList::C_tier;
     }
-    if (score < static_cast<uint32_t>(0.80f * MAX_LINKDATA_SCORE)) {
+    if (score < static_cast<uint32_t>(0.80f * MAX_LINKDATA_SCORE + MAX_PRECRAWL_SCORE)) {
         return LinkTierList::B_tier;
     }
-    if (score < static_cast<uint32_t>(0.95f * MAX_LINKDATA_SCORE)) {
+    if (score < static_cast<uint32_t>(0.95f * MAX_LINKDATA_SCORE + MAX_PRECRAWL_SCORE)) {
         return LinkTierList::A_tier;
     }
     return LinkTierList::S_tier;
 }
 
 inline LinkTierList generatePostcrawlTier(uint32_t score) {
-    if (score < static_cast<uint32_t>(0.05f * MAX_LINKDATA_SCORE)) {
+    if (score < static_cast<uint32_t>(0.05f * MAX_LINKDATA_SCORE + MAX_POSTCRAWL_SCORE)) {
         return LinkTierList::Discard;
     }
-    if (score < static_cast<uint32_t>(0.35f * MAX_LINKDATA_SCORE)) {
+    if (score < static_cast<uint32_t>(0.35f * MAX_LINKDATA_SCORE + MAX_POSTCRAWL_SCORE)) {
         return LinkTierList::D_tier;
     }
-    if (score < static_cast<uint32_t>(0.60f * MAX_LINKDATA_SCORE)) {
+    if (score < static_cast<uint32_t>(0.60f * MAX_LINKDATA_SCORE + MAX_POSTCRAWL_SCORE)) {
         return LinkTierList::C_tier;
     }
-    if (score < static_cast<uint32_t>(0.80f * MAX_LINKDATA_SCORE)) {
+    if (score < static_cast<uint32_t>(0.80f * MAX_LINKDATA_SCORE + MAX_POSTCRAWL_SCORE)) {
         return LinkTierList::B_tier;
     }
-    if (score < static_cast<uint32_t>(0.95f * MAX_LINKDATA_SCORE)) {
+    if (score < static_cast<uint32_t>(0.95f * MAX_LINKDATA_SCORE + MAX_POSTCRAWL_SCORE)) {
         return LinkTierList::A_tier;
     }
     return LinkTierList::S_tier;
