@@ -60,71 +60,68 @@ enum class TokenType : char {
 };
 
 using DomainTierTable = Self::HashTable<Self::string_view, LinkTierList>;
-inline DomainTierTable makeDomainTierTable() {
-    static DomainTierTable table(
-        [](const Self::string_view &a, const Self::string_view &b) { return a == b; },
-        [](const Self::string_view &key) { return strHash(key); }, 128);
+inline const DomainTierTable &getDomainTierTable() {
+    static DomainTierTable table = []() {
+        DomainTierTable t(
+            [](const Self::string_view &a, const Self::string_view &b) { return a == b; },
+            [](const Self::string_view &key) { return strHash(key); }, 128);
 
-    // TODO: add more domains to their tiers
-    table[".gov"] = LinkTierList::S_tier;
-    table[".edu"] = LinkTierList::S_tier;
-    table[".int"] = LinkTierList::S_tier;
-    table[".mil"] = LinkTierList::S_tier;
+        t[".gov"] = LinkTierList::S_tier;
+        t[".edu"] = LinkTierList::S_tier;
+        t[".int"] = LinkTierList::S_tier;
+        t[".mil"] = LinkTierList::S_tier;
+        t[".ac.uk"] = LinkTierList::S_tier;
+        t[".ac.au"] = LinkTierList::S_tier;
 
-    table[".org"] = LinkTierList::A_tier;
-    table[".net"] = LinkTierList::A_tier;
-    table[".com"] = LinkTierList::A_tier;
-    table[".uk"] = LinkTierList::A_tier;
-    table[".ca"] = LinkTierList::A_tier;
-    table[".au"] = LinkTierList::A_tier;
-    table[".de"] = LinkTierList::A_tier;
-    table[".fr"] = LinkTierList::A_tier;
-    table[".jp"] = LinkTierList::A_tier;
-    table[".ch"] = LinkTierList::A_tier;
-    table[".nl"] = LinkTierList::A_tier;
-    table[".se"] = LinkTierList::A_tier;
+        t[".com"] = LinkTierList::A_tier;
+        t[".org"] = LinkTierList::A_tier;
+        t[".net"] = LinkTierList::A_tier;
+        t[".uk"] = LinkTierList::A_tier;
+        t[".ca"] = LinkTierList::A_tier;
+        t[".au"] = LinkTierList::A_tier;
+        t[".us"] = LinkTierList::A_tier;
+        t[".nz"] = LinkTierList::A_tier;
+        t[".ie"] = LinkTierList::A_tier;
+        t[".co.uk"] = LinkTierList::A_tier;
+        t[".com.au"] = LinkTierList::A_tier;
+        t[".co.nz"] = LinkTierList::A_tier;
 
-    table[".io"] = LinkTierList::B_tier;
-    table[".co"] = LinkTierList::B_tier;
-    table[".us"] = LinkTierList::B_tier;
-    table[".in"] = LinkTierList::B_tier;
-    table[".br"] = LinkTierList::B_tier;
-    table[".mx"] = LinkTierList::B_tier;
-    table[".cn"] = LinkTierList::B_tier;
-    table[".ru"] = LinkTierList::B_tier;
-    table[".za"] = LinkTierList::B_tier;
+        t[".io"] = LinkTierList::B_tier;
+        t[".co"] = LinkTierList::B_tier;
+        t[".dev"] = LinkTierList::B_tier;
+        t[".app"] = LinkTierList::B_tier;
+        t[".ai"] = LinkTierList::B_tier;
 
-    table[".info"] = LinkTierList::C_tier;
-    table[".biz"] = LinkTierList::C_tier;
-    table[".online"] = LinkTierList::C_tier;
-    table[".site"] = LinkTierList::C_tier;
-    table[".tech"] = LinkTierList::C_tier;
-    table[".store"] = LinkTierList::C_tier;
-    table[".xyz"] = LinkTierList::C_tier;
-    table[".top"] = LinkTierList::C_tier;
+        t[".info"] = LinkTierList::C_tier;
+        t[".biz"] = LinkTierList::C_tier;
+        t[".online"] = LinkTierList::C_tier;
+        t[".site"] = LinkTierList::C_tier;
+        t[".tech"] = LinkTierList::C_tier;
+        t[".store"] = LinkTierList::C_tier;
+        t[".xyz"] = LinkTierList::C_tier;
+        t[".top"] = LinkTierList::C_tier;
+        t[".click"] = LinkTierList::C_tier;
+        t[".link"] = LinkTierList::C_tier;
 
-    table[".tk"] = LinkTierList::D_tier;
-    table[".ml"] = LinkTierList::D_tier;
-    table[".ga"] = LinkTierList::D_tier;
-    table[".cf"] = LinkTierList::D_tier;
-    table[".gq"] = LinkTierList::D_tier;
-
-    table.Optimize();
+        t.Optimize();
+        return t;
+    }();
     return table;
 }
-static const DomainTierTable domain_tier_table = makeDomainTierTable();
+static const DomainTierTable domain_tier_table = getDomainTierTable();
 
-inline LinkTierList get_domain_tierlist(const Self::string_view domain) {
+constexpr LinkTierList get_domain_tierlist(const Self::string_view domain) {
     auto it = domain_tier_table.Find(domain);
     if (it != nullptr) {
         return it->value;
     }
-    return LinkTierList::Discard;
+    // unknown TLDs are still crawled, but with lowest priority.
+    return LinkTierList::D_tier;
 }
 
-inline float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier,
-                                 uint8_t resource_nest_measure, uint8_t non_ascii_chars,
-                                 uint8_t non_alphanum_chars, uint8_t query_size) {
+constexpr float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier,
+                                    uint8_t resource_nest_measure, uint8_t non_ascii_chars,
+                                    uint8_t non_alphanum_chars, uint8_t query_size) {
 
     // Max taken because non_alphanum_chars can make score go negative
     // TODO: PLEASE SANITY CHECK THIS CALCULATION AS WELL
@@ -141,10 +138,10 @@ inline float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier,
 }
 
 // TODO: MAKE THIS FUNCTION CORRECT IN REGARDS TO WHETHER A VALUE BEING HIGHER IS WORSE/BETTER
-inline float calc_postcrawl_score(uint8_t dist_from_seed, bool has_robots, bool has_sitemap,
-                                  float HTML_to_words, float unique_to_total, uint16_t num_incoming,
-                                  uint16_t num_outgoing, float relevance, bool base,
-                                  uint8_t title_length, uint8_t desc_length) {
+constexpr float calc_postcrawl_score(uint8_t dist_from_seed, bool has_robots, bool has_sitemap,
+                                     float HTML_to_words, float unique_to_total,
+                                     uint16_t num_incoming, uint16_t num_outgoing, float relevance,
+                                     bool base, uint8_t title_length, uint8_t desc_length) {
     return (POST_SEEDLIST_WEIGHT * ((MAX_DIST_ALLOWED - dist_from_seed) / MAX_DIST_ALLOWED) +
             ROBOTS_WEIGHT * has_robots + SITEMAP_WEIGHT * has_sitemap +
             HTML_WORDS_WEIGHT * HTML_to_words + UNIQUE_TOTAL_WEIGHT * unique_to_total +
@@ -153,12 +150,24 @@ inline float calc_postcrawl_score(uint8_t dist_from_seed, bool has_robots, bool 
             DESC_TAG_WEIGHT * desc_length);
 }
 
-const float MAX_LINKDATA_SCORE = calc_linkdata_score(0, LinkTierList::S_tier, 0, 0, 0, 0);
-const float MAX_PRECRAWL_SCORE = 1;
+constexpr float MAX_LINKDATA_SCORE = calc_linkdata_score(0, LinkTierList::S_tier, 0, 0, 0, 0);
+constexpr float MAX_PRECRAWL_SCORE = 1;
 
 // TODO: fix the magic numbers according to constants that are reflective of real world scenario
-const float MAX_POSTCRAWL_SCORE =
+constexpr float MAX_POSTCRAWL_SCORE =
     calc_postcrawl_score(0, true, true, 0, 1, UINT16_MAX, UINT16_MAX, 10000, true, 0, 255);
+
+/*
+Adjust probabilities as needed
+Current probabilities are:
+S-tier: 35%
+A-tier: 25%
+B-tier: 20%
+C-tier: 15%
+D-tier: 5%
+*/
+constexpr float tier_distribution[static_cast<int>(LinkTierList::Valid_Count)] = {0.35, 0.25, 0.20,
+                                                                                  0.15, 0.05};
 
 class ParsedUrl {
   public:

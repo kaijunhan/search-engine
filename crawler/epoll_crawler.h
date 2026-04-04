@@ -99,7 +99,7 @@ class EpollCrawler : public EpollLoop<DefaultFdType> {
   private:
     static constexpr int redirect_limit = 5;
     static constexpr auto num_file_extensions = 64;
-    static constexpr auto longest_ext = 6;
+    static constexpr auto longest_ext = 8;
     SelectionQueues &selection_queues;     // to pull connections from
     EPollCrawlResultQueues &result_queues; // to push results to
     DNSCache &dns_cache;                   // to cache lookups

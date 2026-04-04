@@ -44,6 +44,7 @@ int main(int argc, char *argv[]) {
         ("s,seed", "Seed list filepath", cxxopts::value<std::string>()->default_value(""))
         ("n,number", "Number of links total for this machine", cxxopts::value<uint32_t>())
         ("m,machine", "Machine number of this process", cxxopts::value<int>())
+        ("b,banned", "List of banned domains", cxxopts::value<std::string>()->default_value(""))
         ("H,hosts", "Hosts file (host:port per line, line N = machine N)", cxxopts::value<std::string>()->default_value(""))
     ;
     // clang-format on
@@ -57,6 +58,7 @@ int main(int argc, char *argv[]) {
     const auto seed_list = result["seed"].as<std::string>();
     const auto total_num_links = result["number"].as<uint32_t>();
     const auto machine_id = result["machine"].as<int>();
+    const auto banned_list = result["banned"].as<std::string>();
     const auto hosts_file = result["hosts"].as<std::string>();
 
     auto hosts = parseHostFile(hosts_file, machine_id);
@@ -79,6 +81,7 @@ int main(int argc, char *argv[]) {
         .checkpoint_manager = {config.working_folder, config},
         .result_queues = EPollCrawlResultQueues(),
         .dns_cache = DNSCache(),
+        .banned_domain_list = parseBanListFile(banned_list),
     };
 
     if (!seed_list.empty() && fileExists(seed_list.c_str())) {
@@ -94,14 +97,37 @@ int main(int argc, char *argv[]) {
         if (batch == 0) {
             return false; // nothing in frontier store
         }
-        for (uint64_t j = 0; j < batch; ++j) {
-            auto data =
-                state.frontier_store.get(generateRandomTier()); // TODO: this might be inefficient
-                                                                // if there are not enough links
-            if (!data.has_value()) {
+        static constexpr auto num_tiers = static_cast<int>(LinkTierList::Valid_Count);
+        uint32_t distribution[num_tiers] = {};
+        size_t available[num_tiers] = {};
+        size_t remaining = batch;
+
+        // use weighted distribution
+        for (int i = 0; i < num_tiers; ++i) {
+            const auto weighted = static_cast<size_t>(batch * tier_distribution[i]);
+            available[i] = state.frontier_store.size(static_cast<LinkTierList>(i));
+            const auto take = min(weighted, available[i]);
+            distribution[i] = static_cast<uint32_t>(take);
+            remaining -= take;
+        }
+
+        // distribute remaining budget in tier priority
+        for (int i = 0; i < num_tiers && remaining > 0; ++i) {
+            const auto space = available[i] - distribution[i];
+            if (space == 0) {
                 continue;
             }
-            state.selection_queues.insert(std::move(data.value()));
+            const auto take = min(space, remaining);
+            distribution[i] += static_cast<uint32_t>(take);
+            remaining -= take;
+        }
+        assert(remaining == 0);
+        for (int i = 0; i < num_tiers; ++i) {
+            for (int j = 0; j < distribution[i]; ++j) {
+                auto data = state.frontier_store.get(static_cast<LinkTierList>(i));
+                assert(data.has_value());
+                state.selection_queues.insert(std::move(data.value()));
+            }
         }
         SPDLOG_INFO("[main] refill complete");
         return true;
@@ -208,7 +234,7 @@ int main(int argc, char *argv[]) {
             break;
         }
         if (should_refill) {
-            SPDLOG_INFO("[main] received Refill signal");
+            SPDLOG_INFO("[main] received refill signal");
             bool refill_succeeded = false;
             for (int i = 0; i < max_refill_retries; ++i) {
                 if (refillSelectionQueues()) {

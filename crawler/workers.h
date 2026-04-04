@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BloomFilter.h"
+#include "HashTable.h"
 #include "checkpoint_manager.h"
 #include "dns_cache.h"
 #include "epoll_crawler.h"
@@ -27,6 +28,8 @@ struct SharedState {
     alignas(64) EPollCrawlResultQueues result_queues;
 
     alignas(64) DNSCache dns_cache;
+
+    const Self::HashTable<Self::string, bool> banned_domain_list;
 };
 
 //////////////////////////  worker threads //////////////////////////////////

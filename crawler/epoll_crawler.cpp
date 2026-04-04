@@ -146,7 +146,8 @@ void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int r
     bool is_ssl = discovered_link.link[4] == 's';
     ParsedUrl URL(discovered_link.link);
     if (!URL.valid || isBanned(URL)) {
-        SPDLOG_DEBUG("[EpollCrawler] skip invalid/banned url={}", discovered_link.link.cstr());
+        SPDLOG_DEBUG("[EpollCrawler] skip invalid url or banned resource: [{}]",
+                     discovered_link.link.cstr());
         return;
     }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BloomFilter.h"
+#include "HashTable.h"
 #include "IPC.h"
 #include "frontier/frontier_store.h"
 #include <spdlog/spdlog.h>
@@ -80,4 +81,37 @@ inline Self::vector<PeerInfo> parseHostFile(const Self::string &hosts_file, cons
         }
     }
     return hosts;
+}
+
+inline Self::HashTable<Self::string, bool> parseBanListFile(const Self::string &file) {
+    Self::HashTable<Self::string, bool> ban_list(
+        [](const Self::string &a, const Self::string &b) { return a == b; },
+        [](const Self::string &key) { return strHash(key); }, 256);
+
+    FILE *f = fopen(file.cstr(), "r");
+    if (!f) {
+        SPDLOG_ERROR("[main] failed to open ban list file: {}", file.cstr());
+        return ban_list;
+    }
+
+    constexpr auto buffer_size = 1024;
+    Self::string s(buffer_size);
+    int count = 0;
+
+    while (fgets(s.data(), buffer_size, f)) {
+        size_t len = std::strlen(s.cstr());
+        if (len > 0 && s[len - 1] == '\n') {
+            --len;
+        }
+        s.resize(len);
+        if (s.empty()) {
+            continue;
+        }
+        ban_list[s] = true;
+    }
+
+    fclose(f);
+    SPDLOG_INFO("[main] loaded {} banned domains", count);
+    ban_list.Optimize(2);
+    return ban_list;
 }

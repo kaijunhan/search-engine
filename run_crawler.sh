@@ -18,6 +18,8 @@ FORCE_REBUILD=0
 MULTI=0
 DEBUG=0
 
+BANNED="./storage/banned.txt"
+
 while [[ "$#" -gt 0 ]]; do
     case $1 in
         -r) FORCE_REBUILD=1 ;;
@@ -95,9 +97,9 @@ make -j 4 crawl
 
 if [[ "$MULTI" == 1 ]]; then
     pids=()
-    ./crawl --folder "$FOLDER0" --seed "$SEED0" --number "$NUMBER" --machine 0 --hosts "$HOSTS0" > ../crawler_output0.txt 2>&1 & pids+=($!)
-    ./crawl --folder "$FOLDER1" --seed "$SEED1" --number "$NUMBER" --machine 1 --hosts "$HOSTS1" > ../crawler_output1.txt 2>&1 & pids+=($!)
-    ./crawl --folder "$FOLDER2" --seed "$SEED2" --number "$NUMBER" --machine 2 --hosts "$HOSTS2" > ../crawler_output2.txt 2>&1 & pids+=($!)
+    ./crawl --folder "$FOLDER0" --seed "$SEED0" --number "$NUMBER" --machine 0 --hosts "$HOSTS0" --banned "$BANNED" > ../crawler_output0.txt 2>&1 & pids+=($!)
+    ./crawl --folder "$FOLDER1" --seed "$SEED1" --number "$NUMBER" --machine 1 --hosts "$HOSTS1" --banned "$BANNED" > ../crawler_output1.txt 2>&1 & pids+=($!)
+    ./crawl --folder "$FOLDER2" --seed "$SEED2" --number "$NUMBER" --machine 2 --hosts "$HOSTS2" --banned "$BANNED" > ../crawler_output2.txt 2>&1 & pids+=($!)
 
     all_ok=1
     for pid in "${pids[@]}"; do
@@ -113,8 +115,8 @@ if [[ "$MULTI" == 1 ]]; then
     fi
 else
     if [[ "$DEBUG" == 1 ]]; then
-        ./crawl --folder "$FOLDER" --seed "$SEED" --number "$NUMBER" --machine 0 --hosts "$HOSTS"
+        ./crawl --folder "$FOLDER" --seed "$SEED" --number "$NUMBER" --machine 0 --hosts "$HOSTS" --banned "$BANNED" > ../crawler_output.txt 2>&1
     else
-        ./crawl --folder "$FOLDER" --seed "$SEED" --number "$NUMBER" --machine 0 --hosts "$HOSTS" > ../crawler_output.txt 2>&1
+        ./crawl --folder "$FOLDER" --seed "$SEED" --number "$NUMBER" --machine 0 --hosts "$HOSTS" --banned "$BANNED" > ../crawler_output.txt 2>&1
     fi
 fi

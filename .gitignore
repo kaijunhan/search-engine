@@ -6,4 +6,5 @@ testing/linux-tinyserver/server
 storage/*
 !storage/seed_list*.txt
 !storage/hosts*.txt
+!storage/banned.txt
 *output*.txt
