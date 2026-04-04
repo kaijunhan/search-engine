@@ -5,7 +5,8 @@
 #include "config.h" // for bloom_filter_fp_rate
 #include "disk_queue_viewer.h"
 #include "parsed_html_data.h"
-#include "spdlog/spdlog.h" //??
+#include "spdlog/spdlog.h" 
+#include <stdexcept>
 
 void *CheckpointManager::readerThread(void *arg) {
     auto *args = reinterpret_cast<ReaderThreadArgs *>(arg);
@@ -29,7 +30,6 @@ void *CheckpointManager::readerThread(void *arg) {
         }
         cm.tiered_queues->emplace(entry);
 
-        // todo: checkpoint periodically to save state of queue
     }
     shared.active_readers--;
 }
@@ -68,6 +68,7 @@ void *CheckpointManager::writerThread(void *arg) {
     auto &index_writer = cm.writers[tid].index;
     auto &writer_bloom = cm.writers[tid].curr_bloom;
     auto &checkpoint_indices = cm.writers[tid].checkpoint_indices;
+    auto &tier_name = cm.tier_folders[tid];
     delete args;
 
     SPDLOG_INFO("[writer thread {}] started", tid);
@@ -75,7 +76,6 @@ void *CheckpointManager::writerThread(void *arg) {
     // init bloom filter for checkpointing
     // bloom_filter_fp_rate is set in config.h
     //! what should num_bloom_obj be
-    // writer_bloom = Bloomfilter(num_bloom_obj, bloom_filter_fp_rate);
 
     // get and prep write folder
     Self::string path = cm.config.write_folder;
@@ -102,8 +102,8 @@ void *CheckpointManager::writerThread(void *arg) {
         // index writer insert 
         auto success = index_writer.insert(std::move(entry.data_view));
         if (!success) [[unlikely]] {
-            SPDLOG_ERROR("[checkpoint_manager]: failed to index [{}]", link.cstr());
-            continue; //! used to be return WorkerAction::Continue;
+            SPDLOG_ERROR("[checkpoint_manager]: failed to index [{}]", Self::string(link).cstr());
+            throw std::runtime_error(("IndexChunkWriter failed to index a link: " + Self::string(link)).cstr());
         }
         
         ++chunk_writer.num_links_in_chunk; //? do i handle this here
@@ -113,7 +113,7 @@ void *CheckpointManager::writerThread(void *arg) {
 
             auto chunk_num = chunk_writer.curr_chunk_num;
             // chunk is full - save state of curr bloom and checkpoint indices, before writing to disk
-            chunk_writer.save(); // this will reset and increment the local variables of chunk writer
+            chunk_writer.save(cm.config.write_folder, tier_name); // this will reset and increment the local variables of chunk writer
 
             // path to write to
             const auto curr_folder = path + "/" + cm.tier_folders[tid] + "/" + Self::to_string(chunk_num); 
@@ -148,31 +148,6 @@ void *CheckpointManager::writerThread(void *arg) {
 }
 
 /**
-vector<ChunkWriters>
-    struct alignas(64) ChunkWriters {
-        IndexChunkWriter index;
-        uint16_t curr_chunk_num; // curr index chunk number to write out
-
-        bool was_force_saved;
-
-        ChunkWriters(const Self::string &folder, uint32_t expected_num_links)
-            : index(expected_num_links), curr_chunk_num(0), was_force_saved(false) {}
-    };
-
-old way: vector<ChunkWriters> is the size of the number of tiers
-every thread that he spins up - as many as he wants
-each crawler thread would find out like which tier this page belongs to
-then it will index into the correct chunkwriter
-and then it will ask the chunkwriter to write out for it
-
-5 instances of chunk writers, N threads will update the chunk
-
-
 new way:
-5 threads will spin up a new chunk writer
-5 threads, 5 chunk writers - reuse as necessary
-N chunks
-
-writerThreadArg has arg for Chunk Writer, which is specified in main
-
+5 threads will each have its own chunk writer and reuse it as necessary 
  */

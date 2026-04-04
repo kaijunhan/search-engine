@@ -1,19 +1,18 @@
-#include "disk_queue_viewer.h"
 #include "index_threads.h"
 #include "config.h"
+
+#include <cassert>
+#include <chrono>
 #include <csignal>
 #include <cstdint>
 #include <cstdlib>
 #include <ctime>
-#include <cxxopts.hpp>
-#include <dirent.h>
 #include <iostream>
-#include <netdb.h>
-#include <netinet/in.h>
-#include <poll.h>
-#include <spdlog/spdlog.h>
 #include <string>
-#include <sys/socket.h>
+
+#include <cxxopts.hpp>
+#include <pthread.h>
+#include <spdlog/spdlog.h>
 
 using namespace std;
 using namespace Self;
@@ -125,32 +124,6 @@ int main(int argc, char *argv[]) {
 }
 
 /**
- *  thread: get a page from the file to index (reading disk_queue_viewer) - building the data
- structures that it needs to keep track for the index
- *  per bucket (x4-5):
- *  std::atomic<uint32_t> next_filenum = 0; auto index = next_filenum.fetch_add(1,
-std::m_o_release)
-*    DiskQueueViewer<ParsedHTMLDataView> viewer(getfilename(index));
-* auto next_page = viewer.next();
-* cm.insert(next_page); // this is thread-safe
- *  when there is a write to disk for any index chunk, you record file numbers that you've read?
- *  crash
- * thread 1,3,5,7,8 -> does a write
- * thread 2,4,6,9,12
-*
-tierS: 5 6 3 2
-tierA: 6 6 4 3
-   5 6 3 2
-
-file no. inside a bucket - 1   2   3   4   5   6
-thread 1 has read and built the index (by build = write finished) 2,3,5
-crash
-restart from 1?
-// txn - thread 1 would not be able to write
-fecth_add(next_filenum) -> we
-// have a set of file nums that we've written
-// each thread can check the set before you read
-
 read_folder
     num buckets x folders
         file1
@@ -160,8 +133,15 @@ read_folder
 
 write_folder
     S_tier/
-        0/ - represent an index chunk
-            anchor, regular_dict, links
+        - metadata
+            - bloom0x.dat
+            - read_indices0x.dat
+            - bloom0x+1.dat
+            -read_indices0x+1.dat
+        0/
+            - anchor_text.dat
+            - dict.dat
+            - links.dat
         1/
         2/
         3/

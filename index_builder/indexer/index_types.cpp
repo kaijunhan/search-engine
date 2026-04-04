@@ -29,9 +29,9 @@ void PostingList::insertPost(WordPosition pos, DocumentNumber curr_doc) {
 }
 
 void DocEndPostingList::insertDocEnd(WordPosition pos, DocumentNumber curr_doc) {
-    posts.emplaceBack(pos, curr_doc);
+    posts.pushBack({pos, curr_doc});
 }
 
 void AnchorTextPostingList::insertPost(WordPosition pos, uint8_t freq) {
-    posts.emplaceBack(pos, freq);
+    posts.pushBack({pos, freq});
 }
