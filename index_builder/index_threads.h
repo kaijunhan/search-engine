@@ -39,6 +39,7 @@
 
 //  * checkpointmanager should checkpoint periodically to save the state of the queue and what not
 
+<<<<<<< HEAD
 //  */
 // // void* CheckpointManager::readerThread(void *arg);
 
@@ -46,6 +47,14 @@
 //     int tid;
 //     SharedState &shared_state;
 //     ChunkWriters writer;
+=======
+struct WriterThreadArgs {
+    int tid;
+    SharedState &shared_state; // access chunkwriter from here
+
+    WriterThreadArgs(int t, SharedState &s) : tid(t), shared_state(s) {}
+};
+>>>>>>> 955350e189637d7167ef79940187f3bc98b5061d
 
 //     WriterThreadArgs(int t, SharedState &st, ChunkWriters &cw) : tid(t), shared_state(st),
 //     writer(cw) {}

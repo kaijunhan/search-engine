@@ -243,8 +243,13 @@
 //     size_t docPostingListBytes() const { return header_.doc_end_posting_list_bytes; }
 //     size_t fileSize() const { return file_size_; }
 //     size_t hashBlobBytes() const {
+<<<<<<< HEAD
 //         return file_size_ - sizeof(AnchorDictionaryDiskHeader) -
 //         header_.doc_end_posting_list_bytes;
+=======
+//         return file_size_ - sizeof(AnchorDictionaryDiskHeader) -
+//         header_.doc_end_posting_list_bytes;
+>>>>>>> 955350e189637d7167ef79940187f3bc98b5061d
 //     }
 
 //   private:

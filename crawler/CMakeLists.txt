@@ -1,4 +1,4 @@
-file(GLOB CRAWLER_SOURCES *.cpp)
+file(GLOB CRAWLER_SOURCES *.cpp *.h)
 
 add_subdirectory(frontier)
 add_subdirectory(html-parser)
@@ -20,7 +20,6 @@ target_link_libraries(crawler_lib
         html_parser
         frontier_queue
 )
-
 
 add_executable(crawl ${CRAWLER_SOURCES})
 

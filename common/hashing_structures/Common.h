@@ -1,8 +1,6 @@
 #pragma once
 // Common code used by the various hashing sample applications.
 
-// Nicole Hamilton  nham@umich.edu
-
 #include "../string_lib/StringLib.h"
 #include "../vector_lib/VectorLib.h"
 #include "HashTable.h"
@@ -15,6 +13,7 @@
 uint64_t strHash(const char *key);
 uint64_t strHash(const Self::string &key);
 uint64_t strHash(const Self::string_view key);
+uint64_t strHash(const Self::string_view key1, const Self::string_view key2);
 
 bool CompareEqual(const char *word1, const char *word2);
 bool CompareEqual(const Self::string &word1, const Self::string &word2);
