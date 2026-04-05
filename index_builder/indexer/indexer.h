@@ -3,8 +3,8 @@
 #include "HashTable.h"
 #include "StringLib.h"
 #include "index_types.h"
-#include "types.h"
 #include "parsed_html_data.h"
+#include "types.h"
 #include <cstdint>
 
 class IndexChunkWriter {
@@ -48,9 +48,10 @@ class IndexChunkWriter {
         StaticRankingData static_ranking;
 
         AccumulatedLinkData()
-            : anchor_phrases([](const Self::string_view &a, const Self::string_view &b) { return a == b; },
-                             [](const Self::string_view &key) { return strHash(key); },
-                             expected_anchor_phrases_per_link),
+            : anchor_phrases(
+                  [](const Self::string_view &a, const Self::string_view &b) { return a == b; },
+                  [](const Self::string_view &key) { return strHash(key); },
+                  expected_anchor_phrases_per_link),
               title(), description(), static_ranking() {}
     };
 
@@ -59,7 +60,8 @@ class IndexChunkWriter {
     Self::vector<Self::string_view> indexed_links;
     // stores links -> accumulated data
     Self::HashTable<Self::string_view, AccumulatedLinkData> accumulated_data;
-    // stores the hash of the concatenated "<to>\0<from>" of any anchor text inserted -> prevent duplication
+    // stores the hash of the concatenated "<to>\0<from>" of any anchor text inserted -> prevent
+    // duplication
     Self::HashTable<uint64_t, bool> anchor_text_check;
     // stores <page> : <num_incoming links>
     Self::HashTable<Self::string, uint32_t> num_links_to_page;
@@ -88,7 +90,6 @@ class IndexChunkWriter {
         }
         return key;
     }
-
 
     static Self::vector<Self::string> splitByNull(const Self::string &key) {
         Self::vector<Self::string> words;

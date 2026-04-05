@@ -3,10 +3,10 @@
 #include "StringLib.h"
 #include "VectorLib.h"
 #include "ranker.h"
+#include "smart_ptr.h"
 #include <atomic>
 #include <cstddef>
 #include <pthread.h>
-#include "smart_ptr.h"
 
 constexpr uint32_t MAX_RESULTS = 100;
 

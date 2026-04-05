@@ -1,5 +1,5 @@
-#include "index_threads.h"
 #include "config.h"
+#include "index_threads.h"
 
 #include <cassert>
 #include <chrono>
@@ -18,9 +18,8 @@ using namespace std;
 using namespace Self;
 
 /**
- * REQUIRES: read folder path and write folder path are specified and these folder paths do not have trailing / 
- * EFFECTS: builds the index and writes it out onto disk 
- * RETURNS: exit code 0 for success 
+ * REQUIRES: read folder path and write folder path are specified and these folder paths do not have
+ * trailing / EFFECTS: builds the index and writes it out onto disk RETURNS: exit code 0 for success
  */
 
 int main(int argc, char *argv[]) {
@@ -45,9 +44,9 @@ int main(int argc, char *argv[]) {
     }
 
     const auto read_folder = result["read"].as<std::string>();
-    const auto write_arg = result["write"].as<std::string>(); 
-    
-    // assert that the read and write folders do not 
+    const auto write_arg = result["write"].as<std::string>();
+
+    // assert that the read and write folders do not
     assert(!read_folder.empty() && read_folder.back() != '/');
     assert(!write_arg.empty() && write_arg.back() != '/');
 
@@ -61,13 +60,11 @@ int main(int argc, char *argv[]) {
     // Handle rare case when we want a small index to test, we might create too many otherwise
     auto cfg = IndexConfig(num_links_per_chunk, num_chunks, read_folder, write_folder);
 
-    SharedState state = {
-        .checkpoint_manager = CheckpointManager(cfg),
-        .active_readers = {num_reader_threads},
-        .active_writers = {num_writer_threads},
-        .mutex = {},
-        .cv = {}
-    };
+    SharedState state = {.checkpoint_manager = CheckpointManager(cfg),
+                         .active_readers = {num_reader_threads},
+                         .active_writers = {num_writer_threads},
+                         .mutex = {},
+                         .cv = {}};
 
     Self::LockGuard guard(state.mutex); // acquire mutex before initializing r/w threads
 
@@ -78,7 +75,8 @@ int main(int argc, char *argv[]) {
         pthread_create(reader_threads + i, NULL, CheckpointManager::readerThread, args);
     }
 
-    // Make writer threads for pulling from tiered queues, building index chunk and then writing it out to the a file in the correct tier folder
+    // Make writer threads for pulling from tiered queues, building index chunk and then writing it
+    // out to the a file in the correct tier folder
     pthread_t writer_threads[num_writer_threads];
     for (int i = 0; i < num_writer_threads; ++i) {
         auto *args = new WriterThreadArgs(i, state);
@@ -86,20 +84,22 @@ int main(int argc, char *argv[]) {
     }
 
     /**
-     * main loop spawns writer threads and waits for them to finish -> only join writers when all readers done (atomic int hits zero) and this writer has nothing to pull from its queue - atomic<int> for writers
+     * main loop spawns writer threads and waits for them to finish -> only join writers when all
+     * readers done (atomic int hits zero) and this writer has nothing to pull from its queue -
+     * atomic<int> for writers
      */
     SPDLOG_INFO("[main] all threads spawned, entering wait loop");
-    
-    // atomically release lock and go to sleep on cv 
-    while(state.active_readers  > 0 || state.active_writers > 0){
-        state.cv.wait(state.mutex); // last writer will be the one to wake this up 
+
+    // atomically release lock and go to sleep on cv
+    while (state.active_readers > 0 || state.active_writers > 0) {
+        state.cv.wait(state.mutex); // last writer will be the one to wake this up
     }
-    
+
     //////// graceful shutdown /////////
 
     // Shutdown reader and writer threads
     assert(state.active_readers == 0 && state.active_writers == 0);
-    
+
     for (int i = 0; i < num_reader_threads; ++i) {
         pthread_join(reader_threads[i], NULL);
         SPDLOG_INFO("[main] reader thread {} joined", i);
@@ -114,8 +114,8 @@ int main(int argc, char *argv[]) {
     state.checkpoint_manager.forceSave(force_save_percentage);
 
     auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-                        std::chrono::steady_clock::now() - start)
-                        .count();
+                       std::chrono::steady_clock::now() - start)
+                       .count();
 
     SPDLOG_INFO("[main] done, took: {}s", elapsed / 1000.0);
     state.checkpoint_manager.printStats();

@@ -2,8 +2,8 @@
 #include "ConstraintSolver.h"
 #include "helpers.h"
 #include <algorithm>
-#include <unistd.h>
 #include <spdlog/spdlog.h>
+#include <unistd.h>
 
 void *worker_thread(void *arg) {
     auto *state = reinterpret_cast<SharedState *>(arg);
@@ -24,7 +24,8 @@ void *worker_thread(void *arg) {
         }
 
         const Self::string &chunk_path = (*state->chunk_paths)[chunk_idx];
-        SPDLOG_INFO("[worker] starting chunk={} query='{}'", chunk_path.cstr(), state->query->cstr());
+        SPDLOG_INFO("[worker] starting chunk={} query='{}'", chunk_path.cstr(),
+                    state->query->cstr());
 
         ConstraintSolver constraint_solver(*state->query, chunk_path);
         if (!constraint_solver.isValid()) {
@@ -33,7 +34,8 @@ void *worker_thread(void *arg) {
         }
 
         size_t local_match_count = 0;
-        while (Self::UniquePtr<PageObject> matching_document = constraint_solver.getNextDocument()) {
+        while (Self::UniquePtr<PageObject> matching_document =
+                   constraint_solver.getNextDocument()) {
             local_match_count++;
             state->ranker->push_page(std::move(matching_document));
         }
@@ -43,7 +45,8 @@ void *worker_thread(void *arg) {
         state->total_matches += local_match_count;
         pthread_mutex_unlock(&state->state_mutex);
 
-        SPDLOG_INFO("[worker] finished chunk={} matched_docs={}", chunk_path.cstr(), local_match_count);
+        SPDLOG_INFO("[worker] finished chunk={} matched_docs={}", chunk_path.cstr(),
+                    local_match_count);
     }
 
     return nullptr;

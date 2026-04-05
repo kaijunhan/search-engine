@@ -22,11 +22,9 @@ int main(int argc, char **argv) {
     spdlog::set_level(spdlog::level::debug);
 
     cxxopts::Options options("QueryEngine", "Serves search queries over HTTP");
-    options.add_options()
-        ("h,help", "Print help")
-        ("p,port", "Port to listen on", cxxopts::value<int>())
-        ("r,rootdirectory", "root directory",
-        cxxopts::value<std::string>()->default_value("."));
+    options.add_options()("h,help", "Print help")("p,port", "Port to listen on",
+                                                  cxxopts::value<int>())(
+        "r,rootdirectory", "root directory", cxxopts::value<std::string>()->default_value("."));
 
     auto result = options.parse(argc, argv);
     if (result["help"].as<bool>()) {
@@ -58,13 +56,15 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    struct sockaddr_in listen_address {};
+    struct sockaddr_in listen_address{};
     listen_address.sin_family = AF_INET;
     listen_address.sin_port = htons(port);
     listen_address.sin_addr.s_addr = htonl(INADDR_ANY);
 
-    if (::bind(listen_socket, reinterpret_cast<sockaddr *>(&listen_address), sizeof(listen_address)) < 0) {
-        SPDLOG_ERROR("[main] bind() failed port={} errno={} err='{}'", port, errno, strerror(errno));
+    if (::bind(listen_socket, reinterpret_cast<sockaddr *>(&listen_address),
+               sizeof(listen_address)) < 0) {
+        SPDLOG_ERROR("[main] bind() failed port={} errno={} err='{}'", port, errno,
+                     strerror(errno));
         close(listen_socket);
         return 1;
     }
@@ -99,4 +99,4 @@ int main(int argc, char **argv) {
     return 0;
 }
 
-//TODO: do we need to handle query parameters in URL that limit num results. sort, filter, etc?
+// TODO: do we need to handle query parameters in URL that limit num results. sort, filter, etc?
