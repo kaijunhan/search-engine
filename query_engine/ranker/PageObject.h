@@ -14,6 +14,7 @@ class PageObject {
 
     uint32_t calculate_dynamic_score(const Self::string &query) const;
     uint32_t calculate_static_score() const;
+    float calculate_BM25_score(const Self::string &query) const;
 
   public:
     PageObject(const Self::SharedPtr<IndexChunkView> &chunk_view, DocumentNumber doc_num,

@@ -18,6 +18,50 @@ long bin_search(const Self::vector<uint32_t> &container, uint32_t target, bool l
     return look_before ? right : left;
 }
 
+/*
+D: document
+Q: query
+f: q's term frequency in document D
+|D|: length of document D in words
+avgdl: average document length
+k = [1.2, 2.0] (tuning parameter)
+b = [0.75] (tuning parameter)
+
+score(D, Q) = for each term q in Q:
+    IDF(q) * (f * (k + 1) / f + k * (1 - b + b * (|D| / avgdl))))
+
+ */
+float PageObject::calculate_BM25_score(const Self::string &query) const {
+    float score = 0.0f;
+    Self::vector<Self::string> terms = query.split(' ');
+    DictionaryView dict = index->getDictionaryView();
+
+    uint32_t total_num_docs = index->getLinksView().getNumUrls();
+    float avgdl = dict.getNumUniqueTokens() / (float)total_num_docs;
+    uint32_t doc_len = doc_end - doc_start;
+
+
+    for (auto &term : terms) {
+        std::optional<WordISR> isr = dict.openISR(term.data());
+        if (!isr.has_value()) {
+            continue;
+        }
+        uint32_t num_docs_with_term = isr->getNumOccurrences();
+        float IDF = std::log(total_num_docs / num_docs_with_term);
+
+        uint32_t term_freq_in_D = 0;
+        const WordView *view = isr->seek(doc_start);
+        while (view != nullptr && view->getStartLocation() < doc_end) {
+            ++term_freq_in_D;
+            view = isr->next();
+        }
+        score += IDF * ((term_freq_in_D * (k+1)) /
+                         (term_freq_in_D + k * (1-b + (b * (doc_len / avgdl)))));
+    }
+
+    return score;
+}
+
 uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
 
     /*
