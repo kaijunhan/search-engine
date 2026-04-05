@@ -108,7 +108,8 @@ void *handle_request(void *arg) {
         pthread_join(threads[i], nullptr);
     }
 
-    sleep(TIMELIMIT); // wait for ranker to finish processing pages
+    SPDLOG_INFO("[main] All worker threads joined, sleeping for {} seconds to let ranker finish up", TIMELIMIT);
+    sleep(TIMELIMIT);
     Self::vector<Self::UniquePtr<RankedDocument>> results = request_state.ranker->get_results();
 
     SPDLOG_INFO("[main] workers done successful tasks={} total_matches={} ranked_results={}",
