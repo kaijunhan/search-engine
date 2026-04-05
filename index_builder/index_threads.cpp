@@ -1,9 +1,8 @@
 #include "index_threads.h"
 #include "checkpoint_manager.h"
-#include "config.h" // for bloom_filter_fp_rate
 #include "disk_queue_viewer.h"
 #include "parsed_html_data.h"
-#include "spdlog/spdlog.h" 
+#include "spdlog/spdlog.h"
 #include <stdexcept>
 
 void *CheckpointManager::readerThread(void *arg) {
@@ -26,8 +25,8 @@ void *CheckpointManager::readerThread(void *arg) {
         if (!entry.has_value()) {
             break;
         }
-        cm.tiered_queues->emplace(entry);
-
+        cm.tiered_queues->push(
+            ReadData{tid, static_cast<int>(cm.read_indices[tid].index), std::move(entry.value())});
     }
     shared.active_readers--;
 }
@@ -42,10 +41,10 @@ void *CheckpointManager::readerThread(void *arg) {
    to see if there's already a corresponding link in there √
     - if the link passes the bloom filter and is saved into the index, make sure to update the
    thread-local read_indices in WriterThreadArgs and add it into the bloom filter
-    - upon a write of an index chunk -> write out the bloom filter to disk plus write out the array of
-    read indices
+    - upon a write of an index chunk -> write out the bloom filter to disk plus write out the array
+   of read indices
 
-    writer thread will write out a chunk (consisting of 3 files) to the following directory path 
+    writer thread will write out a chunk (consisting of 3 files) to the following directory path
     write_folder
     └── index folder
         └── tier_path folder
@@ -83,55 +82,63 @@ void *CheckpointManager::writerThread(void *arg) {
     }
 
     // keep looping as long as there are active readers or html data to pull off tiered_queues
-    while (shared.active_readers > 0 || cm.tiered_queues[tid].size()!=0) {
+    while (shared.active_readers > 0 || cm.tiered_queues[tid].size() != 0) {
         auto entry = cm.tiered_queues[tid].pull();
         auto &view = entry.data_view;
-        
+
         // check against bloom to see if there's a corresponding link
         auto &link = view.data.link;
         if (writer_bloom.contains(view.data.link)) { //! should be taking link i hope
-            continue; //* already in bloom, skip all this
+            continue;                                //* already in bloom, skip all this
         }
-        
+
         // not found in bloom
         writer_bloom.insert(view.data.link);
-        checkpoint_indices[entry.bucket_id].index = entry.read_index; 
+        checkpoint_indices[entry.bucket_id].index = entry.read_index;
 
-        // index writer insert 
+        // index writer insert
         auto success = index_writer.insert(std::move(entry.data_view));
         if (!success) [[unlikely]] {
             SPDLOG_ERROR("[checkpoint_manager]: failed to index [{}]", Self::string(link).cstr());
-            throw std::runtime_error(("IndexChunkWriter failed to index a link: " + Self::string(link)).cstr());
+            throw std::runtime_error(
+                ("IndexChunkWriter failed to index a link: " + Self::string(link)).cstr());
         }
-        
+
         ++chunk_writer.num_links_in_chunk; //? do i handle this here
-        
+
         // if full we write it out to disk
-        if (chunk_writer.num_links_in_chunk == cm.config.num_links_per_chunk ) [[unlikely]] { 
+        if (chunk_writer.num_links_in_chunk == cm.config.num_links_per_chunk) [[unlikely]] {
 
             auto chunk_num = chunk_writer.curr_chunk_num;
-            // chunk is full - save state of curr bloom and checkpoint indices, before writing to disk
-            chunk_writer.save(cm.config.write_folder, tier_name); // this will reset and increment the local variables of chunk writer
+            // chunk is full - save state of curr bloom and checkpoint indices, before writing to
+            // disk
+            chunk_writer.save(
+                cm.config.write_folder,
+                tier_name); // this will reset and increment the local variables of chunk writer
 
             // path to write to
-            const auto curr_folder = path + "/" + cm.tier_folders[tid] + "/" + Self::to_string(chunk_num); 
-            SPDLOG_INFO("[checkpoint_manager] writing chunk {} for tier [{}] to {}", chunk_num, tier_folders[tid].cstr(), curr_folder.cstr());
+            const auto curr_folder =
+                path + "/" + cm.tier_folders[tid] + "/" + Self::to_string(chunk_num);
+            SPDLOG_INFO("[checkpoint_manager] writing chunk {} for tier [{}] to {}", chunk_num,
+                        tier_folders[tid].cstr(), curr_folder.cstr());
 
             chunk_writer.index.write(curr_folder);
-            
-            // create folder first 
+
+            // create folder first
             cm.checkAndCreateFolder(curr_folder);
 
             // write to disk
-            SPDLOG_INFO("[checkpoint_manager] chunk {} for tier [{}] written, total chunks written: {} ", 
-                        chunk_num, tier_folders[tid].cstr());
+            SPDLOG_INFO(
+                "[checkpoint_manager] chunk {} for tier [{}] written, total chunks written: {} ",
+                chunk_num, tier_folders[tid].cstr());
 
             // reset the IndexChunkWriter for chunk_writer
             chunk_writer.index = IndexChunkWriter(chunk_writer.num_links_in_chunk);
 
-            // if the writer thread has already written out a specified number of chunks then it will quit 
+            // if the writer thread has already written out a specified number of chunks then it
+            // will quit
             if (chunk_num == cm.config.num_chunks - 1) [[unlikely]] {
-                break; 
+                break;
             }
         }
     }
@@ -139,7 +146,7 @@ void *CheckpointManager::writerThread(void *arg) {
     fclose(f);
 
     // if this is the last writer
-    if(shared.active_writers.fetch_sub(1) == 1){
+    if (shared.active_writers.fetch_sub(1) == 1) {
         Self::LockGuard guard(shared.mutex);
         shared.cv.broadcast(); // wake up main thread
     }
@@ -147,5 +154,5 @@ void *CheckpointManager::writerThread(void *arg) {
 
 /**
 new way:
-5 threads will each have its own chunk writer and reuse it as necessary 
+5 threads will each have its own chunk writer and reuse it as necessary
  */

@@ -14,14 +14,14 @@ target_include_directories(index_lib
 target_link_libraries(index
     PUBLIC
         common
-        crawler
+        crawler_lib
         indexer
 )
 
 target_link_libraries(index_lib
     PUBLIC
         common
-        crawler
+        crawler_lib
         indexer
 )
 

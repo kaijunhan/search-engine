@@ -1,3 +1,0 @@
-/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/_deps/spdlog-subbuild/CMakeFiles/spdlog-populate.dir
-/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/_deps/spdlog-subbuild/CMakeFiles/edit_cache.dir
-/Users/tessalee/Desktop/vscode_2/eecs498_search/search-engine/tests/_deps/spdlog-subbuild/CMakeFiles/rebuild_cache.dir

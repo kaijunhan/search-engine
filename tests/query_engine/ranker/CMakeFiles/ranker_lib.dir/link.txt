@@ -1,2 +1,0 @@
-/usr/bin/ar qc libranker_lib.a CMakeFiles/ranker_lib.dir/PageObject.cpp.o CMakeFiles/ranker_lib.dir/ranker.cpp.o
-/usr/bin/ranlib libranker_lib.a

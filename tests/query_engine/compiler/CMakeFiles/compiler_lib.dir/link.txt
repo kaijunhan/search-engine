@@ -1,2 +1,0 @@
-/usr/bin/ar qc libcompiler_lib.a CMakeFiles/compiler_lib.dir/Node.cpp.o CMakeFiles/compiler_lib.dir/QueryCompiler.cpp.o CMakeFiles/compiler_lib.dir/tokenstream.cpp.o
-/usr/bin/ranlib libcompiler_lib.a

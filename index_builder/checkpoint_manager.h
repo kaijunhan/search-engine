@@ -1,17 +1,21 @@
 #pragma once
 
+#include "BloomFilter.h"
 #include "StringLib.h"
 #include "circular_buffer.h"
 #include "index_config.h"
 #include "indexer/indexer.h"
 #include "parsed_html_data.h"
-#include "signals.h"
 #include "types.h"
-#include "BloomFilter.h"
 #include <arpa/inet.h>
 #include <cstdint>
 #include <dirent.h>
-// #include <spdlog/spdlog.h>
+
+struct ReadData {
+    int bucket_id;  // this is the reader thread tid
+    int read_index; // this is just the bucket read_index
+    ParsedHTMLDataView data_view;
+};
 
 struct alignas(64) BucketIndexNums {
     uint32_t index;
@@ -20,36 +24,35 @@ struct alignas(64) BucketIndexNums {
 struct alignas(64) ChunkWriters {
     bool was_force_saved;
 
-    uint16_t curr_chunk_num; // curr index chunk number to write out
-    uint32_t num_links_in_chunk; // number of links indexed for the chunk so far 
+    uint16_t curr_chunk_num;     // curr index chunk number to write out
+    uint32_t num_links_in_chunk; // number of links indexed for the chunk so far
 
     BucketIndexNums checkpoint_indices[num_disc_buckets]; // added for checkpointing
-    Bloomfilter curr_bloom; // bloom filter for saving links indexed 
-    IndexChunkWriter index; 
+    Bloomfilter curr_bloom;                               // bloom filter for saving links indexed
+    IndexChunkWriter index;
 
-    ChunkWriters(uint32_t expected_num_links, uint32_t bloom_size, double bloom_fp_rate, uint16_t curr_chunk, const Self::string& write_path, const Self::string& tier) 
-    : was_force_saved(false), curr_chunk_num(curr_chunk), num_links_in_chunk(0), curr_bloom(bloom_size, bloom_fp_rate), index(expected_num_links)
-    {   
+    ChunkWriters(uint32_t expected_num_links, uint32_t bloom_size, double bloom_fp_rate,
+                 uint16_t curr_chunk, const Self::string &write_path, const Self::string &tier)
+        : was_force_saved(false), curr_chunk_num(curr_chunk), num_links_in_chunk(0),
+          curr_bloom(bloom_size, bloom_fp_rate), index(expected_num_links) {
         std::memset(checkpoint_indices, 0, sizeof(checkpoint_indices));
     }
 
-
-    
-
     void save(const Self::string &write_folder,
-              const Self::string &tier_name); // call this when writer thread is finished with one index chunk BEFORE WRITING OUT TO DISK
+              const Self::string &tier_name); // call this when writer thread is finished with one
+                                              // index chunk BEFORE WRITING OUT TO DISK
 
-    void restoreBloomFilter(const Self::string &write_folder, const Self::string &tier_name, uint16_t chunk_num); // read and restore from metadata folder
+    void restoreBloomFilter(const Self::string &write_folder, const Self::string &tier_name,
+                            uint16_t chunk_num); // read and restore from metadata folder
 
     BucketIndexNums *restoreCheckPointIndices(const Self::string &write_folder,
-                                               const Self::string &tier_name, uint16_t chunk_num);
+                                              const Self::string &tier_name, uint16_t chunk_num);
 
-    private:
-        Self::string getBfCheckpointPath(Self::string curr_folder, uint16_t n) const;
+  private:
+    Self::string getBfCheckpointPath(Self::string curr_folder, uint16_t n) const;
 
-        Self::string getIndicesPath(Self::string curr_folder, uint16_t n) const;
+    Self::string getIndicesPath(Self::string curr_folder, uint16_t n) const;
 };
-
 
 /**
 Owns all shared indexing state, used to checkpoint correctly with index tiers and bloom_filter
@@ -77,17 +80,13 @@ struct CheckpointManager {
 
     const IndexConfig &config;
 
-    struct readData {
-        int bucket_id; // this is the reader thread tid
-        int read_index; // this is just the bucket read_index
-        ParsedHTMLDataView data_view;
-    };
+    CircularBuffer<ReadData>
+        tiered_queues[num_writer_threads]; // reader pushes here, writer pulls from here
 
-    CircularBuffer<readData> tiered_queues[num_writer_threads]; // reader pushes here, writer pulls from here 
+    BucketIndexNums read_indices[num_disc_buckets]; // for reader thread
 
-    BucketIndexNums read_indices[num_disc_buckets];             // for reader thread 
-
-    // ChunkWriters writers[num_writer_threads];                    // all the data needed by writer thread
+    // ChunkWriters writers[num_writer_threads];                    // all the data needed by writer
+    // thread
     Self::vector<ChunkWriters> writers;
 
     static inline const Self::string tier_folders[static_cast<int>(LinkTierList::Valid_Count)] = {

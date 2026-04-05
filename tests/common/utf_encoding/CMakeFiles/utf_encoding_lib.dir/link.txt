@@ -1,2 +1,0 @@
-/usr/bin/ar qc libutf_encoding_lib.a CMakeFiles/utf_encoding_lib.dir/utf8.cpp.o
-/usr/bin/ranlib libutf_encoding_lib.a

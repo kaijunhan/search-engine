@@ -1,2 +1,0 @@
-/usr/bin/ar qc libhtml_parser.a CMakeFiles/html_parser.dir/HtmlTags.cpp.o
-/usr/bin/ranlib libhtml_parser.a

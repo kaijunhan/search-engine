@@ -1,2 +1,0 @@
-/usr/bin/ar qc libfrontier_queue.a CMakeFiles/frontier_queue.dir/frontier_store.cpp.o
-/usr/bin/ranlib libfrontier_queue.a

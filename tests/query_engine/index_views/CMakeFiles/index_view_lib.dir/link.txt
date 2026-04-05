@@ -1,2 +1,0 @@
-/usr/bin/ar qc libindex_view_lib.a CMakeFiles/index_view_lib.dir/index_views.cpp.o
-/usr/bin/ranlib libindex_view_lib.a
