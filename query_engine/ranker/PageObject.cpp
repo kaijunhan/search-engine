@@ -1,5 +1,6 @@
 #include "PageObject.h"
 #include "index_views.h"
+#include <cmath>
 
 long bin_search(const Self::vector<uint32_t> &container, uint32_t target, bool look_before) {
     long left = 0, right = container.size() - 1;
