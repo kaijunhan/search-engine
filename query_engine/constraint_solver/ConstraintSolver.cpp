@@ -3,7 +3,9 @@
 ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string &chunk_path, const Self::SharedPtr<QueryRanker>& ranker_in)
     : ranker(ranker_in), root(UniquePtr<ISR>()), docEndISR(UniquePtr<DocEndISR>()),
       index_view(Self::SharedPtr<IndexChunkView>::make(chunk_path)),
-      local_match_count(0), doc_id(0), start_pos(0), stop_pos(0), valid(false) {
+      local_match_count(0), time(0), doc_id(0), start_pos(0), stop_pos(0), valid(false) {
+
+    auto start = std::chrono::high_resolution_clock::now();
 
     const DictionaryView &dict = index_view->getDictionaryView();
     if (!(docEndISR = UniquePtr<DocEndISR>::make(dict.openDocEndISR()))) {
@@ -24,6 +26,10 @@ ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string
         local_match_count++;
         ranker->push_page(std::move(matching_document));
     }
+
+    auto end = std::chrono::high_resolution_clock::now();
+    auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
+    time = (double)elapsed.count() * 1.0e-3;
 }
 
 Self::UniquePtr<PageObject> ConstraintSolver::getNextDocument() {

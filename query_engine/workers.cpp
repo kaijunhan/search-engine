@@ -28,13 +28,14 @@ void *worker_thread(void *arg) {
 
         ConstraintSolver constraint_solver(*state->query, chunk_path, state->ranker);
         size_t local_match_count = constraint_solver.getLocalMatchCount();
+        double time_taken = constraint_solver.getTime();
         
         pthread_mutex_lock(&state->state_mutex);
         state->successful_tasks++;
         state->total_matches += local_match_count;
         pthread_mutex_unlock(&state->state_mutex);
 
-        SPDLOG_INFO("[worker] finished chunk={} matched_docs={}", chunk_path.cstr(), local_match_count);
+        SPDLOG_INFO("[worker] finished chunk={} matched_docs={} time={}ms", chunk_path.cstr(), local_match_count, time_taken);
     }
 
     return nullptr;
