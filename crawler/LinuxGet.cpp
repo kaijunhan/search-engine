@@ -67,7 +67,8 @@ void SocketWrapper::socket_init() {
     }
     // set timeout on recv
     if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) < 0) {
-        throw std::runtime_error("setsockopt() call did not complete...\n");
+        throw std::runtime_error("setsockopt(SO_RCVTIMEO) failed (errno=" + std::to_string(errno) +
+                                 "): " + std::strerror(errno));
     }
     if (is_ssl) {
         struct SSLCtxDeleter {

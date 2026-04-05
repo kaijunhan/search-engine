@@ -11,4 +11,5 @@ target_link_libraries(indexer
     PUBLIC
         common
         html_parser
+        crawler_lib
 )
