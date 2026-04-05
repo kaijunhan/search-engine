@@ -10,11 +10,15 @@
 #include "types.h"
 #include <cassert>
 #include <optional>
+#include "ranker.h"
 
 class ConstraintSolver {
   public:
-    ConstraintSolver(const Self::string &query, const Self::string &chunk_path);
-
+    ConstraintSolver(const Self::string &query, const Self::string &chunk_path, const Self::SharedPtr<QueryRanker>& ranker_in);
+  
+    size_t getLocalMatchCount() {return local_match_count;}
+    
+  private:
     // Input: DocBoundaries object to be overwritten
     // Modifies: changes internal state to point to next doc
     // Returns: returns current doc if it exists (before internal state was changed)
@@ -22,7 +26,6 @@ class ConstraintSolver {
 
     bool isValid() { return valid; }
 
-  private:
     WordPosition start_pos;
     WordPosition stop_pos;
     DocumentNumber doc_id;
@@ -31,6 +34,9 @@ class ConstraintSolver {
     Self::UniquePtr<ISR> root;
     Self::UniquePtr<DocEndISR> docEndISR;
     Self::SharedPtr<IndexChunkView> index_view;
+
+    Self::SharedPtr<QueryRanker> ranker;
+    size_t local_match_count;
 
     // Updates internal state (valid and doc info) to match state of root isr
     void setCurrentDocument();

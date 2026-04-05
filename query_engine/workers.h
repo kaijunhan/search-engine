@@ -22,7 +22,7 @@ struct SharedState {
     size_t total_matches = 0;
 
     // Every process finding results for the same query should use the same ranker
-    Self::UniquePtr<QueryRanker> ranker;
+    Self::SharedPtr<QueryRanker> ranker;
 };
 
 struct RequestThreadArgs {

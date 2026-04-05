@@ -1,9 +1,9 @@
 #include "ConstraintSolver.h"
 
-ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string &chunk_path)
-    : root(UniquePtr<ISR>()), docEndISR(UniquePtr<DocEndISR>()),
+ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string &chunk_path, const Self::SharedPtr<QueryRanker>& ranker_in)
+    : ranker(ranker_in), root(UniquePtr<ISR>()), docEndISR(UniquePtr<DocEndISR>()),
       index_view(Self::SharedPtr<IndexChunkView>::make(chunk_path)),
-      doc_id(0), start_pos(0), stop_pos(0), valid(false) {
+      local_match_count(0), doc_id(0), start_pos(0), stop_pos(0), valid(false) {
 
     const DictionaryView &dict = index_view->getDictionaryView();
     if (!(docEndISR = UniquePtr<DocEndISR>::make(dict.openDocEndISR()))) {
@@ -19,6 +19,11 @@ ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string
     root = std::move(isr);
     root->seek(0);
     setCurrentDocument();
+
+    while (Self::UniquePtr<PageObject> matching_document = getNextDocument()) {
+        local_match_count++;
+        ranker->push_page(std::move(matching_document));
+    }
 }
 
 Self::UniquePtr<PageObject> ConstraintSolver::getNextDocument() {

@@ -26,18 +26,9 @@ void *worker_thread(void *arg) {
         const Self::string &chunk_path = (*state->chunk_paths)[chunk_idx];
         SPDLOG_INFO("[worker] starting chunk={} query='{}'", chunk_path.cstr(), state->query->cstr());
 
-        ConstraintSolver constraint_solver(*state->query, chunk_path);
-        if (!constraint_solver.isValid()) {
-            SPDLOG_INFO("[worker] invalid query/chunk for chunk={}", chunk_path.cstr());
-            continue;
-        }
-
-        size_t local_match_count = 0;
-        while (Self::UniquePtr<PageObject> matching_document = constraint_solver.getNextDocument()) {
-            local_match_count++;
-            state->ranker->push_page(std::move(matching_document));
-        }
-
+        ConstraintSolver constraint_solver(*state->query, chunk_path, state->ranker);
+        size_t local_match_count = constraint_solver.getLocalMatchCount();
+        
         pthread_mutex_lock(&state->state_mutex);
         state->successful_tasks++;
         state->total_matches += local_match_count;
@@ -103,7 +94,7 @@ void *handle_request(void *arg) {
     SharedState request_state;
     request_state.query = &query;
     request_state.chunk_paths = &index_locations;
-    request_state.ranker = Self::UniquePtr<QueryRanker>::make(query);
+    request_state.ranker = Self::SharedPtr<QueryRanker>::make(query);
 
     constexpr size_t max_worker_threads = 1;
     const auto worker_count = std::min(max_worker_threads, index_locations.size());
