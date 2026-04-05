@@ -3,7 +3,7 @@
 set -e
 
 BUILD_DIR="build"
-NUMBER=100
+NUMBER=10000
 CHUNKS=1
 
 usage() {
@@ -93,7 +93,7 @@ else
     BUILD_TYPE="Release"
 fi
 cmake -DCMAKE_BUILD_TYPE=$BUILD_TYPE .. -Wno-dev
-make -j"$(sysctl -n hw.ncpu)" index
+make -j 4 index
 
 if [[ "$MULTI" == 1 ]]; then
     pids=()

@@ -1,8 +1,9 @@
 /**
- * Crash recovery tests for DiskQueue
+ * Crash recovery tests for DiskQueue<DiscoveredLink>
  */
 #include "cxxopts.hpp"
 #include "disk_queue.h"
+#include "types.h"
 #include <cassert>
 #include <csignal>
 #include <dirent.h>
@@ -13,6 +14,18 @@
 #include <unistd.h>
 
 using namespace std;
+
+// actual filesize = FILEBLOCK_SIZE * DEFAULT_FILESIZE = 4096 * 1024 = 4MB
+static constexpr size_t ACTUAL_FILESIZE =
+    DiskQueue<DiscoveredLink>::FILEBLOCK_SIZE * DiskQueue<DiscoveredLink>::DEFAULT_FILESIZE;
+static constexpr size_t CHUNK_HEADER_SIZE = sizeof(SingleChunkMetadata);
+
+// compute entries per chunk using actual encoding size
+static int entriesPerChunk() {
+    DiscoveredLink sample{{1}, "https://boundary.com"};
+    const int entry_size = sizeof(uint32_t) + sample.encodingSize();
+    return (ACTUAL_FILESIZE - CHUNK_HEADER_SIZE) / entry_size;
+}
 
 void clearFolder(const string &folder) {
     DIR *dir = opendir(folder.c_str());
@@ -41,8 +54,6 @@ void initFolder(const string &folder) {
     mkdir(folder.c_str(), 0755);
 }
 
-// run fn in child, kill after random delay between min_ms and max_ms
-// returns true if killed, false if exited normally
 bool runAndMaybeKill(auto fn, int min_ms, int max_ms) {
     pid_t pid = fork();
     if (pid == 0) {
@@ -51,11 +62,9 @@ bool runAndMaybeKill(auto fn, int min_ms, int max_ms) {
     }
     int delay_us = (min_ms + rand() % (max_ms - min_ms + 1)) * 1000;
     usleep(delay_us);
-    // check if already exited
     int status;
     pid_t result = waitpid(pid, &status, WNOHANG);
     if (result == 0) {
-        // still running — kill it
         kill(pid, SIGKILL);
         waitpid(pid, &status, 0);
         return true;
@@ -63,26 +72,21 @@ bool runAndMaybeKill(auto fn, int min_ms, int max_ms) {
     return false;
 }
 
-// -----------------------------------------------------------------------
-// Crash Recovery Tests
-// -----------------------------------------------------------------------
-
 void testCrashDuringFirstInit(const string &base, int iterations) {
     cerr << "testCrashDuringFirstInit (" << iterations << " iterations)\n";
     for (int iter = 0; iter < iterations; ++iter) {
         const string folder = base + "/crash_first_init";
-        initFolder(folder); // always start clean
+        initFolder(folder);
 
         runAndMaybeKill(
             [&]() {
-                DiskQueue q(folder);
+                DiskQueue<DiscoveredLink> q(folder);
                 q.push(DiscoveredLink{{1}, "https://init.com"});
             },
-            0, 2);
+            1, 10); // min 1ms so process has time to start
 
-        // folder may be dirty from crash — DiskQueue must handle it
         try {
-            DiskQueue q(folder); // this is what we're testing
+            DiskQueue<DiscoveredLink> q(folder);
             assert(q.size() <= 1);
             while (!q.empty()) {
                 auto link = q.pop();
@@ -103,10 +107,9 @@ void testCrashDuringPush(const string &base, int iterations) {
     initFolder(folder);
 
     for (int iter = 0; iter < iterations; ++iter) {
-        // push 20 known links cleanly first
         size_t before;
         {
-            DiskQueue q(folder);
+            DiskQueue<DiscoveredLink> q(folder);
             before = q.size();
             for (int i = 0; i < 20; ++i) {
                 q.push(DiscoveredLink{{1}, "https://clean.com"});
@@ -115,18 +118,17 @@ void testCrashDuringPush(const string &base, int iterations) {
 
         bool was_killed = runAndMaybeKill(
             [&]() {
-                DiskQueue q(folder);
-                // push enough to span many chunks and take a while
+                DiskQueue<DiscoveredLink> q(folder);
                 for (int i = 0; i < 50000; ++i) {
                     q.push(DiscoveredLink{{1}, "https://crash" + to_string(i) + ".com"});
                 }
             },
-            0, 10); // wider kill window
+            1, 10);
 
         {
-            DiskQueue q(folder);
+            DiskQueue<DiscoveredLink> q(folder);
             size_t after = q.size();
-            assert(after >= before + 20); // committed 20 must survive
+            assert(after >= before + 20);
 
             int count = 0;
             while (!q.empty()) {
@@ -137,7 +139,7 @@ void testCrashDuringPush(const string &base, int iterations) {
             assert((size_t)count == after);
             if (was_killed) {
                 cerr << "  iter=" << iter << " killed, size=" << after
-                     << " pushed=" << (after - before - 20) << " extra\n";
+                     << " extra=" << (after - before - 20) << "\n";
             } else {
                 cerr << "  iter=" << iter << " completed normally, size=" << after << "\n";
             }
@@ -152,12 +154,9 @@ void testCrashDuringPop(const string &base, int iterations) {
 
     for (int iter = 0; iter < iterations; ++iter) {
         initFolder(folder);
-
-        // push enough entries to make popping take a while
-        // spanning multiple chunks to stress chunk deletion too
         const int N = 10000;
         {
-            DiskQueue q(folder);
+            DiskQueue<DiscoveredLink> q(folder);
             for (int i = 0; i < N; ++i) {
                 q.push(DiscoveredLink{{static_cast<uint8_t>(i % 256)},
                                       "https://pop" + to_string(i) + ".com"});
@@ -167,19 +166,18 @@ void testCrashDuringPop(const string &base, int iterations) {
 
         bool was_killed = runAndMaybeKill(
             [&]() {
-                DiskQueue q(folder);
+                DiskQueue<DiscoveredLink> q(folder);
                 while (!q.empty()) {
                     q.pop();
                 }
             },
-            0, 10); // wider kill window
+            1, 10);
 
         {
-            DiskQueue q(folder);
+            DiskQueue<DiscoveredLink> q(folder);
             size_t remaining = q.size();
-            assert(remaining <= N);
+            assert(remaining <= (size_t)N);
 
-            // verify remaining entries are readable and uncorrupted
             int count = 0;
             while (!q.empty()) {
                 auto link = q.pop();
@@ -201,15 +199,14 @@ void testCrashDuringPop(const string &base, int iterations) {
 void testCrashAtChunkBoundary(const string &base, int iterations) {
     cerr << "testCrashAtChunkBoundary (" << iterations << " iterations)\n";
     const string folder = base + "/crash_chunk";
-
-    const int entries_to_fill = (DiskQueue::FILESIZE - 32) / 25;
+    const int entries_to_fill = entriesPerChunk();
 
     for (int iter = 0; iter < iterations; ++iter) {
         initFolder(folder);
 
-        // fill almost a full chunk
+        // push pre-crash entries with dist=1
         {
-            DiskQueue q(folder);
+            DiskQueue<DiscoveredLink> q(folder);
             for (int i = 0; i < entries_to_fill - 10; ++i) {
                 q.push(DiscoveredLink{{1}, "https://boundary.com"});
             }
@@ -217,28 +214,52 @@ void testCrashAtChunkBoundary(const string &base, int iterations) {
 
         bool was_killed = runAndMaybeKill(
             [&]() {
-                DiskQueue q(folder);
-                // push enough to cross chunk boundary multiple times
-                for (int i = 0; i < 500; ++i) {
-                    q.push(DiscoveredLink{{1}, "https://newchunk" + to_string(i) + ".com"});
+                DiskQueue<DiscoveredLink> q(folder);
+                // push across multiple chunk boundaries with dist=2
+                for (int i = 0; i < 50000; ++i) {
+                    q.push(DiscoveredLink{{2}, "https://newchunk" + to_string(i) + ".com"});
                 }
             },
-            0, 3);
+            0, 30);
 
         {
-            DiskQueue q(folder);
+            DiskQueue<DiscoveredLink> q(folder);
             size_t size = q.size();
+
+            // pre-crash entries must always survive
             assert(size >= (size_t)(entries_to_fill - 10));
 
             int count = 0;
+            int boundary_count = 0;
+            int newchunk_count = 0;
             while (!q.empty()) {
                 auto link = q.pop();
+
+                // data integrity — must be one of the two dist values we pushed
+                assert(link.data.dist_from_seed == 1 || link.data.dist_from_seed == 2);
                 assert(link.link.size() > 0);
+
+                // URL must match the dist tag
+                if (link.data.dist_from_seed == 1) {
+                    assert(link.link == Self::string("https://boundary.com"));
+                    ++boundary_count;
+                } else {
+                    assert(link.link.size() > 8); // newchunk URLs are longer
+                    ++newchunk_count;
+                }
                 ++count;
             }
+
+            // all pre-crash entries must be present
+            assert(boundary_count == entries_to_fill - 10);
             assert((size_t)count == size);
+
             if (was_killed) {
-                cerr << "  iter=" << iter << " killed at boundary, size=" << size << "\n";
+                cerr << "  iter=" << iter << " killed at boundary, size=" << size
+                     << " (boundary=" << boundary_count << " newchunk=" << newchunk_count << ")\n";
+            } else {
+                cerr << "  iter=" << iter << " completed normally, size=" << size
+                     << " (boundary=" << boundary_count << " newchunk=" << newchunk_count << ")\n";
             }
         }
     }
@@ -250,14 +271,13 @@ void testCrashDuringChunkDeletion(const string &base, int iterations) {
     const string folder = base + "/crash_delete";
     initFolder(folder);
 
-    const int entries_to_fill = (DiskQueue::FILESIZE - 32) / 25;
+    const int entries_to_fill = entriesPerChunk();
     const int push_per_iter = entries_to_fill * 5;
-    const int pop_per_iter = entries_to_fill * 8; // pop more than we push to eventually drain
+    const int pop_per_iter = entries_to_fill * 8;
 
     for (int iter = 0; iter < iterations; ++iter) {
-        // push without draining
         {
-            DiskQueue q(folder);
+            DiskQueue<DiscoveredLink> q(folder);
             for (int i = 0; i < push_per_iter; ++i) {
                 q.push(DiscoveredLink{{1}, "https://delete" + to_string(i) + ".com"});
             }
@@ -266,21 +286,19 @@ void testCrashDuringChunkDeletion(const string &base, int iterations) {
 
         bool was_killed = runAndMaybeKill(
             [&]() {
-                DiskQueue q(folder);
+                DiskQueue<DiscoveredLink> q(folder);
                 int count = 0;
                 while (!q.empty() && count < pop_per_iter) {
                     q.pop();
                     ++count;
                 }
             },
-            0, 15);
+            1, 15);
 
-        // verify integrity only — do NOT drain
         {
-            DiskQueue q(folder);
+            DiskQueue<DiscoveredLink> q(folder);
             size_t remaining = q.size();
 
-            // spot check first 100 entries are readable
             int checked = 0;
             while (!q.empty() && checked < 100) {
                 auto link = q.pop();
@@ -306,7 +324,7 @@ void testCrashDuringMixedOps(const string &base, int iterations) {
     for (int iter = 0; iter < iterations; ++iter) {
         bool was_killed = runAndMaybeKill(
             [&]() {
-                DiskQueue q(folder);
+                DiskQueue<DiscoveredLink> q(folder);
                 for (int i = 0; i < 1000; ++i) {
                     q.push(DiscoveredLink{{1}, "https://mixed" + to_string(i) + ".com"});
                     if (i % 3 == 0 && !q.empty()) {
@@ -314,10 +332,10 @@ void testCrashDuringMixedOps(const string &base, int iterations) {
                     }
                 }
             },
-            0, 5);
+            1, 10);
 
         try {
-            DiskQueue q(folder);
+            DiskQueue<DiscoveredLink> q(folder);
             size_t size = q.size();
             int count = 0;
             while (!q.empty()) {

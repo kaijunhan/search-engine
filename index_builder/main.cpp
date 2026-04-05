@@ -1,32 +1,26 @@
-#include "BloomFilter.h"
-#include "StringLib.h"
-#include "checkpoint_manager.h"
 #include "config.h"
-#include "frontier_store.h"
-#include "helpers.h"
-#include "lock.h"
-#include "selection_queues.h"
-#include "signals.h"
-#include "timer_thread.h"
-#include "types.h"
-#include "workers.h"
-#include <arpa/inet.h>
-#include <atomic>
+#include "index_threads.h"
+
+#include <cassert>
+#include <chrono>
 #include <csignal>
 #include <cstdint>
 #include <cstdlib>
 #include <ctime>
-#include <cxxopts.hpp>
-#include <dirent.h>
 #include <iostream>
-#include <netdb.h>
-#include <netinet/in.h>
-#include <poll.h>
+#include <string>
+
+#include <cxxopts.hpp>
+#include <pthread.h>
 #include <spdlog/spdlog.h>
-#include <sys/socket.h>
 
 using namespace std;
 using namespace Self;
+
+/**
+ * REQUIRES: read folder path and write folder path are specified and these folder paths do not have
+ * trailing / EFFECTS: builds the index and writes it out onto disk RETURNS: exit code 0 for success
+ */
 
 int main(int argc, char *argv[]) {
     signal(SIGPIPE, SIG_IGN);
@@ -37,12 +31,10 @@ int main(int argc, char *argv[]) {
     // clang-format off
     options.add_options()
         ("h,help", "Print help")
-        ("f,folder", "Working folder", cxxopts::value<std::string>())
-        ("s,seed", "Seed list filepath", cxxopts::value<std::string>()->default_value(""))
+        ("r,read", "Read folder storing documents", cxxopts::value<std::string>())
+        ("w,write", "Write folder to store index chunks", cxxopts::value<std::string>())
         ("n,number", "Number of links per index chunk", cxxopts::value<uint32_t>())
         ("c,chunks", "Number of index chunks to make", cxxopts::value<uint16_t>())
-        ("m,machine", "Machine number of this process", cxxopts::value<int>())
-        ("H,hosts", "Hosts file (host:port per line, line N = machine N)", cxxopts::value<std::string>()->default_value(""))
     ;
     // clang-format on
     auto result = options.parse(argc, argv);
@@ -51,228 +43,74 @@ int main(int argc, char *argv[]) {
         return 0;
     }
 
-    const auto working_folder = result["folder"].as<std::string>();
-    const auto seed_list = result["seed"].as<std::string>();
+    const auto read_folder = result["read"].as<std::string>();
+    const auto write_arg = result["write"].as<std::string>();
+
+    // assert that the read and write folders do not
+    assert(!read_folder.empty() && read_folder.back() != '/');
+    assert(!write_arg.empty() && write_arg.back() != '/');
+
+    const auto write_folder = write_arg + index_subfolder;
     const auto num_links_per_chunk = result["number"].as<uint32_t>();
     const auto num_chunks = result["chunks"].as<uint16_t>();
-    const auto machine_id = result["machine"].as<int>();
-    const auto hosts_file = result["hosts"].as<std::string>();
 
-    auto hosts = parseHostFile(hosts_file, machine_id);
-    const int total_num_machines = hosts.empty() ? 1 : static_cast<int>(hosts.size());
-    assert(num_queues % total_num_machines == 0);
-
-    Config config(machine_id, total_num_machines, num_links_per_chunk * num_chunks,
-                  num_links_per_chunk, num_chunks, working_folder);
     spdlog::set_pattern("[%H:%M:%S.%e] [%^%l%$] %v");
     spdlog::set_level(spdlog::level::debug);
 
-    config.print();
-
     // Handle rare case when we want a small index to test, we might create too many otherwise
-    const auto num_threads = std::min(num_crawler_threads, config.total_num_links);
+    auto cfg = IndexConfig(num_links_per_chunk, num_chunks, read_folder, write_folder);
 
-    SharedState state = {
-        .frontier_store = FrontierStore::make(config.frontier_folder),
-        .selection_queues = SelectionQueues(machine_id, total_num_machines),
-        .signal_mutex = {},
-        .signal = MainThreadSignal::None,
-        .signal_cv = {},
-        .refill_done_cv = {},
-        .frontier_bloom_mutex = {},
-        .frontier_bloom_filter = Bloomfilter(config.total_num_links * 2, bloom_filter_fp_rate),
-        .checkpoint_manager = {config.index_folder, config},
-        .receiver_done = std::atomic<bool>{false},
-        .sender_sync = {static_cast<size_t>(total_num_machines)},
-    };
+    SharedState state = {.checkpoint_manager = CheckpointManager(cfg),
+                         .active_readers = {num_reader_threads},
+                         .active_writers = {num_writer_threads},
+                         .mutex = {},
+                         .cv = {}};
 
-    if (!seed_list.empty() && fileExists(seed_list.c_str())) {
-        if (!insertSeedListLinks(seed_list, state.frontier_store, state.frontier_bloom_filter)) {
-            return 1;
-        }
-    }
-    SPDLOG_INFO("[main] starting frontier store size: {}", state.frontier_store.size());
+    Self::LockGuard guard(state.mutex); // acquire mutex before initializing r/w threads
 
-    // Bind and listen for incoming URL batches from peer machines
-    int listen_fd = -1;
-    pthread_t recv_thread;
-    ReceiverArgs recv_args{-1, state.frontier_store, state.receiver_done};
-    if (total_num_machines > 1) {
-        listen_fd = socket(AF_INET, SOCK_STREAM, 0);
-        int opt = 1;
-        if (setsockopt(listen_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)) != 0) {
-            SPDLOG_ERROR("[main] setsockopt SO_REUSEADDR failed");
-            return 1;
-        }
-        struct sockaddr_in addr{};
-        addr.sin_family = AF_INET;
-        addr.sin_addr.s_addr = INADDR_ANY;
-        addr.sin_port = htons(hosts[machine_id].port);
-        if (::bind(listen_fd, reinterpret_cast<struct sockaddr *>(&addr), sizeof(addr)) != 0 ||
-            listen(listen_fd, 32) != 0) {
-            SPDLOG_ERROR("[main] failed to bind/listen on port {}", hosts[machine_id].port);
-            return 1;
-        }
-        recv_args.listen_fd = listen_fd;
-        pthread_create(&recv_thread, nullptr, receiverThread, &recv_args);
-        SPDLOG_INFO("[main] receiver thread started on port {}", hosts[machine_id].port);
+    // Make reader threads for reading from disk queue and pushing into tiered_queues
+    pthread_t reader_threads[num_reader_threads];
+    for (int i = 0; i < num_reader_threads; ++i) {
+        auto *args = new ReaderThreadArgs(i, state);
+        pthread_create(reader_threads + i, NULL, CheckpointManager::readerThread, args);
     }
 
-    // Spawn persistent sender threads (one per remote machine)
-    pthread_t sender_threads[total_num_machines];
-    if (total_num_machines > 1) {
-        for (int i = 0; i < total_num_machines; ++i) {
-            if (i == machine_id) {
-                continue;
-            }
-            auto *args = new SenderArgs{i, hosts[i], state};
-            if (pthread_create(&sender_threads[i], nullptr, senderThread, args) != 0) {
-                SPDLOG_ERROR("[main] failed to spawn sender thread for machine={}", i);
-                delete args;
-                return 1;
-            }
-        }
-        SPDLOG_INFO("[main] spawned {} sender threads", total_num_machines - 1);
+    // Make writer threads for pulling from tiered queues, building index chunk and then writing it
+    // out to the a file in the correct tier folder
+    pthread_t writer_threads[num_writer_threads];
+    for (int i = 0; i < num_writer_threads; ++i) {
+        auto *args = new WriterThreadArgs(i, state);
+        pthread_create(writer_threads + i, NULL, CheckpointManager::writerThread, args);
     }
 
-    const auto refillSelectionQueues = [&]() {
-        auto batch = min(state.frontier_store.size(), num_per_batch);
-        SPDLOG_INFO("[main] refilling selection queues, batch size={}", batch);
-        if (batch == 0) {
-            return false; // nothing in frontier store
-        }
-        for (uint64_t j = 0; j < batch; ++j) {
-            auto data =
-                state.frontier_store.get(generateRandomTier()); // TODO: this might be inefficient
-                                                                // if there are not enough links
-            if (!data.has_value()) {
-                continue;
-            }
-            state.selection_queues.insert(std::move(data.value()));
-        }
-        SPDLOG_INFO("[main] refill complete");
-        return true;
-    };
-
-    // Refill and spawn crawler threads
-    refillSelectionQueues();
-    pthread_t crawler_threads[num_threads];
-    for (int i = 0; i < num_threads; ++i) {
-        auto *args = new CrawlerThreadArgs{i, config, state};
-        pthread_create(crawler_threads + i, NULL, crawlerThread, args);
-    }
-
-    // Spawn timer thread that triggers senders
-    const auto triggerRemoteBuckets = [&]() {
-        for (int i = 0; i < total_num_machines; ++i) {
-            if (i == machine_id) {
-                continue;
-            }
-            auto &sync_entry = state.sender_sync[i];
-            {
-                Self::LockGuard guard(sync_entry.mutex);
-                if (sync_entry.timer.ready()) {
-                    sync_entry.action = SenderAction::Send;
-                    sync_entry.cv.signal();
-                }
-            }
-        }
-    };
-    using TriggerFunc = decltype(triggerRemoteBuckets);
-    auto timer_args = TimerThreadArgs<TriggerFunc>{
-        .retry_delay_ms = 5000,
-        .shutdown_signal = false,
-        .callback = &triggerRemoteBuckets,
-    };
-    pthread_t timer_thread;
-    if (total_num_machines > 1) {
-        if (pthread_create(&timer_thread, nullptr, timerThread<TriggerFunc>, &timer_args) != 0) {
-            SPDLOG_ERROR("[main] failed to spawn timer thread");
-            return 1;
-        }
-    }
-
+    /**
+     * main loop spawns writer threads and waits for them to finish -> only join writers when all
+     * readers done (atomic int hits zero) and this writer has nothing to pull from its queue -
+     * atomic<int> for writers
+     */
     SPDLOG_INFO("[main] all threads spawned, entering wait loop");
-    while (true) {
-        Self::LockGuard guard(state.signal_mutex);
-        while (state.signal == MainThreadSignal::None) {
-            state.signal_cv.wait(state.signal_mutex);
-        }
-        if (state.signal == MainThreadSignal::Done) {
-            SPDLOG_INFO("[main] received Done signal, exiting loop");
-            state.refill_done_cv.broadcast(); // wake up any pending refill signals
-            break;
-        }
-        SPDLOG_INFO("[main] received Refill signal");
-        bool refill_succeeded = false;
-        for (int i = 0; i < max_refill_retries; ++i) {
-            if (refillSelectionQueues()) {
-                state.signal = MainThreadSignal::None;
-                guard.unlock(); // NOTE: its ok to unlock since our guard tracks it
-                state.refill_done_cv.broadcast();
-                refill_succeeded = true;
-                break;
-            } else {
-                guard.unlock();
-                usleep(retry_delay_ms * 1000);
-                guard.lock();
-            }
-        }
-        if (!refill_succeeded) {
-            state.signal = MainThreadSignal::Empty;
-            state.refill_done_cv.broadcast();
-            break;
-        }
+
+    // atomically release lock and go to sleep on cv
+    while (state.active_readers > 0 || state.active_writers > 0) {
+        state.cv.wait(state.mutex); // last writer will be the one to wake this up
     }
 
     //////// graceful shutdown /////////
 
-    // Shutdown crawler threads
-    assert(state.signal == MainThreadSignal::Done || state.signal == MainThreadSignal::Empty);
-    for (int i = 0; i < num_threads; ++i) {
-        pthread_join(crawler_threads[i], NULL);
-        SPDLOG_INFO("[main] crawler thread {} joined", i);
+    // Shutdown reader and writer threads
+    assert(state.active_readers == 0 && state.active_writers == 0);
+
+    for (int i = 0; i < num_reader_threads; ++i) {
+        pthread_join(reader_threads[i], NULL);
+        SPDLOG_INFO("[main] reader thread {} joined", i);
     }
 
-    // Shutdown timer thread
-    if (total_num_machines > 1) {
-        timer_args.shutdown_signal.store(true, std::memory_order_release);
-        pthread_join(timer_thread, nullptr);
-        SPDLOG_INFO("[main] timer thread joined");
+    for (int i = 0; i < num_writer_threads; ++i) {
+        pthread_join(writer_threads[i], NULL);
+        SPDLOG_INFO("[main] writer thread {} joined", i);
     }
 
-    // Shutdown sender threads
-    if (total_num_machines > 1) {
-        for (int i = 0; i < total_num_machines; ++i) {
-            if (i == machine_id) {
-                continue;
-            }
-            auto &sync_entry = state.sender_sync[i];
-            {
-                Self::LockGuard guard(sync_entry.mutex);
-                sync_entry.action = SenderAction::Exit;
-            }
-            sync_entry.cv.signal();
-        }
-        for (int i = 0; i < total_num_machines; ++i) {
-            if (i == machine_id) {
-                continue;
-            }
-            pthread_join(sender_threads[i], nullptr);
-            SPDLOG_INFO("[main] sender thread {} joined", i);
-        }
-    }
-
-    // Shutdown listener threads
-    if (listen_fd >= 0) {
-        state.receiver_done.store(true, std::memory_order_release);
-        shutdown(listen_fd, SHUT_RDWR);
-        pthread_join(recv_thread, nullptr);
-        close(listen_fd);
-        SPDLOG_INFO("[main] receiver thread joined");
-    }
-
-    // save whatever extra work has been done so far
+    // // save whatever extra work has been done so far
     state.checkpoint_manager.forceSave(force_save_percentage);
 
     auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -284,3 +122,45 @@ int main(int argc, char *argv[]) {
 
     return 0;
 }
+
+/**
+read_folder
+    num buckets x folders
+        file1
+        file2 - represents a collection of n pages
+        file3
+        ...
+
+write_folder
+    S_tier/
+        - metadata
+            - bloom0x.dat
+            - read_indices0x.dat
+            - bloom0x+1.dat
+            -read_indices0x+1.dat
+        0/
+            - anchor_text.dat
+            - dict.dat
+            - links.dat
+        1/
+        2/
+        3/
+    A_tier/
+
+data.getTier();
+reader thread - reading from a bucket - this is a mix of tiers - sending a parsedHtmlDataView
+8 readers -> send to respective tier queue -> 5 writers
+                ^ go to correct tier
+
+[S] <- ParsedHtmlDataView Object?
+[A] <-
+[B]
+[C]
+[D]
+
+mmap is thread-safe but theres races
+
+checkpoint manager is receiving this view
+you will have to send the link to its appropriate tier -
+writer thread
+ */

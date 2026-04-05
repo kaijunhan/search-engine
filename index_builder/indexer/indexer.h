@@ -1,9 +1,9 @@
 #pragma once
 
 #include "HashTable.h"
-#include "HtmlParser.h"
 #include "StringLib.h"
 #include "index_types.h"
+#include "parsed_html_data.h"
 #include "types.h"
 #include <cstdint>
 
@@ -16,6 +16,7 @@ class IndexChunkWriter {
     static inline const Self::string dictionary_filename = "dict.dat";
 
     IndexChunkWriter(uint32_t expected_num_links_per_chunk);
+    ~IndexChunkWriter();
 
     /**
      * REQUIRES: parsed_object is valid
@@ -23,13 +24,13 @@ class IndexChunkWriter {
      * EFFECT: stores HTML of a link into our index
      * RETURNS: true if successfully inserted
      */
-    bool insert(HtmlParser &&parsed_object, IndexedLink &&index_link);
+    bool insert(ParsedHTMLDataView &&parsed_object);
 
     /**
      * Add this anchor text if from->to is not seen before
      * Does not guarantee it appears in index, it only appears if the corresponding link is indexed
      */
-    bool addAnchorText(const Link &to, const Self::string &from);
+    bool addAnchorText(const LinkView &to_url, const Self::string_view &from_url);
 
     /**
      * MODIFIES: disk
@@ -38,29 +39,36 @@ class IndexChunkWriter {
      */
     void write(const Self::string &folder);
 
+    void reset();
+
   private:
     struct AccumulatedLinkData {
         static inline const uint32_t expected_anchor_phrases_per_link = 16;
 
-        Self::HashTable<Self::string, uint32_t> anchor_phrases;
-        Self::vector<Self::string> title;
-        Self::vector<Self::string> description;
+        Self::HashTable<Self::string_view, uint32_t> anchor_phrases;
+        Self::vector<Self::string_view> title;
+        Self::vector<Self::string_view> description;
         StaticRankingData static_ranking;
 
         AccumulatedLinkData()
-            : anchor_phrases([](const Self::string &a, const Self::string &b) { return a == b; },
-                             [](const Self::string &key) { return strHash(key); },
-                             expected_anchor_phrases_per_link),
+            : anchor_phrases(
+                  [](const Self::string_view &a, const Self::string_view &b) { return a == b; },
+                  [](const Self::string_view &key) { return strHash(key); },
+                  expected_anchor_phrases_per_link),
               title(), description(), static_ranking() {}
     };
 
     std::size_t num_tokens;
     DocEndPostingList doc_ends;
-    Self::vector<Self::string> indexed_links;
+    Self::vector<Self::string_view> indexed_links;
     // stores links -> accumulated data
-    Self::HashTable<Self::string, AccumulatedLinkData> accumulated_data;
-    // stores to\0from of any anchor text inserted -> prevent duplication
-    Self::HashTable<Self::string, bool> anchor_text_check;
+    Self::HashTable<Self::string_view, AccumulatedLinkData> accumulated_data;
+    // stores the hash of the concatenated "<to>\0<from>" of any anchor text inserted -> prevent
+    // duplication
+    Self::HashTable<uint64_t, bool> anchor_text_check;
+    // stores <page> : <num_incoming links>
+    Self::HashTable<Self::string, uint32_t> num_links_to_page;
+
     Self::HashTable<Self::string, PostingList> inverted_word_index;
 
     // just to rep end_token in a string
@@ -76,7 +84,7 @@ class IndexChunkWriter {
     static inline const uint32_t average_outgoing_links_per_page = 50;
     static inline const double hashtable_load_factor = 1.5;
 
-    static Self::string joinWithNull(const Self::vector<Self::string> &words) {
+    static Self::string joinWithNull(const Self::vector<Self::string_view> &words) {
         Self::string key;
         for (size_t i = 0; i < words.size(); ++i) {
             if (i > 0)

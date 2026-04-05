@@ -21,6 +21,8 @@ namespace Self {
         Value value;
 
         Tuple(const Key &k, Value v) : key(k), value(std::move(v)) {}
+        template <typename... Args>
+        Tuple(const Key &k, Args &&...args) : key(k), value(std::forward<Args>(args)...) {}
     };
 
     template <typename Key, typename Value>
@@ -32,6 +34,9 @@ namespace Self {
 
         Bucket(const Key &k, uint64_t h, Value v)
             : tuple(k, std::move(v)), next(nullptr), hashValue(h) {}
+        template <typename... Args>
+        Bucket(const Key &k, uint64_t h, Args &&...args)
+            : tuple(k, std::forward<Args>(args)...), next(nullptr), hashValue(h) {}
     };
 
     template <typename Key, typename Value>
@@ -74,6 +79,33 @@ namespace Self {
             return &(curr->tuple);
         }
 
+        template <typename... Args>
+        Tuple<Key, Value> *emplace(const Key &k, Args &&...args) {
+            uint64_t original_hash = hash(k);
+            uint64_t bucket = original_hash % numberOfBuckets;
+
+            if (buckets[bucket] == nullptr) {
+                buckets[bucket] =
+                    new Bucket<Key, Value>(k, original_hash, std::forward<Args>(args)...);
+                uniqueKeys++;
+                return &(buckets[bucket]->tuple);
+            }
+
+            Bucket<Key, Value> *curr = buckets[bucket];
+            while (curr != nullptr) {
+                if (original_hash == curr->hashValue && compareEqual(curr->tuple.key, k))
+                    return &(curr->tuple); // already exists
+                if (curr->next == nullptr) {
+                    curr->next =
+                        new Bucket<Key, Value>(k, original_hash, std::forward<Args>(args)...);
+                    uniqueKeys++;
+                    return &(curr->next->tuple);
+                }
+                curr = curr->next;
+            }
+            return nullptr;
+        }
+
         Tuple<Key, Value> *Find(const Key &k) const {
             // Search for the key k and return a pointer to the
             // ( key, value ) entry.  If the key is not already
@@ -96,6 +128,33 @@ namespace Self {
         }
 
         Value &operator[](const Key &k) { return Find(k, Value())->value; }
+
+        bool erase(const Key &k) {
+            if (numberOfBuckets == 0 || buckets == nullptr) {
+                return false;
+            }
+
+            const uint64_t bucket_hash = hash(k);
+            const uint64_t bucket_idx = bucket_hash % numberOfBuckets;
+
+            Bucket<Key, Value> *curr = buckets[bucket_idx];
+            Bucket<Key, Value> *prev = nullptr;
+            while (curr != nullptr) {
+                if (curr->hashValue == bucket_hash && compareEqual(curr->tuple.key, k)) {
+                    if (prev == nullptr) {
+                        buckets[bucket_idx] = curr->next;
+                    } else {
+                        prev->next = curr->next;
+                    }
+                    delete curr;
+                    --uniqueKeys;
+                    return true;
+                }
+                prev = curr;
+                curr = curr->next;
+            }
+            return false;
+        }
 
         void Optimize(double loading = 1.5) {
             // Grow or shrink the table as appropriate once we know the loading. A

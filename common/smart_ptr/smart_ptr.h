@@ -3,16 +3,16 @@
 #include <utility>
 namespace Self {
     template <class T>
-    struct DefaultDeleter {
+    struct SharedDefaultDeleter {
         void operator()(T *ptr) const { delete ptr; }
     };
 
     template <class T>
-    struct DefaultDeleter<T[]> {
+    struct SharedDefaultDeleter<T[]> {
         void operator()(T *ptr) const { delete[] ptr; }
     };
 
-    template <class T, class Deleter = DefaultDeleter<T>>
+    template <class T, class Deleter = SharedDefaultDeleter<T>>
     class UniquePtr {
       public:
         T &operator*() const { return *data; }
