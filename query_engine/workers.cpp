@@ -108,12 +108,13 @@ void *handle_request(void *arg) {
         pthread_join(threads[i], nullptr);
     }
 
+    sleep(TIMELIMIT); // wait for ranker to finish processing pages
     Self::vector<Self::UniquePtr<RankedDocument>> results = request_state.ranker->get_results();
 
     SPDLOG_INFO("[main] workers done successful tasks={} total_matches={} ranked_results={}",
                 request_state.successful_tasks, request_state.total_matches, results.size());
 
-    const auto body = build_response_body(query, request_state.total_matches, std::move(results));
+    const Self::string body = build_response_body(request_state.total_matches, std::move(results));
     Self::string response;
     response += "HTTP/1.1 200 OK\r\n";
     response += "Content-Type: text/plain\r\n";

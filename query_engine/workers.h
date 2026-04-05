@@ -35,4 +35,5 @@ void *worker_thread(void *arg);
 extern Self::vector<Self::string> index_locations;
 
 Self::vector<Self::string> get_index_chunk_files(const Self::string &root_directory);
+
 void *handle_request(void *arg);

@@ -21,7 +21,7 @@ Self::vector<SearchQuery> parse_query_items(Self::string search_query);
 std::optional<Self::string> decode_query_value(const Self::vector<SearchQuery> &query_items,
 											   const char *key);
 
-Self::string build_response_body(const Self::string &query, const size_t total_matches, 
+Self::string build_response_body(const size_t total_matches, 
         Self::vector<Self::UniquePtr<RankedDocument>>&& results);
 
 Self::vector<Self::string> get_index_chunk_files(const Self::string &root_directory);

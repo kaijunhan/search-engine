@@ -177,10 +177,9 @@ std::optional<Self::string> decode_query_value(const Self::vector<SearchQuery> &
     return std::nullopt;
 }
 
-Self::string build_response_body(const Self::string &query, const size_t total_matches, 
+Self::string build_response_body(const size_t total_matches, 
         Self::vector<Self::UniquePtr<RankedDocument>>&& results) {
     std::ostringstream body_stream;
-    body_stream << "query: " << query.cstr() << "\n";
     body_stream << "total_matches: " << total_matches << "\n";
     body_stream << "ranked_results:\n";
 
