@@ -110,7 +110,7 @@ void testPreCrawlDataReadWrite() {
     const char *end = buf + sizeof(buf);
     uint16_t written = p.write(buf, end);
     assert(written == sizeof(uint8_t));
-    PreCrawlData p2 = PreCrawlData::read(buf);
+    PreCrawlData p2 = PreCrawlData::read(buf, end);
     assert(p2.dist_from_seed == 42);
     cout << "testPreCrawlDataReadWrite passed\n";
 }
@@ -147,7 +147,7 @@ void testStaticRankingDataReadWrite() {
     uint16_t written = s.write(buf, end);
     assert(written == sizeof(StaticRankingData));
 
-    StaticRankingData s2 = StaticRankingData::read(buf);
+    StaticRankingData s2 = StaticRankingData::read(buf, end);
     assert(s2.dist_from_seed == 3);
     assert(s2.has_robots_file == true);
     assert(s2.has_sitemap_file == false);

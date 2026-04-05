@@ -144,6 +144,12 @@ class PostingListBase {
         }
     }
 
+    void reset() {
+        index.skip_nodes.clear();
+        posts.clear();
+        cached_post_bytes = 0;
+    }
+
   protected:
     mutable Index index;
     mutable uint32_t cached_post_bytes = 0;
@@ -174,6 +180,13 @@ class PostingList : public PostingListBase<Post, PostingList> {
      * EFFECT: add a new post and track newly seen docs
      */
     void insertPost(WordPosition pos, DocumentNumber curr_doc);
+
+    void reset() {
+        PostingListBase::reset();
+        num_doc_occurrences = 0;
+        prev_doc = 0;
+        cached_posting_list_size = 0;
+    }
 
     PostingList() : num_doc_occurrences(0), prev_doc(0) {};
 

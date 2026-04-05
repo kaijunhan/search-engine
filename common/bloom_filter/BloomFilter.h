@@ -14,6 +14,8 @@ class Bloomfilter {
 
     Bloomfilter(const Self::string &filepath);
 
+    bool load(const Self::string &filepath);
+
     void insert(const Self::string &s);
 
     bool contains(const Self::string &s);

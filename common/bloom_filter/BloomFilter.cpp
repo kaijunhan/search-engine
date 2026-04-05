@@ -5,7 +5,9 @@ Bloomfilter::Bloomfilter(int num_objects, double false_positive_rate)
       num_hash_func((_num_bits * log(2)) / num_objects), num_entries(0),
       data((_num_bits + 63) / 64) {}
 
-Bloomfilter::Bloomfilter(const Self::string &filepath) {
+Bloomfilter::Bloomfilter(const Self::string &filepath) { load(filepath); }
+
+bool Bloomfilter::load(const Self::string &filepath) {
     FILE *f = fopen(filepath.cstr(), "rb");
     if (!f) {
         throw std::runtime_error(("Failed to open file: " + filepath).cstr());
@@ -25,6 +27,7 @@ Bloomfilter::Bloomfilter(const Self::string &filepath) {
     data.resize(num_words);
     fread(data.data(), sizeof(uint64_t), num_words, f);
     fclose(f);
+    return true;
 }
 
 void Bloomfilter::insert(const Self::string &s) {

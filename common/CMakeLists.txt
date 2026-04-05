@@ -8,6 +8,8 @@ add_subdirectory(multithreading)
 add_subdirectory(utf_encoding)
 add_subdirectory(pq_lib)
 add_subdirectory(circular_buffer)
+add_subdirectory(linked_list)
+add_subdirectory(lru_cache)
 
 add_library(common INTERFACE)
 
@@ -28,4 +30,6 @@ target_link_libraries(common INTERFACE
     utf_encoding_lib
     pq_lib
     circular_buffer
+    linked_list
+    lru_cache
 )

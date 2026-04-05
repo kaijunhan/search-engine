@@ -1,5 +1,5 @@
 /**
- * Test for DiskQueue
+ * Test for DiskQueue<DiscoveredLink>
  */
 #include "cxxopts.hpp"
 #include "disk_queue.h"
@@ -44,7 +44,7 @@ void initFolder(const string &folder) {
 void testPushPopSingle(const string &base) {
     const string folder = base + "/single";
     initFolder(folder);
-    DiskQueue q(folder);
+    DiskQueue<DiscoveredLink> q(folder);
     DiscoveredLink in{PreCrawlData{1}, "https://testurl.com"};
     q.push(in);
     assert(q.size() == 1);
@@ -58,7 +58,7 @@ void testPushPopSingle(const string &base) {
 void testFIFOOrder(const string &base) {
     const string folder = base + "/fifo";
     initFolder(folder);
-    DiskQueue q(folder);
+    DiskQueue<DiscoveredLink> q(folder);
     vector<DiscoveredLink> inserted;
     for (int i = 0; i < 10; ++i) {
         DiscoveredLink d{{static_cast<uint8_t>(i)}, "https://url" + to_string(i) + ".com"};
@@ -79,7 +79,7 @@ void testFIFOOrder(const string &base) {
 void testSizeTracking(const string &base) {
     const string folder = base + "/size";
     initFolder(folder);
-    DiskQueue q(folder);
+    DiskQueue<DiscoveredLink> q(folder);
     assert(q.size() == 0);
     for (int i = 0; i < 100; ++i) {
         q.push(DiscoveredLink{{1}, "https://testurl.com"});
@@ -95,7 +95,7 @@ void testSizeTracking(const string &base) {
 void testLargeVolume(const string &base) {
     const string folder = base + "/large";
     initFolder(folder);
-    DiskQueue q(folder);
+    DiskQueue<DiscoveredLink> q(folder);
     const int N = 1000;
     for (int i = 0; i < N; ++i) {
         q.push(DiscoveredLink{{static_cast<uint8_t>(i % 256)},
@@ -115,7 +115,7 @@ void testPersistence(const string &base) {
     const string folder = base + "/persist";
     initFolder(folder);
     {
-        DiskQueue q(folder);
+        DiskQueue<DiscoveredLink> q(folder);
         for (int i = 0; i < 10; ++i) {
             q.push(DiscoveredLink{{static_cast<uint8_t>(i)},
                                   "https://persist" + to_string(i) + ".com"});
@@ -123,7 +123,7 @@ void testPersistence(const string &base) {
         assert(q.size() == 10);
     }
     {
-        DiskQueue q(folder);
+        DiskQueue<DiscoveredLink> q(folder);
         assert(q.size() == 10);
         for (int i = 0; i < 10; ++i) {
             DiscoveredLink out = q.pop();
@@ -138,7 +138,7 @@ void testPersistence(const string &base) {
 void testInterleavedPushPop(const string &base) {
     const string folder = base + "/interleaved";
     initFolder(folder);
-    DiskQueue q(folder);
+    DiskQueue<DiscoveredLink> q(folder);
     vector<DiscoveredLink> expected;
     for (int i = 0; i < 5; ++i) {
         DiscoveredLink d{{static_cast<uint8_t>(i)}, "https://url" + to_string(i) + ".com"};
@@ -165,8 +165,29 @@ void testInterleavedPushPop(const string &base) {
     cout << "testInterleavedPushPop passed\n";
 }
 
+void testMultipleChunks(const string &base) {
+    const string folder = base + "/multichunk";
+    initFolder(folder);
+    DiskQueue<DiscoveredLink> q(folder);
+    DiscoveredLink sample{{1}, "https://x.com"};
+    const int entry_size = sizeof(uint32_t) + sample.encodingSize();
+    const int N = (DiskQueue<DiscoveredLink>::DEFAULT_FILESIZE / entry_size) * 3; // 3 chunks worth
+    for (int i = 0; i < N; ++i) {
+        q.push(DiscoveredLink{{static_cast<uint8_t>(i % 256)},
+                              "https://chunk" + to_string(i) + ".com"});
+    }
+    assert(q.size() == (size_t)N);
+    for (int i = 0; i < N; ++i) {
+        DiscoveredLink out = q.pop();
+        assert(out.data.dist_from_seed == static_cast<uint8_t>(i % 256));
+        assert(out.link == "https://chunk" + to_string(i) + ".com");
+    }
+    assert(q.size() == 0);
+    cout << "testMultipleChunks passed\n";
+}
+
 int main(int argc, char *argv[]) {
-    cxxopts::Options options("DiskQueueTest", "Test DiskQueue");
+    cxxopts::Options options("DiskQueue<DiscoveredLink>Test", "Test DiskQueue<DiscoveredLink>");
     options.add_options()("h,help", "Print help")(
         "f,folder", "Folder to use for tests",
         cxxopts::value<string>()->default_value("/tmp/test_disk_queue"));
@@ -184,7 +205,8 @@ int main(int argc, char *argv[]) {
     testLargeVolume(folder);
     testPersistence(folder);
     testInterleavedPushPop(folder);
+    testMultipleChunks(folder);
 
-    cout << "\nAll DiskQueue tests passed!\n\n";
+    cout << "\nAll DiskQueue<DiscoveredLink> tests passed!\n\n";
     return 0;
 }

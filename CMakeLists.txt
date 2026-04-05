@@ -38,6 +38,7 @@ else()
 endif()
 
 add_subdirectory(common)
+add_subdirectory(crawler)
 add_subdirectory(index_builder)
 add_subdirectory(query_engine)
 add_subdirectory(tests)

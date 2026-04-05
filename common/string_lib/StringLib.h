@@ -547,6 +547,33 @@ namespace Self {
         }
         string_view(const string &s) : _data(s.cstr()), _size(s.size()) {}
 
+        string_view(const string_view &other) : string_view(other._data, other._size) {}
+
+        string_view &operator=(string_view &other) {
+            if (this == &other) {
+                return *this;
+            }
+            _data = other._data;
+            _size = other._size;
+            return *this;
+        }
+
+        string_view(string_view &&other) noexcept : string_view(other._data, other._size) {
+            other._data = nullptr;
+            other._size = 0;
+        }
+
+        string_view &operator=(string_view &&other) noexcept {
+            if (this == &other) {
+                return *this;
+            }
+            _data = other._data;
+            _size = other._size;
+            other._data = nullptr;
+            other._size = 0;
+            return *this;
+        }
+
         const char *data() const { return _data; }
         size_t size() const { return _size; }
         bool empty() const { return _size == 0; }
