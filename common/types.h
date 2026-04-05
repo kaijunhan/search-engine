@@ -5,6 +5,7 @@
 #include "hashing_structures/HashTable.h"
 #include "smart_ptr/smart_ptr.h"
 #include "string_lib/StringLib.h"
+#include "weights.h"
 #include <cassert>
 #include <concepts>
 #include <cstdint>
@@ -21,34 +22,15 @@ using DocumentNumber = uint32_t;
 constexpr uint16_t HTTPS_LEN = 8; // https:// (8)
 constexpr uint16_t HTTP_LEN = 7;  // http:// (7)
 
-// TODO: PLEASE SANITY CHECK THESE CONSTANTS
+////////////// config ////////////////////
+
 static constexpr float MAX_DIST_ALLOWED = 50;
 static constexpr float MAX_URL_LENGTH_ALLOWED = 100;
 // Note: We should probably only index links that aren't nested too deep in the web server's
 // directory
 static constexpr float MAX_NESTING_ALLOWED = 10;
 
-// Weights for static scoring:
-// TODO: Modify the weights
-static constexpr float PRE_SEEDLIST_WEIGHT = 0.75;
-static constexpr float URL_LENGTH_WEIGHT = 0.3;
-static constexpr float TLD_TIER_WEIGHT = 0.4;
-static constexpr float RESOURCE_NEST_WEIGHT = 0.5;
-static constexpr float NON_ALPHANUM_WEIGHT = -0.5;
-static constexpr float NON_ASCII_WEIGHT = -0.5;
-static constexpr float QUERY_SIZE_WEIGHT = -0.5;
-static constexpr float BAD_PERCENT_ENCODING_WEIGHT = -0.5;
-
-static constexpr float POST_SEEDLIST_WEIGHT = 0.75;
-static constexpr float ROBOTS_WEIGHT = 0.4;
-static constexpr float SITEMAP_WEIGHT = 0.4;
-static constexpr float HTML_WORDS_WEIGHT = 0.4;
-static constexpr float UNIQUE_TOTAL_WEIGHT = 0.4;
-static constexpr float NUM_INCOMING_WEIGHT = 0.4;
-static constexpr float NUM_OUTGOING_WEIGHT = 0.4;
-static constexpr float TITLE_LENGTH_WEIGHT = 0.4;
-static constexpr float DESC_TAG_WEIGHT = 0.4;
-static constexpr float RELEVANCE_WEIGHT = 0.4;
+//////////////////////////////////////////
 
 enum class LinkTierList : int { S_tier = 0, A_tier, B_tier, C_tier, D_tier, Valid_Count, Discard };
 
@@ -59,23 +41,42 @@ enum class TokenType : char {
     EndOfDoc = '%',
 };
 
-// ==================================
-// ==TUNING PARAMETERS FOR STATIC SCORE==
-// ==================================
-constexpr float W_DIST_FROM_SEED = 0.30f;
-constexpr float W_HAS_ROBOTS_FILE = 0.10f;
-constexpr float W_HAS_SITEMAP_FILE = 0.05f;
-constexpr float W_HTML_TO_WORDS_RATIO = 0.15f;
-constexpr float W_UNIQUE_TO_TOTAL_RATIO = 0.20f;
-constexpr float W_INCOMING_LINKS = 0.20f;
+using PercentEncodingSet = Self::HashTable<Self::string_view, bool>;
 
-// ==================================
-// ==TUNING PARAMETERS FOR BM25 SCORE==
-// ==================================
-// k = [1.2, 2.0] (tuning parameter)
-// b = [0.75] (tuning parameter)
-constexpr float k = 1.5f;
-constexpr float b = 0.75f;
+inline const PercentEncodingSet &getPercentEncodingSet() {
+    static PercentEncodingSet table = []() {
+        PercentEncodingSet t(
+            [](const Self::string_view &a, const Self::string_view &b) { return a == b; },
+            [](const Self::string_view &key) { return strHash(key); }, 128);
+
+        t["3A"] = true; //':'
+        t["2F"] = true; //'/'
+        t["3F"] = true; //'?'
+        t["23"] = true; //'#'
+        t["5B"] = true; //'['
+        t["5D"] = true; //']'
+        t["40"] = true; //'@'
+        t["24"] = true; //'!'
+        t["21"] = true; //'$'
+        t["26"] = true; //'&'
+        t["27"] = true; //"'"
+        t["28"] = true; //'('
+        t["29"] = true; //')'
+        t["2A"] = true; //'*'
+        t["2B"] = true; //'+'
+        t["2C"] = true; //','
+        t["3B"] = true; //';'
+        t["3D"] = true; //'='
+        t["25"] = true; //'%'
+        t["20"] = true; //' '
+
+        t.Optimize();
+        return t;
+    }();
+    return table;
+}
+
+static const PercentEncodingSet percent_encoding_set = getPercentEncodingSet();
 
 using DomainTierTable = Self::HashTable<Self::string_view, LinkTierList>;
 inline const DomainTierTable &getDomainTierTable() {

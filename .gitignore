@@ -1,10 +1,9 @@
 .vscode/
 build/
-testing/Documents/
-testing/linux-tinyserver/server
 .cache/
 storage/*
 !storage/seed_list*.txt
 !storage/hosts*.txt
-output*
-query_output*
+!storage/banned.txt
+!storage/test/
+*output*.txt

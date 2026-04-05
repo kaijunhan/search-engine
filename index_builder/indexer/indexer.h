@@ -16,6 +16,7 @@ class IndexChunkWriter {
     static inline const Self::string dictionary_filename = "dict.dat";
 
     IndexChunkWriter(uint32_t expected_num_links_per_chunk);
+    ~IndexChunkWriter();
 
     /**
      * REQUIRES: parsed_object is valid
@@ -37,6 +38,8 @@ class IndexChunkWriter {
      * dictionary. Resets states for next chunk
      */
     void write(const Self::string &folder);
+
+    void reset();
 
   private:
     struct AccumulatedLinkData {

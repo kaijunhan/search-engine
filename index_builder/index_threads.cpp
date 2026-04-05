@@ -27,6 +27,8 @@ void *CheckpointManager::readerThread(void *arg) {
         }
         cm.tiered_queues->push(
             ReadData{tid, static_cast<int>(cm.read_indices[tid].index), std::move(entry.value())});
+
+        cm.read_indices[tid].index++;
     }
     shared.active_readers--;
 }
@@ -70,10 +72,6 @@ void *CheckpointManager::writerThread(void *arg) {
 
     SPDLOG_INFO("[writer thread {}] started", tid);
 
-    // init bloom filter for checkpointing
-    // bloom_filter_fp_rate is set in config.h
-    //! what should num_bloom_obj be
-
     // get and prep write folder
     Self::string path = cm.config.write_folder;
     FILE *f = fopen(path.cstr(), "wb");
@@ -104,7 +102,7 @@ void *CheckpointManager::writerThread(void *arg) {
                 ("IndexChunkWriter failed to index a link: " + Self::string(link)).cstr());
         }
 
-        ++chunk_writer.num_links_in_chunk; //? do i handle this here
+        ++chunk_writer.num_links_in_chunk;
 
         // if full we write it out to disk
         if (chunk_writer.num_links_in_chunk == cm.config.num_links_per_chunk) [[unlikely]] {
@@ -114,7 +112,7 @@ void *CheckpointManager::writerThread(void *arg) {
             // disk
             chunk_writer.save(
                 cm.config.write_folder,
-                tier_name); // this will reset and increment the local variables of chunk writer
+                tier_name); // this will also reset num_links_in_chunk and incrememnt curr_chunk_num
 
             // path to write to
             const auto curr_folder =
@@ -122,18 +120,18 @@ void *CheckpointManager::writerThread(void *arg) {
             SPDLOG_INFO("[checkpoint_manager] writing chunk {} for tier [{}] to {}", chunk_num,
                         tier_folders[tid].cstr(), curr_folder.cstr());
 
-            chunk_writer.index.write(curr_folder);
-
             // create folder first
             cm.checkAndCreateFolder(curr_folder);
 
             // write to disk
+            chunk_writer.index.write(curr_folder);
+
             SPDLOG_INFO(
                 "[checkpoint_manager] chunk {} for tier [{}] written, total chunks written: {} ",
                 chunk_num, tier_folders[tid].cstr());
 
-            // reset the IndexChunkWriter for chunk_writer
-            chunk_writer.index = IndexChunkWriter(chunk_writer.num_links_in_chunk);
+            // call reset for the IndexChunkWriter for chunk_writer
+            chunk_writer.index.reset();
 
             // if the writer thread has already written out a specified number of chunks then it
             // will quit
