@@ -2,7 +2,7 @@
 
 #include "StringLib.h"
 #include "circular_buffer.h"
-#include "config.h"
+#include "index_config.h"
 #include "indexer/indexer.h"
 #include "parsed_html_data.h"
 #include "signals.h"
@@ -55,7 +55,7 @@ struct alignas(64) ChunkWriters {
 Owns all shared indexing state, used to checkpoint correctly with index tiers and bloom_filter
 */
 struct CheckpointManager {
-    CheckpointManager(const Config &cfg);
+    CheckpointManager(const IndexConfig &cfg);
 
     /**
      * Saves any existing chunks if exceeds threshold of filled (0.0 - 1.0)
@@ -75,7 +75,7 @@ struct CheckpointManager {
     alignas(64) std::atomic<uint32_t> num_chunks_written;
     alignas(64) std::atomic<uint32_t> num_pages_indexed;
 
-    const Config &config;
+    const IndexConfig &config;
 
     struct readData {
         int bucket_id; // this is the reader thread tid

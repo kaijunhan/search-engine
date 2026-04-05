@@ -13,6 +13,7 @@
 uint64_t strHash(const char *key);
 uint64_t strHash(const Self::string &key);
 uint64_t strHash(const Self::string_view key);
+uint64_t strHash(const Self::string_view key1, const Self::string_view key2);
 
 bool CompareEqual(const char *word1, const char *word2);
 bool CompareEqual(const Self::string &word1, const Self::string &word2);
@@ -25,8 +26,8 @@ bool CompareEqual(const Self::string &word1, const Self::string &word2);
 
 // Caller is responsible for deleting the Hash.
 
-Self::HashTable<const char *, size_t> *BuildHashTable(const Self::vector<Self::string> &words,
-                                                      uint64_t (*hash)(const char *key) = strHash);
+Self::HashTable<const char *, size_t> *BuildHashTable(
+    const Self::vector<Self::string> &words, uint64_t (*hash)(const char *key) = strHash);
 
 // Collect words read from a file specified on the command line
 // as either individual word or whole lines in a vector of

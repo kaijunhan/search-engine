@@ -59,7 +59,7 @@ int main(int argc, char *argv[]) {
     spdlog::set_level(spdlog::level::debug);
 
     // Handle rare case when we want a small index to test, we might create too many otherwise
-    auto cfg = Config(num_links_per_chunk, num_chunks, read_folder, write_folder);
+    auto cfg = IndexConfig(num_links_per_chunk, num_chunks, read_folder, write_folder);
 
     SharedState state = {
         .checkpoint_manager = CheckpointManager(cfg),

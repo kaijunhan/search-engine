@@ -1,5 +1,3 @@
-#pragma once
-
 #include "index_threads.h"
 #include "checkpoint_manager.h"
 #include "config.h" // for bloom_filter_fp_rate

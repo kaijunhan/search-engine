@@ -79,7 +79,7 @@ bool IndexChunkWriter::insert(ParsedHTMLDataView&& parsed_object) {
 }
 
 bool IndexChunkWriter::addAnchorText(const LinkView &to, const Self::string_view &from) {
-    auto key = strHash(joinWithNull({from, to.URL})); // hash the concatenated string value 
+    auto key = strHash(from, to.URL); // hash the concatenated string value 
     if (anchor_text_check.Find(key) != nullptr) {
         return false;
     }

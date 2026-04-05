@@ -17,9 +17,9 @@
 /**
 TODO: upon a restart, loop through each index chunk and initialize the read_indices to the minimum of all the arrays of read indices for that bucket
 */
-CheckpointManager::CheckpointManager(const Config &cfg)
+CheckpointManager::CheckpointManager(const IndexConfig &cfg)
     : num_chunks_written(0), force_saved(false), config(cfg) {
-    
+
     assert(num_writer_threads ==  static_cast<int>(LinkTierList::Valid_Count));    
     assert(num_reader_threads == num_disc_buckets);
 

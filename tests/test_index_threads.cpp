@@ -28,7 +28,7 @@ void clean(const std::string &path) {
 void test_end_to_end() {
     std::cout << "Running test_end_to_end...\n";
 
-    Config cfg(
+    IndexConfig cfg(
         3,         // num_links_per_chunk
         10,        // num_chunks
         Self::string("storage/test/crawler"),         // read_folder
@@ -81,7 +81,7 @@ void test_end_to_end() {
 void test_multiple_chunks() {
     std::cout << "Running test_multiple_chunks...\n";
 
-    Config cfg(
+    IndexConfig cfg(
         1,                              // very small → many chunks
         10,
         "storage/test/crawler",
@@ -130,7 +130,7 @@ void test_multiple_chunks() {
 void test_multiple_writers() {
     std::cout << "Running test_multiple_writers...\n";
 
-    Config cfg(
+    IndexConfig cfg(
         2,                          // num_links_per_chunk
         5,                          // num_chunks
         "storage/test/crawler",
@@ -176,7 +176,7 @@ void test_multiple_writers() {
 void test_writer_no_data() {
     std::cout << "Running test_writer_no_data...\n";
 
-    Config cfg(
+    IndexConfig cfg(
         10,                     // links per chunk
         5,                      // chunks
         "storage/test/crawler",
@@ -215,7 +215,7 @@ void test_writer_no_data() {
 void test_writer_with_readers() {
     std::cout << "Running test_writer_with_readers...\n";
 
-    Config cfg(
+    IndexConfig cfg(
         2,
         5,
         "storage/test/crawler",
@@ -257,7 +257,7 @@ void test_writer_with_readers() {
 void test_persistence() {
     std::cout << "Running test_persistence...\n";
 
-    Config cfg(
+    IndexConfig cfg(
         2,
         5,
         "storage/test/crawler",
@@ -299,7 +299,7 @@ void test_persistence() {
 void test_crash_recovery() {
     std::cout << "Running test_crash_recovery...\n";
 
-    Config cfg(
+    IndexConfig cfg(
         1,  // small → more chunks
         10,
         "storage/test/crawler",
@@ -353,7 +353,7 @@ void test_crash_recovery() {
 void test_clearing() {
     std::cout << "Running test_clearing...\n";
 
-    Config cfg(
+    IndexConfig cfg(
         2,
         5,
         "storage/test/crawler",

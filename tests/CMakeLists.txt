@@ -28,7 +28,7 @@ target_link_libraries(test_hashtable PRIVATE common hashing_structures)
 target_link_libraries(test_types PRIVATE common)
 target_link_libraries(test_index_chunk_writer PRIVATE common indexer html_parser)
 target_link_libraries(test_parsed_html_data PRIVATE common crawler_lib)
-target_link_libraries(test_index_threads PRIVATE common index_builder)
+target_link_libraries(test_index_threads PRIVATE common index_lib)
 
 foreach(target ${TEST_TARGETS})
     set_target_properties(${target} PROPERTIES

@@ -28,6 +28,8 @@ uint64_t strHash(const char *key) {
     return h;
 }
 
+
+
 uint64_t strHash(const Self::string_view key) {
     uint64_t h = 525201411107845655ULL;
     for (auto it = key.begin(); it != key.end(); ++it) {
@@ -38,6 +40,28 @@ uint64_t strHash(const Self::string_view key) {
     h ^= h >> 33;
     h *= 0xff51afd7ed558ccdULL;
     h ^= h >> 33;
+    return h;
+}
+
+uint64_t strHash(const Self::string_view key1, const Self::string_view key2) {
+    uint64_t h = 525201411107845655ULL;
+
+    for (auto it = key1.begin(); it != key1.end(); ++it) {
+        h ^= static_cast<uint8_t>(*it);
+        h *= 0x5851f42d4c957f2dULL;
+        h ^= h >> 33;
+    }
+    
+    for (auto it = key2.begin(); it != key2.end(); ++it) {
+        h ^= static_cast<uint8_t>(*it);
+        h *= 0x5851f42d4c957f2dULL;
+        h ^= h >> 33;
+    }
+
+    h ^= h >> 33;
+    h *= 0xff51afd7ed558ccdULL;
+    h ^= h >> 33;
+
     return h;
 }
 

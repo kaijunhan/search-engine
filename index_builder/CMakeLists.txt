@@ -1,35 +1,28 @@
 add_subdirectory(indexer)
 
-# Use GLOB to ensure all .cpp files are included
-file(GLOB ALL_SOURCES *.cpp)
+file(GLOB MAIN_SOURCES *.cpp)
 
-# Separate main.cpp from the rest of the library logic
-set(LIB_SOURCES ${ALL_SOURCES})
-list(REMOVE_ITEM LIB_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp")
+add_library(index_lib ${MAIN_SOURCES})
 
-# Define the index_builder library
-add_library(index_builder ${LIB_SOURCES})
+add_executable(index ${MAIN_SOURCES})
 
-# Expose this directory as a public include path for headers like config.h
-target_include_directories(index_builder
-    PUBLIC
+target_include_directories(index_lib
+    PUBLIC 
         ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
-# Core dependencies
-target_link_libraries(index_builder
+target_link_libraries(index
     PUBLIC
         common
+        crawler
         indexer
-        crawler_lib
 )
 
-# The main executable links against the library
-add_executable(index main.cpp)
-
-target_link_libraries(index
-    PRIVATE
-        index_builder
+target_link_libraries(index_lib
+    PUBLIC
+        common
+        crawler
+        indexer
 )
 
 set_target_properties(index PROPERTIES
