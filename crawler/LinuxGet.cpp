@@ -2,10 +2,13 @@
 #include "VectorLib.h"
 #include "spdlog/spdlog.h"
 #include <cassert>
+#include <cerrno>
+#include <cstring>
 #include <netdb.h>
 #include <openssl/err.h>
 #include <openssl/ssl.h>
 #include <stdexcept>
+#include <string>
 #include <sys/poll.h>
 #include <sys/socket.h>
 #include <sys/types.h>
@@ -63,11 +66,12 @@ Self::string buildGetHTTPReq(const ParsedUrl &parsed_url) {
 void SocketWrapper::socket_init() {
     fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (fd < 0) {
-        throw std::runtime_error("socket() call did not complete...\n");
+        throw std::runtime_error("socket(AF_INET, SOCK_STREAM, IPPROTO_TCP) failed: " +
+                                 std::string(strerror(errno)));
     }
     // set timeout on recv
     if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) < 0) {
-        throw std::runtime_error("setsockopt() call did not complete...\n");
+        throw std::runtime_error("setsockopt(SO_RCVTIMEO) failed: " + std::string(strerror(errno)));
     }
     if (is_ssl) {
         struct SSLCtxDeleter {
@@ -78,15 +82,34 @@ void SocketWrapper::socket_init() {
         // perf reports showed creating and deleting is quite expensive
         static thread_local Self::UniquePtr<SSL_CTX, SSLCtxDeleter> ctx(SSL_CTX_new(TLS_method()));
         if (!ctx) {
-            throw std::runtime_error("Creation of new SSL_CTX object failed");
+            const unsigned long ssl_err = ERR_get_error();
+            if (ssl_err != 0) {
+                char err_buf[256] = {0};
+                ERR_error_string_n(ssl_err, err_buf, sizeof(err_buf));
+                throw std::runtime_error("SSL_CTX_new(TLS_method()) failed: " +
+                                         std::string(err_buf));
+            }
+            throw std::runtime_error("SSL_CTX_new(TLS_method()) failed: " +
+                                     std::string(strerror(errno)));
         }
         ssl = SSL_new(ctx.get());
         if (!ssl) {
-            throw std::runtime_error("Creation of a new SSL structure failed...\n");
+            const unsigned long ssl_err = ERR_get_error();
+            if (ssl_err != 0) {
+                char err_buf[256] = {0};
+                ERR_error_string_n(ssl_err, err_buf, sizeof(err_buf));
+                throw std::runtime_error("SSL_new failed: " + std::string(err_buf));
+            }
+            throw std::runtime_error("SSL_new failed: " + std::string(strerror(errno)));
         }
         if (!SSL_set_fd(ssl, fd)) {
-            throw std::runtime_error(
-                "file descriptor was not set as I/O facililty for TLS/SSL...\n");
+            const unsigned long ssl_err = ERR_get_error();
+            if (ssl_err != 0) {
+                char err_buf[256] = {0};
+                ERR_error_string_n(ssl_err, err_buf, sizeof(err_buf));
+                throw std::runtime_error("SSL_set_fd failed: " + std::string(err_buf));
+            }
+            throw std::runtime_error("SSL_set_fd failed: " + std::string(strerror(errno)));
         }
     }
 }
