@@ -6,11 +6,5 @@ testing/linux-tinyserver/server
 storage/*
 !storage/seed_list*.txt
 !storage/hosts*.txt
-!storage/banned.txt
-*output*.txt
-!storage/test
-tests/_deps/
-tests/CMakeFiles/
-tests/CMakeCache.txt
-tests/Makefile
-tests/cmake_install.cmake
+output*
+query_output*

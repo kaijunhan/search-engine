@@ -12,12 +12,7 @@
 
 class DictionaryView {
   public:
-    DictionaryView(const uint8_t *buffer)
-        : header(reinterpret_cast<const DictionaryDiskHeader *>(buffer)),
-          end_doc_plv_start(buffer + sizeof(DictionaryDiskHeader)), inverted_index_blob(nullptr) {
-        buffer += sizeof(DictionaryDiskHeader) + header->doc_end_posting_list_bytes;
-        inverted_index_blob = reinterpret_cast<const Self::GenericHashBlob *>(buffer);
-    }
+    DictionaryView(const Self::string &filepath);
 
     /*
     EFFECT: creates an ISR for the given token, set to the first occurrence of the token in the
@@ -31,6 +26,7 @@ class DictionaryView {
     // document. Used to decide which of the words in a query are more rare/important
     size_t getNumTokens();
     size_t getNumUniqueTokens();
+    ~DictionaryView();
 
   private:
     const DictionaryDiskHeader *header;
@@ -38,21 +34,27 @@ class DictionaryView {
     const Self::GenericHashBlob *inverted_index_blob;
 
     friend class IndexChunkView;
+
+    char *buffer;
+    size_t filesize;
 };
 
 class LinksView {
   public:
-    LinksView(const uint8_t *ptr);
+    LinksView(const Self::string &filepath);
     uint32_t getNumUrls() const;
     IndexedLinkView getUrl(uint32_t index) const;
+    ~LinksView();
 
   private:
-    const uint8_t *file_start; // we keep file_start ptr and not link start since offsets are from
+    char *file_start; // we keep file_start ptr and not link start since offsets are from
                                // the start of the file
-    const uint32_t num_links;
+    uint32_t num_links;
     const Fileoffset *offsets;
 
     friend class IndexChunkView;
+
+    size_t filesize;
 };
 
 /**
@@ -61,10 +63,10 @@ Used to interface with index chunk
 */
 class IndexChunkView {
   public:
-    IndexChunkView(const Self::string &filepath);
+    IndexChunkView(const Self::string &dirpath);
     const LinksView &getLinksView() const;
     const DictionaryView &getDictionaryView() const;
-    ~IndexChunkView();
+    ~IndexChunkView() = default;
 
     IndexChunkView(IndexChunkView &&) = default;
     IndexChunkView &operator=(IndexChunkView &&) = default;
@@ -76,6 +78,4 @@ class IndexChunkView {
   private:
     Self::UniquePtr<LinksView> links;
     Self::UniquePtr<DictionaryView> dictionary;
-    char *buffer;
-    size_t filesize;
 };

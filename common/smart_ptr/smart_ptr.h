@@ -41,7 +41,7 @@ namespace Self {
         UniquePtr<T> &operator=(UniquePtr<T> &&other) noexcept {
             if (this != &other) {
                 if (data != nullptr) {
-                    delete data;
+                    Deleter{}(data);
                 }
                 data = other.data;
                 other.data = nullptr;
@@ -56,7 +56,7 @@ namespace Self {
         template <class U>
         UniquePtr<T> &operator=(UniquePtr<U> &&other) noexcept {
             if (data != nullptr)
-                delete data;
+                Deleter{}(data);;
             data = other.release();
             return *this;
         }

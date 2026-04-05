@@ -2,21 +2,22 @@
 #include "StringLib.h"
 #include "workers.h"
 #include <algorithm>
-#include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <cerrno>
 #include <dirent.h>
-#include <spdlog/spdlog.h>
 #include <sstream>
+#include <unistd.h>
+#include <spdlog/spdlog.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
-#include <unistd.h>
 
 #define MIME_SIZE 66
 
 static constexpr uint32_t INDEX_CHUNK_MAGIC = 0x0498EEC5;
+
 
 bool read_request_line(int talk_socket, Self::string &request_line) {
     char ch = '\0';
@@ -41,8 +42,7 @@ bool read_request_line(int talk_socket, Self::string &request_line) {
 
 //     DIR *dir = opendir(dir_path.cstr());
 //     if (!dir) {
-//         SPDLOG_INFO("[main] unable to open index directory={} errno={} err='{}'",
-//         dir_path.cstr(),
+//         SPDLOG_INFO("[main] unable to open index directory={} errno={} err='{}'", dir_path.cstr(),
 //                     errno, strerror(errno));
 //         SPDLOG_INFO("[main] discovered {} index chunk files", paths.size());
 //         return paths;
@@ -91,18 +91,23 @@ bool read_request_line(int talk_socket, Self::string &request_line) {
 // TODO: should probably make this more robust
 Self::vector<Self::string> get_index_chunk_files(const Self::string &root_directory) {
     Self::vector<Self::string> paths;
-    Self::vector<Self::string> tiers({"S_tier", "A_tier", "B_tier", "C_tier", "D_tier"});
+    Self::vector<Self::string> tiers({
+        "S_tier",
+        "A_tier",
+        "B_tier",
+        "C_tier",
+        "D_tier"
+    });
 
     for (const auto &tier : tiers) {
-        for (size_t num = 0;; num++) {
+        for (size_t num = 0; ; num++){
             // I'm guessing we're not supposed to use std::to_string but who knows
-            Self::string dir_path =
-                root_directory + "/storage/working/index/" + tier + "/" + std::to_string(num) + "/";
+            Self::string dir_path = root_directory + "/storage/working/index/" + tier + "/" + std::to_string(num) + "/";
             SPDLOG_INFO("[main] scanning index directory={} for chunk files", dir_path.cstr());
             DIR *dir = opendir(dir_path.cstr());
             if (!dir) {
-                SPDLOG_INFO("[main] unable to open index directory={} errno={} err='{}'",
-                            dir_path.cstr(), errno, strerror(errno));
+                SPDLOG_INFO("[main] unable to open index directory={} errno={} err='{}'", dir_path.cstr(),
+                errno, strerror(errno));
                 break;
             }
 
@@ -154,8 +159,7 @@ Self::vector<SearchQuery> parse_query_items(Self::string search_query) {
     return query_items;
 }
 
-std::optional<Self::string> decode_query_value(const Self::vector<SearchQuery> &query_items,
-                                               const char *key) {
+std::optional<Self::string> decode_query_value(const Self::vector<SearchQuery> &query_items, const char *key) {
     for (const auto &item : query_items) {
         if (item.key != key) {
             continue;
@@ -173,10 +177,9 @@ std::optional<Self::string> decode_query_value(const Self::vector<SearchQuery> &
     return std::nullopt;
 }
 
-Self::string build_response_body(const Self::string &query, const size_t total_matches,
-                                 Self::vector<Self::UniquePtr<RankedDocument>> &&results) {
+Self::string build_response_body(const size_t total_matches, 
+        Self::vector<Self::UniquePtr<RankedDocument>>&& results) {
     std::ostringstream body_stream;
-    body_stream << "query: " << query.cstr() << "\n";
     body_stream << "total_matches: " << total_matches << "\n";
     body_stream << "ranked_results:\n";
 

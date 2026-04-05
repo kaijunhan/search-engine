@@ -461,9 +461,9 @@ namespace Self {
             size_t start = 0;
             size_t idx = this->find(c);
             while (idx != Self::string::npos) {
-                items.emplaceBack(this->substr(start, idx));
+                items.emplaceBack(this->substr(start, idx - start));
                 start = idx + 1;
-                this->find(c, start);
+                idx = this->find(c, start);
             }
 
             items.emplaceBack(this->substr(start));

@@ -1,26 +1,21 @@
 #include "PageObject.h"
 #include "index_views.h"
 
-size_t bin_search(const Self::vector<WordPosition> &container, WordPosition target) {
-    size_t left = 0, right = container.size() - 1;
-    size_t mid;
-    while (left < right - 1) {
+long bin_search(const Self::vector<uint32_t> &container, uint32_t target, bool look_before) {
+    long left = 0, right = container.size() - 1;
+    long mid;
+    while (left <= right) {
         mid = (left + right) >> 1;
-        if (container[mid] > target) {
+        if (container[mid] < target) {
             left = mid + 1;
-        } else if (container[mid] < target) {
+        } else if (container[mid] > target) {
             right = mid - 1;
         } else {
-            return container[mid];
+            return mid;
         }
     }
 
-    // Calculating difference but cannot do direct subtraction because of integer overflow
-    if (std::max(container[left], target) - std::min(container[left], target) <
-        std::max(container[right], target) - std::min(container[right], target)) {
-        return container[left];
-    }
-    return container[right];
+    return look_before ? right : left;
 }
 
 uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
@@ -39,22 +34,28 @@ uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
 
     Heuristics to use:
     1.) Exact phrases
-    2.) Number of spans near the top -> determined by whether we are in the top k% of the page, where k is a tuning parameter
+    2.) Number of spans near the top -> determined by whether we are in the top k% of the page,
+    where k is a tuning parameter
     3.) Number of spans that are in order, BUT NOT EXACT PHRASES
     4.) use distance_score for spans that are not in order?
-    5.) Factor of contribution based on whether title, body, or anchor text
+    5.) Factor of contribution based on whether
+    title, body, or anchor text
 
     */
 
     // TODO: Add decoration for the title words, anchor text
 
-    uint64_t distance_score;
+    uint32_t num_exact_phrases = 0;
+    uint32_t num_inorder_spans = 0;
+    uint64_t distance_score = 0;
 
     Self::vector<Self::string> words = query.split(' ');
-    Self::vector<WordPosition> occurrence_map(words.size(), 0);
     Self::vector<Self::vector<WordPosition>> posting_lists(words.size(),
                                                            Self::vector<WordPosition>());
     uint64_t num_non_rarest_words_in_doc = words.size() - 1; // Subtract 1 for rarest word
+
+    size_t rarest_index = UINT64_MAX;
+    size_t rarest_count = UINT64_MAX;
 
     // Create representation of posting lists in the query
     for (size_t i = 0; i < words.size(); ++i) {
@@ -65,38 +66,70 @@ uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
             WordISR word_isr = isr_result.value();
             const WordView *view = word_isr.seek(doc_start);
             while (view->getStartLocation() < doc_end) {
-                occurrence_map[i]++;
                 posting_lists[i].pushBack(view->getStartLocation());
                 view = word_isr.next();
             }
-        }
-    }
 
-    // Find rarest word in query
-    size_t rarest_index = UINT64_MAX;
-    size_t rarest_count = UINT64_MAX;
-    for (size_t i = 0; i < posting_lists.size(); ++i) {
-        if (posting_lists[i].size() < rarest_count) {
-            rarest_count = posting_lists[i].size();
-            rarest_index = i;
-        }
-        if (!posting_lists[i].size()) {
+            if (0 < posting_lists[i].size() && posting_lists[i].size() < rarest_count) {
+                rarest_count = posting_lists[i].size();
+                rarest_index = i;
+            }
+
+        } else {
             num_non_rarest_words_in_doc--;
         }
     }
 
+    uint32_t word_in_exact_phrase = 0;
+    uint32_t word_in_order_match = 0;
+
     // Calculate distance for each span involving the rarest word
     for (size_t i = 0; i < posting_lists[rarest_index].size(); ++i) {
+        word_in_exact_phrase = 0;
+        word_in_order_match = 0;
         for (size_t j = 0; j < posting_lists.size(); ++j) {
 
-            if (j == rarest_index) {
+            if (j == rarest_index || !posting_lists[j].size()) {
                 continue;
             }
 
             WordPosition target_word = posting_lists[rarest_index][i];
-            WordPosition closest_word = bin_search(posting_lists[j], target_word);
-            distance_score +=
-                std::max(closest_word, target_word) - std::min(closest_word, target_word);
+            WordPosition closest_word;
+            long found_idx = bin_search(posting_lists[j], target_word, j < rarest_index);
+            /*
+            found_idx can be 3 values:
+            Case 1: 0 <= found_idx < .size()
+                This means we were able to find a word in either exact/relative ordering
+            Case 2: found_idx = -1
+                This means that we tried finding a word that was before the rarest word in 
+                relative ordering but were unable to
+            Case 3: found_idx = .size()
+                This means that we tried finding a word that was after the rarest word in 
+                relative ordering but were unable to
+            */
+
+            if(0 <= found_idx && found_idx < posting_lists[j].size()) {
+                
+                closest_word = posting_lists[j][found_idx];
+
+                if ((j < rarest_index && rarest_index - j == target_word - closest_word) ||
+                    (j > rarest_index && j - rarest_index == closest_word - target_word)) {
+                    word_in_exact_phrase++;
+                } else if ((j < rarest_index && closest_word < target_word) ||
+                           (j > rarest_index && closest_word > target_word)) {
+                    word_in_order_match++;
+                }
+            } else {
+                closest_word = found_idx == -1 ? posting_lists[j][0] : posting_lists[j].back();
+                distance_score +=
+                    std::max(closest_word, target_word) - std::min(closest_word, target_word);
+            }
+        }
+
+        if (word_in_exact_phrase == num_non_rarest_words_in_doc) {
+            num_exact_phrases++;
+        } else if (word_in_order_match == num_non_rarest_words_in_doc) {
+            num_inorder_spans++;
         }
     }
 
@@ -128,6 +161,4 @@ uint32_t PageObject::calculate_score(const Self::string &query) const {
     return calculate_static_score();
 }
 
-IndexedLinkView PageObject::get_link_data() const {
-    return index->getLinksView().getUrl(doc_id);
-}
+IndexedLinkView PageObject::get_link_data() const { return index->getLinksView().getUrl(doc_id); }

@@ -59,42 +59,23 @@ enum class TokenType : char {
     EndOfDoc = '%',
 };
 
-using PercentEncodingSet = Self::HashTable<Self::string_view, bool>;
+// ==================================
+// ==TUNING PARAMETERS FOR STATIC SCORE==
+// ==================================
+constexpr float W_DIST_FROM_SEED = 0.30f;
+constexpr float W_HAS_ROBOTS_FILE = 0.10f;
+constexpr float W_HAS_SITEMAP_FILE = 0.05f;
+constexpr float W_HTML_TO_WORDS_RATIO = 0.15f;
+constexpr float W_UNIQUE_TO_TOTAL_RATIO = 0.20f;
+constexpr float W_INCOMING_LINKS = 0.20f;
 
-inline const PercentEncodingSet &getPercentEncodingSet() {
-    static PercentEncodingSet table = []() {
-        PercentEncodingSet t(
-            [](const Self::string_view &a, const Self::string_view &b) { return a == b; },
-            [](const Self::string_view &key) { return strHash(key); }, 128);
-
-        t["3A"] = true; //':'
-        t["2F"] = true; //'/'
-        t["3F"] = true; //'?'
-        t["23"] = true; //'#'
-        t["5B"] = true; //'['
-        t["5D"] = true; //']'
-        t["40"] = true; //'@'
-        t["24"] = true; //'!'
-        t["21"] = true; //'$'
-        t["26"] = true; //'&'
-        t["27"] = true; //"'"
-        t["28"] = true; //'('
-        t["29"] = true; //')'
-        t["2A"] = true; //'*'
-        t["2B"] = true; //'+'
-        t["2C"] = true; //','
-        t["3B"] = true; //';'
-        t["3D"] = true; //'='
-        t["25"] = true; //'%'
-        t["20"] = true; //' '
-
-        t.Optimize();
-        return t;
-    }();
-    return table;
-}
-
-static const PercentEncodingSet percent_encoding_set = getPercentEncodingSet();
+// ==================================
+// ==TUNING PARAMETERS FOR BM25 SCORE==
+// ==================================
+// k = [1.2, 2.0] (tuning parameter)
+// b = [0.75] (tuning parameter)
+constexpr float k = 1.5f;
+constexpr float b = 0.75f;
 
 using DomainTierTable = Self::HashTable<Self::string_view, LinkTierList>;
 inline const DomainTierTable &getDomainTierTable() {

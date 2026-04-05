@@ -3,10 +3,10 @@
 #include "StringLib.h"
 #include "VectorLib.h"
 #include "ranker.h"
-#include "smart_ptr.h"
 #include <atomic>
 #include <cstddef>
 #include <pthread.h>
+#include "smart_ptr.h"
 
 constexpr uint32_t MAX_RESULTS = 100;
 
@@ -22,7 +22,7 @@ struct SharedState {
     size_t total_matches = 0;
 
     // Every process finding results for the same query should use the same ranker
-    Self::UniquePtr<QueryRanker> ranker;
+    Self::SharedPtr<QueryRanker> ranker;
 };
 
 struct RequestThreadArgs {
@@ -35,4 +35,5 @@ void *worker_thread(void *arg);
 extern Self::vector<Self::string> index_locations;
 
 Self::vector<Self::string> get_index_chunk_files(const Self::string &root_directory);
+
 void *handle_request(void *arg);
