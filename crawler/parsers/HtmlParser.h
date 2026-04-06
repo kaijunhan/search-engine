@@ -8,36 +8,13 @@
 #include "spdlog/spdlog.h"
 #include "types.h"
 #include <cstdint>
-
-class Link {
-  public:
-    Self::string URL;
-    Self::vector<Self::string> anchorText;
-
-    Link(Self::string &&URL) : URL(std::move(URL)) {}
-};
+#include "parser_types.h"
 
 // NOTE: this provides the fastest possible lookup time
 // other options include std::array, or manually defining all 256 entries
 // in release builds std::array and this are probably the same, but here
 // we explicitly incur near 0 overhead for [] accesses
-struct BoolTable {
-    bool data[256];
-    constexpr BoolTable() : data{} {}
-    __attribute__((always_inline)) constexpr bool operator[](unsigned char c) const {
-        return data[c];
-    }
-};
 
-static constexpr auto make_table = [](std::initializer_list<unsigned char> chars) {
-    BoolTable t{};
-    for (auto c : chars)
-        t.data[c] = true;
-    return t;
-};
-
-static constexpr BoolTable ws_table = make_table({'\t', '\n', '\v', '\f', '\r', ' '});
-static constexpr BoolTable ws_or_tag_table = make_table({'\t', '\n', '\v', '\f', '\r', ' ', '<'});
 
 class HtmlParser {
   public:
@@ -55,30 +32,16 @@ class HtmlParser {
     // - its a valid title (ASCII only words)
     // - title length is < UINT8_MAX
     // - all words < UINT8_MAX
-    HtmlParser(const char *buffer, size_t length)
-        : valid(false), original_html_size(length), valid_base(false) {
-        words.reserve(length / 8);
+    HtmlParser(const Self::string &buffer)
+        : valid(false), original_html_size(buffer.size()), valid_base(false) {
+        words.reserve(buffer.size() / 8);
         titleWords.reserve(32);
         // NOTE: we must init all the vectors before we can call parse
-        valid = parse(buffer, length) && (words.size() > 0 || titleWords.size() > 0);
+        valid = parse(buffer.data(), buffer.size()) && (words.size() > 0 || titleWords.size() > 0);
     }
 
   private:
-    bool hasService(const char *start, const char *end) {
-        static constexpr char http[] = "http";
-        static constexpr size_t http_len = 4;
-        return memcmp(start, http, http_len) == 0;
-    }
-
-    // REQUIRES: hasService returns true on the range
-    bool isPredictedHttps(const char *start, const char *end) {
-        static constexpr char https[] = "s://";
-        static constexpr size_t offset = 4;
-        static constexpr size_t https_len = 4;
-        if (end - start < 14) // too short for https://xxx.xx
-            return false;
-        return memcmp(start + offset, https, https_len) == 0;
-    }
+    
 
     bool parse(const char *buffer, size_t length) {
         if (length == 0) {

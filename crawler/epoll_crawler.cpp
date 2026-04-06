@@ -140,7 +140,12 @@ bool EpollCrawler::isBanned(const ParsedUrl &URL) {
 }
 
 void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int redirect_count) {
-    assert(discovered_link.link.size() && discovered_link.getLinkTier() != LinkTierList::Discard);
+    assert(discovered_link.link.size() &&
+           discovered_link.getLinkTier() != LinkTierList::Valid_Count);
+    if (discovered_link.getLinkTier() == LinkTierList::Discard) {
+        SPDLOG_DEBUG("[EpollCrawler] skip discard tier link [{}]", discovered_link.link.cstr());
+        return;
+    }
     if (discovered_link.data.dist_from_seed > max_seed_dist_depth) {
         SPDLOG_DEBUG("[EpollCrawler] skip link over max depth: depth={}",
                      static_cast<int>(discovered_link.data.dist_from_seed));
@@ -451,8 +456,9 @@ void EpollCrawler::parseHeader(int fd, InFlightRequest &req, int body_offset) {
             drop(fd);
             return;
         }
-        if (!req.parsed_header->content_type.startsWith("text/html")) {
-            SPDLOG_DEBUG("[EpollCrawler] non-html content dropped fd={}", fd);
+
+        if (req.parsed_header->content_type == ContentType::Unknown) {
+            SPDLOG_DEBUG("[EpollCrawler] non-html/xml content dropped fd={}", fd);
             drop(fd);
             return;
         }
@@ -625,9 +631,9 @@ void EpollCrawler::send(int fd, InFlightRequest &req) {
     mod(fd, EPOLLIN);
 }
 
-void EpollCrawler::queueResults(int fd, InFlightRequest &req, EncodingType type) {
+void EpollCrawler::queueResults(int fd, InFlightRequest &req, EncodingType enc_type) {
     if (req.is_robot) {
-        if (type == EncodingType::Chunked && !chunkedDecode(req.response_body)) {
+        if (enc_type == EncodingType::Chunked && !chunkedDecode(req.response_body)) {
             SPDLOG_WARN("[EpollCrawler] failed to decode chunked robots fd={}", fd);
             invalidateRobots(req.url.host);
             drop(fd);
@@ -637,6 +643,10 @@ void EpollCrawler::queueResults(int fd, InFlightRequest &req, EncodingType type)
                     req.url.host.data(), req.response_body.size());
         auto robots = Self::UniquePtr<RobotsTxt>(new RobotsTxt(
             reinterpret_cast<const Utf8 *>(req.response_body.data()), req.response_body.size()));
+        for (const auto &sm : robots->sitemap) {
+            selection_queues.insert(DiscoveredLink{{0}, sm});
+            SPDLOG_DEBUG("[EpollCrawler] sitemap queued on selection: {}", sm.cstr());
+        }
         {
             Self::LockGuard guard(shared.robots_cache.mutex);
             shared.robots_cache.markFetched(req.url.host, std::move(robots));
@@ -648,8 +658,10 @@ void EpollCrawler::queueResults(int fd, InFlightRequest &req, EncodingType type)
         auto &q = result_queues.queues[index];
         Self::LockGuard guard(q.mutex);
         SPDLOG_DEBUG("[EpollCrawler] queue result fd={} type={} body_bytes={}", fd,
-                     static_cast<int>(type), req.response_body.size());
-        q.results.push(EPollCrawlResult{type, std::move(req.link), std::move(req.response_body)});
+                     static_cast<int>(enc_type), req.response_body.size());
+
+        q.results.push(EPollCrawlResult{enc_type, req.parsed_header->content_type,
+                                        std::move(req.link), std::move(req.response_body)});
         q.cv.signal();
     }
 

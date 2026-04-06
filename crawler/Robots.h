@@ -229,11 +229,12 @@ class Directive {
 class RobotsTxt {
   private:
     Self::vector<Self::UniquePtr<Directive>> directives; // store this only
-    Self::vector<Self::string> sitemap;                  // this goes into frontier
-    Directive* FindDirective(const Utf8 *url);
+                                                         // this goes into frontier
+    Directive *FindDirective(const Utf8 *url);
 
   public:
     int crawlDelay = 0;
+    Self::vector<Self::string> sitemap;
 
     // Constructor to parse the robots.txt file contents into a
     // set of rules.
@@ -254,8 +255,4 @@ class RobotsTxt {
     // Optionally report any crawl delay.
 
     bool PathAllowed(const Utf8 *path);
-
-    // Get the list of paths specified in any Sitemap statements.
-
-    Self::vector<Self::string> Sitemap();
 };

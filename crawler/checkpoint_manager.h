@@ -4,9 +4,9 @@
 #include "StringLib.h"
 #include "config.h"
 #include "disk_queue.h"
-#include "html-parser/HtmlParser.h"
 #include "lock.h"
 #include "parsed_html_data.h"
+#include "parsers/HtmlParser.h"
 #include "signals.h"
 #include "types.h"
 #include <arpa/inet.h>

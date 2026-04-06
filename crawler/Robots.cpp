@@ -21,7 +21,6 @@
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
-#include <iostream>
 
 constexpr std::array<int, 256> BuildHexLiteralTable() {
     std::array<int, 256> table{};
@@ -549,5 +548,3 @@ bool RobotsTxt::PathAllowed(const Utf8 *path) {
     auto d = FindDirective(*path == '/' ? path + 1 : path);
     return !d || d->type == AllowStatement;
 }
-
-Self::vector<Self::string> RobotsTxt::Sitemap() { return sitemap; }

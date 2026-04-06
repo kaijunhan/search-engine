@@ -1,7 +1,7 @@
 file(GLOB CRAWLER_SOURCES *.cpp *.h)
 
 add_subdirectory(frontier)
-add_subdirectory(html-parser)
+add_subdirectory(parsers)
 
 add_library(crawler_lib ${CRAWLER_SOURCES})
 find_package(OpenSSL REQUIRED)
@@ -17,7 +17,7 @@ target_link_libraries(crawler_lib
         common
         OpenSSL::SSL
         ZLIB::ZLIB
-        html_parser
+        parsers
         frontier_queue
 )
 
@@ -28,7 +28,7 @@ target_link_libraries(crawl
         common
         OpenSSL::SSL
         ZLIB::ZLIB
-        html_parser
+        parsers
         frontier_queue
 )
 

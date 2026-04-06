@@ -22,10 +22,10 @@ makeParsedHTMLData(const Self::string &url, const Self::vector<Self::string> &ti
     // manually by constructing a minimal HTML that produces the right fields.
     // However, HtmlParser's constructor parses HTML, so we build a trivial
     // one and overwrite the fields after.
-    const char *dummy = "<html><head><title>x</title></head><body>y</body></html>";
+    const Self::string dummy("<html><head><title>x</title></head><body>y</body></html>");
     ParsedHTMLData co{
         .data = DiscoveredLink{{1}, url},
-        .parsed_html_owned = HtmlParser(dummy, strlen(dummy)),
+        .parsed_html_owned = HtmlParser(dummy),
     };
 
     // Overwrite the parsed fields

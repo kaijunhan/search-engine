@@ -46,6 +46,23 @@ namespace Self {
             arr[_size] = '\0';
         }
 
+        string(const char *cstr, const char *end) {
+            if (!cstr || !end || end < cstr) {
+                _size = 0;
+                _capacity = 1;
+                arr = new char[1];
+                arr[0] = '\0';
+                return;
+            }
+
+            auto len = static_cast<size_t>(end - cstr);
+            _size = len;
+            _capacity = len + 1;
+            arr = new char[_capacity];
+            memcpy(arr, cstr, len);
+            arr[_size] = '\0';
+        }
+
         string(string_view other);
 
         string(const string &other) { initFrom(other); }
@@ -594,16 +611,14 @@ namespace Self {
             return npos;
         }
 
-        bool startsWith(string_view other) {
+        bool startsWith(string_view other) const {
             if (other.size() > _size) {
                 return false;
             }
-            for (size_t i = 0; i < other.size(); ++i) {
-                if (_data[i] != other[i]) {
-                    return false;
-                }
+            if (other.size() == 0) {
+                return true;
             }
-            return true;
+            return memcmp(_data, other.data(), other.size()) == 0;
         }
 
       private:

@@ -60,7 +60,7 @@ int main(int argc, char **argv) {
     }
 
     RobotsTxt robots(buffer, fileSize);
-    Self::vector<Self::string> sitemap = robots.Sitemap();
+    Self::vector<Self::string> &sitemap = robots.sitemap;
 
     if (sitemap.size()) {
         cout << "The following sitemaps were found." << endl;

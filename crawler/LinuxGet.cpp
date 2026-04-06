@@ -392,7 +392,13 @@ bool HttpHeaderParser::parse() {
         } else if (key_lower == "content-encoding") {
             content_encoding = value;
         } else if (key_lower == "content-type") {
-            content_type = value;
+            // NOTE: not the best way of parsing, ideally one check and done
+            if (value.startsWith("text/html")) {
+                content_type = ContentType::HTML;
+            } else if (value.startsWith("application/xhtml+xml") || value.startsWith("text/xml") ||
+                       value.startsWith("application/xml")) {
+                content_type = ContentType::XML;
+            }
         } else if (key_lower == "location") {
             location = value;
         } else if (key_lower == "connection") {

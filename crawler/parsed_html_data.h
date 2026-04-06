@@ -1,7 +1,7 @@
 #pragma once
 
 #include "StringLib.h"
-#include "html-parser/HtmlParser.h"
+#include "parsers/HtmlParser.h"
 #include "types.h"
 #include <cstdint>
 

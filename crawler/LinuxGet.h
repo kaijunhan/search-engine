@@ -52,24 +52,31 @@ enum class HttpResponseCode : uint16_t {
     TOO_MANY_REQUESTS = 429,
 };
 
+enum class ContentType {
+    Unknown,
+    HTML,
+    XML,
+};
+
 struct HttpHeaderParser {
     bool valid;
     bool connection_close;
+    ContentType content_type;
     HttpResponseCode status_code;
     uint32_t content_length;
 
     Self::string_view
         transfer_encoding; // note: we do not support multiple encodings like gzip, chunked
     Self::string_view content_encoding;
-    Self::string_view content_type;
+
     Self::string_view location;
 
     Self::string header;
 
     HttpHeaderParser(Self::string &&header)
         : valid(false), connection_close(false), status_code(HttpResponseCode::NONE),
-          content_length(0), transfer_encoding(), content_encoding(), content_type(),
-          header(std::move(header)) {
+          content_length(0), transfer_encoding(), content_encoding(),
+          content_type(ContentType::Unknown), header(std::move(header)) {
         to_lower(
             header); // lowercase everything once TODO: might be better to do it on the fly though
 

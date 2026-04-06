@@ -60,7 +60,8 @@ enum class CrawlerSignal : uint64_t {
 };
 
 struct EPollCrawlResult {
-    EncodingType type;
+    EncodingType enc_type;
+    ContentType con_type;
     DiscoveredLink link;
     Self::string content;
 };
