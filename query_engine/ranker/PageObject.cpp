@@ -188,7 +188,9 @@ uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
     how many words in the query were matched to the document
     */
     uint64_t UPPER_BOUND = num_non_rarest_words_in_doc * (doc_end - doc_start);
-    return ((UPPER_BOUND - distance_score) / (float)UPPER_BOUND) *
+    return (DISTANCE_SCORE_WEIGHT * ((UPPER_BOUND - distance_score) / (float)UPPER_BOUND) + 
+            EXACT_PHRASE_WEIGHT * num_exact_phrases +
+            IN_ORDER_WEIGHT * num_inorder_spans) *
            ((num_non_rarest_words_in_doc + 1) / (float)words.size());
 }
 

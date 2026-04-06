@@ -23,3 +23,8 @@ constexpr float RELEVANCE_WEIGHT = 0.4;
 // weights for BM25 scoring
 constexpr float k = 1.5;
 constexpr float b = 0.75;
+
+// weights for dynamic ranking
+constexpr float DISTANCE_SCORE_WEIGHT = 0.4;
+constexpr float EXACT_PHRASE_WEIGHT = 25;
+constexpr float IN_ORDER_WEIGHT = 15;

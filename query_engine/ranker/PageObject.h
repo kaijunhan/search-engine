@@ -1,6 +1,7 @@
 #pragma once
 
 #include "types.h"
+#include "weights.h"
 #include <VectorLib.h>
 #include <index_views.h>
 #include <shared_ptr.h>
