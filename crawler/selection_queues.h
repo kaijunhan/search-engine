@@ -24,6 +24,10 @@ class SelectionQueues {
 
     // Insert to local buckets if hash falls in range, otherwise insert to remote buckets
     void insert(DiscoveredLink &&link) {
+        assert(link.getLinkTier() != LinkTierList::Valid_Count);
+        if (link.getLinkTier() == LinkTierList::Discard) [[unlikely]] {
+            return;
+        }
         const uint32_t global_q = strHash(link.getHostname()) % num_global_queues;
         const uint32_t target = static_cast<uint32_t>(global_q / num_selection_queues);
         if (target == machine_id) {
