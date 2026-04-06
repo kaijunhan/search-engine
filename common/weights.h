@@ -28,3 +28,7 @@ constexpr float b = 0.75;
 constexpr float DISTANCE_SCORE_WEIGHT = 0.4;
 constexpr float EXACT_PHRASE_WEIGHT = 25;
 constexpr float IN_ORDER_WEIGHT = 15;
+
+// weights for total scoring
+constexpr float STATIC_WEIGHT = 0.3;
+constexpr float DYNAMIC_WEIGHT = 0.9;

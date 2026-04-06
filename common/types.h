@@ -138,7 +138,7 @@ inline const LinkTierList get_domain_tierlist(const Self::string_view domain) {
     return LinkTierList::D_tier;
 }
 
-constexpr float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier,
+inline constexpr float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier,
                                     uint8_t resource_nest_measure, uint8_t non_ascii_chars,
                                     uint8_t non_alphanum_chars, uint8_t query_size,
                                     uint8_t bad_percent_encoded) {
@@ -155,7 +155,7 @@ constexpr float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier,
 }
 
 // TODO: MAKE THIS FUNCTION CORRECT IN REGARDS TO WHETHER A VALUE BEING HIGHER IS WORSE/BETTER
-constexpr float calc_postcrawl_score(uint8_t dist_from_seed, bool has_robots, bool has_sitemap,
+inline constexpr float calc_postcrawl_score(uint8_t dist_from_seed, bool has_robots, bool has_sitemap,
                                      float HTML_to_words, float unique_to_total,
                                      uint16_t num_incoming, uint16_t num_outgoing, float relevance,
                                      bool base, uint8_t title_length, uint8_t desc_length) {
@@ -165,6 +165,82 @@ constexpr float calc_postcrawl_score(uint8_t dist_from_seed, bool has_robots, bo
             NUM_INCOMING_WEIGHT * num_incoming + NUM_OUTGOING_WEIGHT * num_outgoing +
             RELEVANCE_WEIGHT * relevance + TITLE_LENGTH_WEIGHT * title_length +
             DESC_TAG_WEIGHT * desc_length);
+}
+
+float linkdata_score_helper(const ParsedUrl &url) {
+    // higher is worse
+        if (url.host.size() + url.path.size() + url.queries.size() > 130) {
+            return 0.0f;
+        }
+        uint8_t url_length = url.host.size() + url.path.size() +
+                             url.queries.size(); // TODO: this can overflow easily, need to check
+        // lower tier is worse, .gov, .edu = s-tier, .com = a-tier, etc
+        LinkTierList tld_tier = get_domain_tierlist(url.host);
+        // more nesting = worse, measured by seeing how many '/' are in the resource path
+        uint8_t resource_nest_measure = 0;
+        // more special chars = worse, measured by going through the url and matching against
+        // ascii ranges
+        uint8_t non_alphanum_chars = 0;
+        uint8_t non_ascii_chars = 0;
+        uint8_t num_percent_encode = 0;
+
+        char c;
+        char comp_str[3];
+        comp_str[2] = 0; // null terminate
+
+        for (size_t i = 0; i < url.host.size(); ++i) {
+
+            while (url.host[i] == '%') {
+                comp_str[0] = url.host[i + 1];
+                comp_str[1] = url.host[i + 2];
+
+                /*
+                Two cases:
+                1.) %xx is not in the percent encoding set at all
+                2.) %xx is in the percent encoding set, but is part of a larger UTF8 string
+                */
+
+                if (!percent_encoding_set.Find(comp_str) ||
+                    (i + 3 < url.host.size() && url.host[i + 3] == '%') ||
+                    (3 <= i && url.host[i - 3] == '%')) {
+                    num_percent_encode++;
+                }
+                i += 3;
+            }
+            c = url.host[i];
+            if (static_cast<int>(c) >= 128) [[unlikely]] {
+                ++non_ascii_chars;
+            } else if (!((48 <= c && c <= 57) || (65 <= c && c <= 90) || (97 <= c && c <= 122))) {
+                ++non_alphanum_chars;
+            }
+        }
+
+        for (size_t i = 0; i < url.path.size(); ++i) {
+            while (url.path[i] == '%') {
+                comp_str[0] = url.path[i + 1];
+                comp_str[1] = url.path[i + 2];
+
+                if (!percent_encoding_set.Find(comp_str) ||
+                    (i + 3 < url.path.size() && url.path[i + 3] == '%') ||
+                    (3 <= i && url.path[i - 3] == '%')) {
+                    num_percent_encode++;
+                }
+                i += 3;
+            }
+            c = url.path[i];
+            if (static_cast<int>(c) >= 128) [[unlikely]] {
+                ++non_ascii_chars;
+            } else if (!((48 <= c && c <= 57) || (65 <= c && c <= 90) || (97 <= c && c <= 122))) {
+                ++non_alphanum_chars;
+                if (c == '/') {
+                    ++resource_nest_measure;
+                }
+            }
+        }
+    
+        return calc_linkdata_score(url_length, tld_tier, resource_nest_measure, non_ascii_chars,
+                                   non_alphanum_chars, url.queries.size(), num_percent_encode);
+
 }
 
 constexpr float MAX_LINKDATA_SCORE = calc_linkdata_score(0, LinkTierList::S_tier, 0, 0, 0, 0, 0);
@@ -200,6 +276,12 @@ class ParsedUrl {
     ParsedUrl(const Self::string &url)
         : valid(false), buf(Self::UniquePtr<char[]>::make(url.size() + 1)) {
         memcpy(buf.get(), url.cstr(), url.size() + 1);
+        valid = parse(url.size());
+    }
+
+    ParsedUrl(const Self::string_view &url)
+        : valid(false), buf(Self::UniquePtr<char[]>::make(url.size() + 1)) {
+        memcpy(buf.get(), url.data(), url.size() + 1);
         valid = parse(url.size());
     }
 
@@ -424,6 +506,11 @@ struct LinkDataView {
 
     Self::string_view getHostname() const { return LinkCodec::hostname(link); }
 
+    uint32_t score() const {
+        ParsedUrl url(link);
+        return linkdata_score_helper(url) + data.score();
+    }
+
     Self::string getLink() const {
         return LinkCodec::read(link.data(), static_cast<uint16_t>(link.size()));
     }
@@ -584,81 +671,7 @@ struct LinkData {
 
     uint32_t score() const {
         ParsedUrl url(link);
-
-        // higher is worse
-        if (url.host.size() + url.path.size() + url.queries.size() > 130) {
-            return 0.0f;
-        }
-        uint8_t url_length = url.host.size() + url.path.size() +
-                             url.queries.size(); // TODO: this can overflow easily, need to check
-        // lower tier is worse, .gov, .edu = s-tier, .com = a-tier, etc
-        LinkTierList tld_tier = get_domain_tierlist(url.host);
-        // more nesting = worse, measured by seeing how many '/' are in the resource path
-        uint8_t resource_nest_measure = 0;
-        // more special chars = worse, measured by going through the url and matching against
-        // ascii ranges
-        uint8_t non_alphanum_chars = 0;
-        uint8_t non_ascii_chars = 0;
-        uint8_t num_percent_encode = 0;
-
-        char c;
-        char comp_str[3];
-        comp_str[2] = 0; // null terminate
-
-        for (size_t i = 0; i < url.host.size(); ++i) {
-
-            while (url.host[i] == '%') {
-                comp_str[0] = url.host[i + 1];
-                comp_str[1] = url.host[i + 2];
-
-                /*
-                Two cases:
-                1.) %xx is not in the percent encoding set at all
-                2.) %xx is in the percent encoding set, but is part of a larger UTF8 string
-                */
-
-                if (!percent_encoding_set.Find(comp_str) ||
-                    (i + 3 < url.host.size() && url.host[i + 3] == '%') ||
-                    (3 <= i && url.host[i - 3] == '%')) {
-                    num_percent_encode++;
-                }
-                i += 3;
-            }
-            c = url.host[i];
-            if (static_cast<int>(c) >= 128) [[unlikely]] {
-                ++non_ascii_chars;
-            } else if (!((48 <= c && c <= 57) || (65 <= c && c <= 90) || (97 <= c && c <= 122))) {
-                ++non_alphanum_chars;
-            }
-        }
-
-        for (size_t i = 0; i < url.path.size(); ++i) {
-            while (url.path[i] == '%') {
-                comp_str[0] = url.path[i + 1];
-                comp_str[1] = url.path[i + 2];
-
-                if (!percent_encoding_set.Find(comp_str) ||
-                    (i + 3 < url.path.size() && url.path[i + 3] == '%') ||
-                    (3 <= i && url.path[i - 3] == '%')) {
-                    num_percent_encode++;
-                }
-                i += 3;
-            }
-            c = url.path[i];
-            if (static_cast<int>(c) >= 128) [[unlikely]] {
-                ++non_ascii_chars;
-            } else if (!((48 <= c && c <= 57) || (65 <= c && c <= 90) || (97 <= c && c <= 122))) {
-                ++non_alphanum_chars;
-                if (c == '/') {
-                    ++resource_nest_measure;
-                }
-            }
-        }
-
-        // normalize over max precrawl score
-        return calc_linkdata_score(url_length, tld_tier, resource_nest_measure, non_ascii_chars,
-                                   non_alphanum_chars, url.queries.size(), num_percent_encode) +
-               data.score();
+        return linkdata_score_helper(url) + data.score();
     }
 
     Self::string_view getHostname() const { return LinkCodec::hostname(link); }
