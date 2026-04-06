@@ -2,7 +2,7 @@
 
 #include "disk_queue/disk_type.h"
 #include "hashing_structures/Common.h"
-#include "hashing_structures/HashTable.h"
+#include "hashing_structures/hashset.h"
 #include "smart_ptr/smart_ptr.h"
 #include "string_lib/StringLib.h"
 #include "utf8.h"
@@ -44,7 +44,7 @@ enum class TokenType : char {
     EndOfDoc = '%',
 };
 
-using PercentEncodingSet = Self::HashTable<Self::string_view, bool>;
+using PercentEncodingSet = Self::HashSet<Self::string_view>;
 
 inline const PercentEncodingSet &getPercentEncodingSet() {
     static PercentEncodingSet table = []() {
@@ -52,26 +52,26 @@ inline const PercentEncodingSet &getPercentEncodingSet() {
             [](const Self::string_view &a, const Self::string_view &b) { return a == b; },
             [](const Self::string_view &key) { return strHash(key); }, 128);
 
-        t["3A"] = true; //':'
-        t["2F"] = true; //'/'
-        t["3F"] = true; //'?'
-        t["23"] = true; //'#'
-        t["5B"] = true; //'['
-        t["5D"] = true; //']'
-        t["40"] = true; //'@'
-        t["24"] = true; //'!'
-        t["21"] = true; //'$'
-        t["26"] = true; //'&'
-        t["27"] = true; //"'"
-        t["28"] = true; //'('
-        t["29"] = true; //')'
-        t["2A"] = true; //'*'
-        t["2B"] = true; //'+'
-        t["2C"] = true; //','
-        t["3B"] = true; //';'
-        t["3D"] = true; //'='
-        t["25"] = true; //'%'
-        t["20"] = true; //' '
+        t.insert("3A"); // ':'
+        t.insert("2F"); // '/'
+        t.insert("3F"); // '?'
+        t.insert("23"); // '#'
+        t.insert("5B"); // '['
+        t.insert("5D"); // ']'
+        t.insert("40"); // '@'
+        t.insert("24"); // '!'
+        t.insert("21"); // '$'
+        t.insert("26"); // '&'
+        t.insert("27"); // "'"
+        t.insert("28"); // '('
+        t.insert("29"); // ')'
+        t.insert("2A"); // '*'
+        t.insert("2B"); // '+'
+        t.insert("2C"); // ','
+        t.insert("3B"); // ';'
+        t.insert("3D"); // '='
+        t.insert("25"); // '%'
+        t.insert("20"); // ' '
 
         t.Optimize();
         return t;
@@ -517,6 +517,7 @@ struct LinkDataView {
     }
 
     LinkTierList getLinkTier() const {
+        return LinkTierList::S_tier;
         if constexpr (std::is_same_v<T, PreCrawlData>) {
             return generatePrecrawlTier(data->score());
         } else if constexpr (std::is_same_v<T, StaticRankingData>) {
@@ -635,7 +636,7 @@ struct LinkData {
                 2.) %xx is in the percent encoding set, but is part of a larger UTF8 string
                 */
 
-                if (!percent_encoding_set.Find(comp_str) ||
+                if (!percent_encoding_set.contains(comp_str) ||
                     (i + 3 < url.host.size() && url.host[i + 3] == '%') ||
                     (3 <= i && url.host[i - 3] == '%')) {
                     num_percent_encode++;
@@ -655,7 +656,7 @@ struct LinkData {
                 comp_str[0] = url.path[i + 1];
                 comp_str[1] = url.path[i + 2];
 
-                if (!percent_encoding_set.Find(comp_str) ||
+                if (!percent_encoding_set.contains(comp_str) ||
                     (i + 3 < url.path.size() && url.path[i + 3] == '%') ||
                     (3 <= i && url.path[i - 3] == '%')) {
                     num_percent_encode++;
