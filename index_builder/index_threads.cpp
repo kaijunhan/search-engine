@@ -148,6 +148,8 @@ void *CheckpointManager::writerThread(void *arg) {
         Self::LockGuard guard(shared.mutex);
         shared.cv.broadcast(); // wake up main thread
     }
+
+    return nullptr;
 }
 
 /**
