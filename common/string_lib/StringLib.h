@@ -611,6 +611,16 @@ namespace Self {
             return npos;
         }
 
+        size_t rfind(char c, size_t pos = npos) const {
+            for (size_t i = std::min(_size - 1, pos); i != npos; --i) {
+                if (_data[i] == c) {
+                    return i;
+                }
+            }
+
+            return npos;
+        }
+
         bool startsWith(string_view other) const {
             if (other.size() > _size) {
                 return false;

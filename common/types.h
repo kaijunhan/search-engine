@@ -132,8 +132,8 @@ inline const DomainTierTable &getDomainTierTable() {
 }
 static const DomainTierTable domain_tier_table = getDomainTierTable();
 
-inline const LinkTierList get_domain_tierlist(const Self::string_view domain) {
-    auto it = domain_tier_table.Find(domain);
+inline const LinkTierList get_domain_tierlist(const Self::string_view host) {
+    auto it = domain_tier_table.Find(host.data() + host.rfind('.'));
     if (it != nullptr) {
         return it->value;
     }
@@ -646,7 +646,7 @@ struct LinkData {
             c = url.host[i];
             if (static_cast<int>(c) >= 128) [[unlikely]] {
                 ++non_ascii_chars;
-            } else if (!((48 <= c && c <= 57) || (65 <= c && c <= 90) || (97 <= c && c <= 122))) {
+            } else if (!((48 <= c && c <= 57) || (65 <= c && c <= 90) || (97 <= c && c <= 122) || c == '.')) {
                 ++non_alphanum_chars;
             }
         }
@@ -667,9 +667,11 @@ struct LinkData {
             if (static_cast<int>(c) >= 128) [[unlikely]] {
                 ++non_ascii_chars;
             } else if (!((48 <= c && c <= 57) || (65 <= c && c <= 90) || (97 <= c && c <= 122))) {
-                ++non_alphanum_chars;
+                
                 if (c == '/') {
                     ++resource_nest_measure;
+                } else {
+                    ++non_alphanum_chars;
                 }
             }
         }

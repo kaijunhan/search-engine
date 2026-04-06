@@ -1,13 +1,13 @@
 #pragma once
 
 // Weights for static scoring:
-constexpr float PRE_SEEDLIST_WEIGHT = 0.75;
-constexpr float URL_LENGTH_WEIGHT = 0.3;
-constexpr float TLD_TIER_WEIGHT = 0.4;
-constexpr float RESOURCE_NEST_WEIGHT = 0.5;
-constexpr float NON_ALPHANUM_WEIGHT = -0.5;
-constexpr float NON_ASCII_WEIGHT = -0.5;
-constexpr float QUERY_SIZE_WEIGHT = -0.5;
+constexpr float PRE_SEEDLIST_WEIGHT = 1000;
+constexpr float URL_LENGTH_WEIGHT = 550;
+constexpr float TLD_TIER_WEIGHT = 2500;
+constexpr float RESOURCE_NEST_WEIGHT = 1000;
+constexpr float NON_ALPHANUM_WEIGHT = -1000;
+constexpr float NON_ASCII_WEIGHT = -500;
+constexpr float QUERY_SIZE_WEIGHT = -500;
 constexpr float BAD_PERCENT_ENCODING_WEIGHT = -0.5;
 constexpr float POST_SEEDLIST_WEIGHT = 0.75;
 constexpr float ROBOTS_WEIGHT = 0.4;
