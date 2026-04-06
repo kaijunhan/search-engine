@@ -63,6 +63,23 @@ Self::string buildGetHTTPReq(const ParsedUrl &parsed_url) {
     return req;
 }
 
+Self::string buildGetRobotsHTTPReq(const ParsedUrl &parsed_url) {
+    static constexpr auto base_header_size = 15 + 11 + 6 + 2 + 62 + 13 + 27 + 26;
+    Self::string req;
+    req.reserve(base_header_size + parsed_url.host.size());
+
+    req += "GET /robots.txt";
+    req += " HTTP/1.1\r\n";
+    req += "Host: ";
+    req += parsed_url.host;
+    req += "\r\n";
+    req += "User-Agent: LinuxGetUrl/2.0 closedaiengine@umich.edu (Linux)\r\n";
+    req += "Accept: */*\r\n";
+    req += "Accept-Encoding: identity\r\n";
+    req += "Connection: keep-alive\r\n\r\n";
+    return req;
+}
+
 void SocketWrapper::socket_init() {
     fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (fd < 0) {
@@ -307,8 +324,14 @@ bool HttpHeaderParser::parse() {
             default:
                 return false;
             }
-        } else if (header[i] == '4' && header[i + 1] == '2' && header[i + 2] == '9') {
-            status_code = HttpResponseCode::TOO_MANY_REQUESTS;
+        } else if (header[i] == '4') {
+            if (header[i + 1] == '2' && header[i + 2] == '9') {
+                status_code = HttpResponseCode::TOO_MANY_REQUESTS;
+            } else if (header[i + 1] == '0' && header[i + 2] == '4') {
+                status_code = HttpResponseCode::NOT_FOUND;
+            } else if (header[i + 1] == '1' && header[i + 2] == '0') {
+                status_code = HttpResponseCode::GONE;
+            }
         }
 
         else {
@@ -373,8 +396,8 @@ bool HttpHeaderParser::parse() {
         } else if (key_lower == "location") {
             location = value;
         } else if (key_lower == "connection") {
-            if (value.startsWith("keep-alive")) {
-                connection_close = false;
+            if (value.startsWith("close")) {
+                connection_close = true;
             }
         }
     }

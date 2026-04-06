@@ -2,7 +2,6 @@
 #include "Common.h"
 #include "GenericHashBlob.h"
 #include "HashTable.h"
-#include "HtmlParser.h"
 #include "StringLib.h"
 #include "VectorLib.h"
 #include "index_types.h"
@@ -11,8 +10,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-
-class Link;
 
 IndexChunkWriter::IndexChunkWriter(uint32_t expected_num_links_per_chunk)
     : num_tokens(0), doc_ends(), indexed_links(),

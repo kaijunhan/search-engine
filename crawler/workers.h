@@ -3,10 +3,10 @@
 #include "BloomFilter.h"
 #include "HashTable.h"
 #include "checkpoint_manager.h"
-#include "dns_cache.h"
 #include "epoll_crawler.h"
 #include "frontier/frontier_store.h"
 #include "selection_queues.h"
+#include "types.h"
 #include <netdb.h>
 #include <sys/poll.h>
 
@@ -20,14 +20,12 @@ struct SharedState {
     SelectionQueues selection_queues;
     static_assert(alignof(SelectionQueues) == 64);
 
-    alignas(64) Self::Mutex frontier_bloom_mutex;
+    alignas(L1CacheSize) Self::Mutex frontier_bloom_mutex;
     Bloomfilter frontier_bloom_filter;
 
-    alignas(64) CheckpointManager checkpoint_manager;
+    alignas(L1CacheSize) CheckpointManager checkpoint_manager;
 
-    alignas(64) EPollCrawlResultQueues result_queues;
-
-    alignas(64) DNSCache dns_cache;
+    alignas(L1CacheSize) EPollCrawlResultQueues result_queues;
 
     const Self::HashTable<Self::string, bool> banned_domain_list;
 };
@@ -35,7 +33,7 @@ struct SharedState {
 //////////////////////////  worker threads //////////////////////////////////
 struct ThreadArgs {
     int tid;
-    const Config config;
+    const Config &config;
     SharedState &shared_state;
     int shutdown_fd; // to trigger shutdown when done
 };

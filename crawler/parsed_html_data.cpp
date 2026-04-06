@@ -99,9 +99,9 @@ inline uint32_t linkEncodingSize(const Link l) {
 uint32_t ParsedHTMLData::encodingSize() const {
     uint32_t total = 0;
 
-    // IndexedLink
+    // DiscoveredLink
     total += sizeof(uint16_t);    // this represents the size
-    total += data.encodingSize(); // this represents the actual indexedLink struct
+    total += data.encodingSize(); // this represents the actual DiscoveredLink struct
 
     total += sizeof(uint8_t); // size of title words vector
     for (auto &title_word : parsed_html_owned.titleWords) {
@@ -135,16 +135,16 @@ uint32_t ParsedHTMLData::write(char *out, const char *end) const {
     char *start = out;
 
     try {
-        // Write IndexedLink size
-        uint16_t indexed_link_size = data.encodingSize();
+        // Write DiscoveredLink size
+        uint16_t discovered_link_size = data.encodingSize();
         if (out + sizeof(uint16_t) > end) {
             throw std::runtime_error(
                 "write out of bounds error in ParsedHTMLData::write (link size prefix)");
         }
-        std::memcpy(out, &indexed_link_size, sizeof(uint16_t));
+        std::memcpy(out, &discovered_link_size, sizeof(uint16_t));
         out += sizeof(uint16_t);
 
-        // Write IndexedLink data
+        // Write DiscoveredLink data
         uint16_t written = data.write(out, end);
         if (written == 0) {
             throw std::runtime_error(

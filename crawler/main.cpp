@@ -1,13 +1,17 @@
 #include "BloomFilter.h"
+#include "HashTable.h"
 #include "IPC.h"
 #include "StringLib.h"
 #include "checkpoint_manager.h"
+#include "circular_buffer.h"
 #include "config.h"
+#include "connection_cache.h"
 #include "dns_cache.h"
 #include "epoll_crawler.h"
 #include "frontier/frontier_store.h"
 #include "helpers.h"
 #include "lock.h"
+#include "robots_cache.h"
 #include "selection_queues.h"
 #include "smart_ptr.h"
 #include "timer_thread.h"
@@ -28,11 +32,29 @@
 #include <spdlog/spdlog.h>
 #include <sys/socket.h>
 
+#include <execinfo.h>
+#include <signal.h>
+#include <unistd.h>
+
+void signal_handler(int sig) {
+    void *array[50];
+    int size = backtrace(array, 50);
+    char msg[64];
+    int len = snprintf(msg, sizeof(msg), "\n=== SIGNAL %d ===\n", sig);
+    write(STDERR_FILENO, msg, len);
+    backtrace_symbols_fd(array, size, STDERR_FILENO);
+    write(STDERR_FILENO, "=== END ===\n", 12);
+    _exit(1);
+}
+
 using namespace std;
 using namespace Self;
 
 int main(int argc, char *argv[]) {
     signal(SIGPIPE, SIG_IGN);
+    signal(SIGSEGV, signal_handler);
+    signal(SIGABRT, signal_handler);
+    signal(SIGBUS, signal_handler);
     auto start = std::chrono::steady_clock::now();
     std::srand(std::time(0));
 
@@ -81,8 +103,18 @@ int main(int argc, char *argv[]) {
             config.total_num_links / (1 - expected_link_rejection_rate), bloom_filter_fp_rate),
         .checkpoint_manager = {config.working_folder, config},
         .result_queues = EPollCrawlResultQueues(),
-        .dns_cache = DNSCache(),
         .banned_domain_list = parseBanListFile(banned_list),
+    };
+
+    SharedEpollState epoll_state = {
+        .connection_cache = ConnectionCache(),
+        .dns_cache = DNSCache(),
+        .robots_cache = RobotsCache(),
+        .mutex = {},
+        .pending_robots = Self::HashTable<Self::string, CircularBuffer<DiscoveredLink>>(
+            [](const Self::string &a, const Self::string &b) { return a == b; },
+            [](const Self::string &key) { return strHash(key); },
+            num_epoll_threads * max_in_flight_epoll * 1.5),
     };
 
     if (!seed_list.empty() && fileExists(seed_list.c_str())) {
@@ -127,6 +159,7 @@ int main(int argc, char *argv[]) {
             for (int j = 0; j < distribution[i]; ++j) {
                 auto data = state.frontier_store.get(static_cast<LinkTierList>(i));
                 assert(data.has_value());
+                assert(data->getLinkTier() != LinkTierList::Discard);
                 state.selection_queues.insert(std::move(data.value()));
             }
         }
@@ -142,7 +175,7 @@ int main(int argc, char *argv[]) {
     Self::UniquePtr<EpollCrawler> crawlers[num_epoll_threads];
     for (int i = 0; i < num_epoll_threads; ++i) {
         crawlers[i] = Self::UniquePtr<EpollCrawler>::make(
-            state.selection_queues, state.result_queues, state.dns_cache, refill_fd, shutdown_fd);
+            state.selection_queues, state.result_queues, epoll_state, refill_fd, shutdown_fd);
     }
 
     // spawn epoll threads

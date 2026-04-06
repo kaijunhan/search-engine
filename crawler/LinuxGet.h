@@ -19,6 +19,7 @@ inline void to_lower(Self::string &str) {
 }
 
 Self::string buildGetHTTPReq(const ParsedUrl &parsed_url);
+Self::string buildGetRobotsHTTPReq(const ParsedUrl &parsed_url);
 
 class AddrInfoWrapper {
   public:
@@ -46,7 +47,9 @@ enum class HttpResponseCode : uint16_t {
     MOVED_TEMPORARILY = 302,
     SEE_OTHER = 303,
     TEMPORARY_REDIRECT = 307,
-    TOO_MANY_REQUESTS = 429
+    NOT_FOUND = 404,
+    GONE = 410,
+    TOO_MANY_REQUESTS = 429,
 };
 
 struct HttpHeaderParser {
@@ -64,7 +67,7 @@ struct HttpHeaderParser {
     Self::string header;
 
     HttpHeaderParser(Self::string &&header)
-        : valid(false), connection_close(true), status_code(HttpResponseCode::NONE),
+        : valid(false), connection_close(false), status_code(HttpResponseCode::NONE),
           content_length(0), transfer_encoding(), content_encoding(), content_type(),
           header(std::move(header)) {
         to_lower(

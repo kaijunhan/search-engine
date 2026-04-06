@@ -15,7 +15,7 @@
 void *workerThread(void *arg) {
     auto *state = reinterpret_cast<ThreadArgs *>(arg);
     auto tid = state->tid;
-    auto config = state->config;
+    auto &config = state->config;
     auto &shared = state->shared_state;
     int shutdown_fd = state->shutdown_fd;
     auto &result_queue = shared.result_queues.queues[tid];

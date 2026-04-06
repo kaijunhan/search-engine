@@ -6,9 +6,10 @@
 // Works under either Windows or Linux.
 
 #include "Robots.h"
+#include "StringLib.h"
+#include "VectorLib.h"
 #include <fstream>
 #include <iostream>
-#include <string.h>
 
 using namespace std;
 
@@ -36,7 +37,6 @@ void Pause();
 
 int main(int argc, char **argv) {
     // Pause( );  // Pause to allow attaching with a debugger.
-    cout << "START OF MAIN" << endl;
     if (argc != 2 && (argc != 3 || strcmp(argv[1], "-p"))) {
         cout << "Usage:  Robots [ -p ] filename\n"
                 "\n"
@@ -52,7 +52,6 @@ int main(int argc, char **argv) {
 
     bool checkpath = argc == 3;
 
-    cout << "ENTERING READ FILE" << endl;
     size_t fileSize = 0;
     Utf8 *buffer = (Utf8 *)ReadFile(argv[1 + (argc == 3)], fileSize);
     if (!buffer) {
@@ -60,10 +59,8 @@ int main(int argc, char **argv) {
         return 4;
     }
 
-    cout << "ENTERING ROBOT CONSTRUCTOR" << endl;
     RobotsTxt robots(buffer, fileSize);
-    cout << "ROBOT CONSTRUCTED" << endl;
-    vector<string> sitemap = robots.Sitemap();
+    Self::vector<Self::string> sitemap = robots.Sitemap();
 
     if (sitemap.size()) {
         cout << "The following sitemaps were found." << endl;

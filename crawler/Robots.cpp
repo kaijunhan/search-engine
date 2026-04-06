@@ -14,103 +14,45 @@
 // have to use any of this code to pass the Autograder, so long as your
 // implementation matches the interface definition in RobotsTxt.h.
 
-// #pragma GCC optimize("O2")
-
 #include "Robots.h"
+#include "smart_ptr.h"
+#include "types.h"
+#include <array>
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
 
-using namespace std;
+constexpr std::array<int, 256> BuildHexLiteralTable() {
+    std::array<int, 256> table{};
 
-//
-// Utilities
-//
-
-class ParsedUrl {
-  private:
-    Utf8 *pathBuffer;
-
-  public:
-    const Utf8 *CompleteUrl;
-    Utf8 *Service, *Host, *Port, *Path;
-
-    ParsedUrl(const Utf8 *url) {
-        // Assumes url points to static text but
-        // does not check.
-
-        CompleteUrl = url;
-
-        pathBuffer = new Utf8[strlen((const char *)url) + 1];
-        const Utf8 *f;
-        Utf8 *t;
-        for (t = pathBuffer, f = url; *t++ = *f++;)
-            ;
-
-        Service = pathBuffer;
-
-        const Utf8 Colon = ':', Slash = '/';
-        Utf8 *p;
-        for (p = pathBuffer; *p && *p != Colon; p++)
-            ;
-
-        if (*p) {
-            // Mark the end of the Service.
-            *p++ = 0;
-
-            if (*p == Slash)
-                p++;
-            if (*p == Slash)
-                p++;
-
-            Host = p;
-
-            for (; *p && *p != Slash && *p != Colon; p++)
-                ;
-
-            if (*p == Colon) {
-                // Port specified.  Skip over the colon and
-                // the port number.
-                *p++ = 0;
-                Port = p;
-                for (; *p && *p != Slash; p++)
-                    ;
-            } else
-                Port = p;
-
-            if (*p)
-                // Mark the end of the Host and Port.
-                *p++ = 0;
-
-            // Whatever remains is the Path.
-            Path = p;
-        } else
-            Host = Path = p;
+    for (size_t i = 0; i < table.size(); ++i) {
+        table[i] = -1;
     }
 
-    ~ParsedUrl() { delete[] pathBuffer; }
-};
+    for (unsigned char c = '0'; c <= '9'; ++c) {
+        table[c] = c - '0';
+    }
+    for (unsigned char c = 'a'; c <= 'f'; ++c) {
+        table[c] = c - 'a' + 10;
+    }
+    for (unsigned char c = 'A'; c <= 'F'; ++c) {
+        table[c] = c - 'A' + 10;
+    }
+
+    return table;
+}
+
+constexpr auto hexLiteralTable = BuildHexLiteralTable();
 
 int HexLiteralCharacter(char c) {
     // If c contains the Ascii code for a hex character, return the
     // binary value; otherwise, -1.
 
-    int i;
-
-    if ('0' <= c && c <= '9')
-        i = c - '0';
-    else if ('a' <= c && c <= 'f')
-        i = c - 'a' + 10;
-    else if ('A' <= c && c <= 'F')
-        i = c - 'A' + 10;
-    else
-        i = -1;
-
-    return i;
+    return hexLiteralTable[static_cast<unsigned char>(c)];
 }
 
-Utf8 *UrlDecode(const Utf8 *path) {
+Self::UniquePtr<Utf8[]> UrlDecode(const Utf8 *path) {
     // Unencode any %xx encodings of characters in the path but
     // this variation leaves %2f "/" encodings unchanged.
 
@@ -119,7 +61,8 @@ Utf8 *UrlDecode(const Utf8 *path) {
 
     // Caller responsibility to delete [ ] the returned string.
 
-    Utf8 *decode = new Utf8[strlen((const char *)path) + 1], *t = decode, c, d;
+    auto decode = Self::UniquePtr<Utf8[]>::make(strlen((const char *)path) + 1);
+    Utf8 *t = decode.get(), c, d;
 
     while ((c = *path++) != 0)
         if (c == '%') {
@@ -241,8 +184,7 @@ StatementType Identify(const Utf8 **start, const Utf8 *bound) {
     return InvalidStatement;
 }
 
-[[gnu::always_inline]]
-Utf8 *GetArgument(const Utf8 **start, const Utf8 *bound) {
+Self::UniquePtr<Utf8[]> GetArgument(const Utf8 **start, const Utf8 *bound) {
     // Extract the argument from the input by skipping white space,
     // then taking anything not white space.  Return it as a string
     // on the heap.  Caller responsibility to delete.
@@ -266,7 +208,7 @@ Utf8 *GetArgument(const Utf8 **start, const Utf8 *bound) {
 
     int len = s - begin;
 
-    Utf8 *result = new Utf8[len + 1]; //* allocate on heap
+    auto result = Self::UniquePtr<Utf8[]>::make(len + 1);
     for (auto i = 0; i < len; ++i) {
         result[i] = begin[i];
     }
@@ -276,7 +218,6 @@ Utf8 *GetArgument(const Utf8 **start, const Utf8 *bound) {
     return result;
 }
 
-[[gnu::always_inline]]
 const Utf8 *NextLine(const Utf8 **start, const Utf8 *bound) {
     // Consume everything up to the beginning of the next line,
     // updating *start, and return a pointer to it.
@@ -293,12 +234,8 @@ const Utf8 *NextLine(const Utf8 **start, const Utf8 *bound) {
     return *start;
 }
 
-//
-// Statement parsing and evaluation
-//
-
-[[gnu::always_inline]]
-StatementType GetStatement(const Utf8 **start, const Utf8 *bound, vector<string> &sitemap) {
+StatementType GetStatement(const Utf8 **start, const Utf8 *bound,
+                           Self::vector<Self::string> &sitemap) {
     // Find the next valid User-agent, Allow, Disallow, or Crawl-delay
     // statement and return the statement type.  Return InvalidStatement if
     // none are found. At entry, assume *start is pointing at the beginning of
@@ -316,9 +253,8 @@ StatementType GetStatement(const Utf8 **start, const Utf8 *bound, vector<string>
         StatementType type = Identify(start, bound);
 
         if (type == SitemapStatement) {
-            Utf8 *arg = GetArgument(start, bound);
-            sitemap.push_back(string((char *)arg));
-            delete[] arg;
+            auto arg = GetArgument(start, bound);
+            sitemap.pushBack(Self::string((char *)arg.get()));
             NextLine(start, bound);
         } else if (type == InvalidStatement) {
             NextLine(start, bound);
@@ -330,127 +266,126 @@ StatementType GetStatement(const Utf8 **start, const Utf8 *bound, vector<string>
     return InvalidStatement;
 }
 
-class Wildcard {
-  private:
-    bool Match(const Utf8 *wildcard, const Utf8 *path) {
-        // Return true if the path matches the wildcard.
-        //
-        // Assumes the original URL has been parsed, service, host,
-        // port, and any initial slash have been stripped away.
-        // path is what remains and has been URL decoded already.
-        //
-        // If with either wildcard or path is null, return false.
+Directive *Directive::Match(const Utf8 *path) { return wildcard.Match(path) ? this : nullptr; }
 
-        // YOUR CODE HERE. done
-        if (!wildcard || !path)
+// If more than one directive applies based on the path, choose the one
+// which is
+//
+// 1. More specific, i.e., matches more characters in the URL, which we
+//    will measure as the number of literal (non-wildcard) bytes in the path.
+// 2. Ends in a $.
+// 3. Less restrictive, i.e., choose allow over disallow.
+// 4. Matches a literal User-Agent name, not just *.
+//
+// This means they can be sorted on a list when compiling a rule for a given
+// set of User-Agents; we can take the first one that matches.  But they
+// will still need to be compared if the match different User-agents.
+
+Directive::Directive(const StatementType type, const Utf8 **start, const Utf8 *bound)
+    : type(type), wildcard(start, bound) {}
+
+bool Wildcard::Match(const Utf8 *wildcard, const Utf8 *path) {
+    // Return true if the path matches the wildcard.
+    //
+    // Assumes the original URL has been parsed, service, host,
+    // port, and any initial slash have been stripped away.
+    // path is what remains and has been URL decoded already.
+    //
+    // If with either wildcard or path is null, return false.
+
+    // YOUR CODE HERE. done
+    if (!wildcard || !path)
+        return false;
+
+    const Utf8 *wild_ptr = wildcard;
+    const Utf8 *path_ptr = path;
+    const Utf8 *wild_star = nullptr;
+    const Utf8 *checkpoint = nullptr;
+
+    while (*path_ptr) {
+        if (*wild_ptr == '\0') {      // wildcsard entirely used
+            return !endsInDollarSign; // return false if this is not an exact mathc because we
+                                      // still have path left to check
+        } else if (*wild_ptr == '*') {
+            wild_star = ++wild_ptr;
+            checkpoint = path_ptr;
+        } else if (*wild_ptr == *path_ptr) {
+            wild_ptr++;
+            path_ptr++;
+        } else if (wild_star) { // if thers still a wildcard
+            wild_ptr = wild_star;
+            path_ptr = ++checkpoint;
+        } else { // if mismatch and no wildcard
             return false;
-
-        const Utf8 *wild_ptr = wildcard;
-        const Utf8 *path_ptr = path;
-        const Utf8 *wild_star = nullptr;
-        const Utf8 *checkpoint = nullptr;
-
-        while (*path_ptr) {
-            if (*wild_ptr == '\0') {      // wildcsard entirely used
-                return !endsInDollarSign; // return false if this is not an exact mathc because we
-                                          // still have path left to check
-            } else if (*wild_ptr == '*') {
-                wild_star = ++wild_ptr;
-                checkpoint = path_ptr;
-            } else if (*wild_ptr == *path_ptr) {
-                wild_ptr++;
-                path_ptr++;
-            } else if (wild_star) { // if thers still a wildcard
-                wild_ptr = wild_star;
-                path_ptr = ++checkpoint;
-            } else { // if mismatch and no wildcard
-                return false;
-            }
         }
-
-        // what if we have wildcard left
-        // skip all wildcards
-        while (*wild_ptr == '*') {
-            ++wild_ptr;
-        }
-
-        return *wild_ptr == '\0';
     }
 
-    /*
-       Match(/foo/tessalee, /foo/t*ssalee) - match!
-
-       Match(/foo/tessalee, /foo/t*lee) - match!
- pg
-       Match(/foo/tezsalee, /foo/t*ssalee) - no match :(
-       /foo/ *ze*bra
-
-       /foo/t*     /foo/tessalee
-       /foo/t*$
-
-       wild /foobar/tessa
-       path /foo
-       /tmp/              /tmp               no
-
-    */
-
-  public:
-    Utf8 *wildcard; // URL-decoded version of the argument
-    size_t length, literalBytes;
-    bool endsInDollarSign;
-
-    Wildcard(const Utf8 **start, const Utf8 *bound) {
-        // Create a wildcard using the argument immediately
-        // following in the input stream.
-        //
-        // 1. Get the argument.
-        // 2. Discard any initial / and create a URL-decoded version.
-        // 3. Count how many literal bytes there are.
-        // 4. Note the length and whether it ends in $.
-        // 5. Discard the original version as no longer needed.
-
-        // YOUR CODE HERE. done
-        Utf8 *arg = GetArgument(start, bound); // 1 get arg
-        if (!arg) {
-            wildcard = nullptr;
-            length = literalBytes = 0;
-            endsInDollarSign = false;
-            return;
-        }
-
-        // 2 discard /, create url decoded version
-        Utf8 *p = arg;
-        if (*p == '/') {
-            ++p;
-        }
-
-        wildcard = UrlDecode(p);
-
-        // 3. Count how many literal bytes there are.
-        length = strlen((const char *)wildcard);
-        literalBytes = 0;
-        for (size_t i = 0; i < length; i++) {
-            if (wildcard[i] != '$' && wildcard[i] != '*') {
-                literalBytes++;
-            }
-        }
-
-        // 4. Note the length and whether it ends in $.
-        endsInDollarSign = (length > 0 && wildcard[length - 1] == '$');
-
-        if (endsInDollarSign) {
-            wildcard[length - 1] = '\0';
-            length--;
-        }
-
-        // 5. Discard the original version as no longer needed.
-        delete[] arg;
+    // what if we have wildcard left
+    // skip all wildcards
+    while (*wild_ptr == '*') {
+        ++wild_ptr;
     }
 
-    ~Wildcard() { delete[] wildcard; }
+    return *wild_ptr == '\0';
+}
 
-    bool Match(const Utf8 *path) { return Match(wildcard, path); }
-};
+/*
+   Match(/foo/tessalee, /foo/t*ssalee) - match!
+
+   Match(/foo/tessalee, /foo/t*lee) - match!
+pg
+   Match(/foo/tezsalee, /foo/t*ssalee) - no match :(
+   /foo/ *ze*bra
+
+   /foo/t*     /foo/tessalee
+   /foo/t*$
+
+   wild /foobar/tessa
+   path /foo
+   /tmp/              /tmp               no
+
+*/
+
+Wildcard::Wildcard(const Utf8 **start, const Utf8 *bound) {
+    // Create a wildcard using the argument immediately
+    // following in the input stream.
+    //
+    // 1. Get the argument.
+    // 2. Discard any initial / and create a URL-decoded version.
+    // 3. Count how many literal bytes there are.
+    // 4. Note the length and whether it ends in $.
+    // 5. Discard the original version as no longer needed.
+
+    // YOUR CODE HERE. done
+    auto arg = GetArgument(start, bound); // 1 get arg
+    if (!arg) {
+        length = literalBytes = 0;
+        endsInDollarSign = false;
+        return;
+    }
+
+    // 2 discard /, create url decoded version
+    wildcard = UrlDecode(arg[0] == '/' ? &arg[1] : arg.get());
+
+    // 3. Count how many literal bytes there are.
+    length = strlen((const char *)wildcard.get());
+    literalBytes = 0;
+    for (size_t i = 0; i < length; i++) {
+        if (wildcard[i] != '$' && wildcard[i] != '*') {
+            literalBytes++;
+        }
+    }
+
+    // 4. Note the length and whether it ends in $.
+    endsInDollarSign = (length > 0 && wildcard[length - 1] == '$');
+
+    if (endsInDollarSign) {
+        wildcard[length - 1] = '\0';
+        length--;
+    }
+}
+
+bool Wildcard::Match(const Utf8 *path) { return Match(wildcard.get(), path); }
 
 bool MoreSpecific(const Wildcard *a, const Wildcard *b) {
     // Return true if a is more specific than b.
@@ -464,32 +399,6 @@ wild = foo/ *tessa$
 path = foo/leetessa
 path = foo/leeeeeetessa
 */
-
-class Directive {
-  public:
-    StatementType type;
-    Wildcard wildcard;
-
-    Directive *Match(const Utf8 *path) { return wildcard.Match(path) ? this : nullptr; }
-
-    // If more than one directive applies based on the path, choose the one
-    // which is
-    //
-    // 1. More specific, i.e., matches more characters in the URL, which we
-    //    will measure as the number of literal (non-wildcard) bytes in the path.
-    // 2. Ends in a $.
-    // 3. Less restrictive, i.e., choose allow over disallow.
-    // 4. Matches a literal User-Agent name, not just *.
-    //
-    // This means they can be sorted on a list when compiling a rule for a given
-    // set of User-Agents; we can take the first one that matches.  But they
-    // will still need to be compared if the match different User-agents.
-
-    Directive(const StatementType type, const Utf8 **start, const Utf8 *bound)
-        : type(type), wildcard(start, bound) {}
-
-    ~Directive() {}
-};
 
 bool TakesPriority(const Directive *a, const Directive *b) {
     // Return true if a takes priority over b, meaning a is more specific
@@ -508,18 +417,13 @@ void RobotsTxt::AddDirective(const StatementType type, const Utf8 **start, const
     // path specified as the next argument on the input and insertion sort
     // it into the list.
 
-    //* YOUR CODE HERE. done
-    Directive *d = new Directive(type, start, bound);
-    // create directive with new bc it stays on heap
-
+    auto d = Self::UniquePtr<Directive>::make(type, start, bound);
     auto it = directives.begin();
     for (; it != directives.end(); ++it) {
-        if (TakesPriority(d, *it)) {
+        if (TakesPriority(d.get(), (*it).get()))
             break;
-        }
     }
-
-    directives.insert(it, d);
+    directives.insert(it, std::move(d));
 }
 
 void RobotsTxt::AddCrawlDelay(const Utf8 **start, const Utf8 *bound) {
@@ -528,12 +432,11 @@ void RobotsTxt::AddCrawlDelay(const Utf8 **start, const Utf8 *bound) {
     // larger than current delay, use the new value.
 
     //  YOUR CODE HERE. done
-    Utf8 *arg = GetArgument(start, bound);
+    auto arg = GetArgument(start, bound);
     if (!arg)
         return;
 
-    int delay = atoi((const char *)arg);
-    delete[] arg;
+    int delay = atoi((const char *)arg.get());
 
     if (delay > crawlDelay) { // comes from rule
         crawlDelay = delay;
@@ -544,61 +447,62 @@ void RobotsTxt::AddCrawlDelay(const Utf8 **start, const Utf8 *bound) {
 // set of rules and sitemaps.
 
 RobotsTxt::RobotsTxt(const Utf8 *robotsTxt, const size_t length) {
-    // Read the file one line at a time until the end, parsing
-    // it into a vector of rules.
-
     const Utf8 *p = robotsTxt, *bound = p + length;
     StatementType type = InvalidStatement;
 
     // Skip over any byte order mark.
-
     if (strncmp((const char *)Utf8BOMString, (const char *)p, sizeof(Utf8BOMString)) == 0)
         p += sizeof(Utf8BOMString);
 
     // Skip over everything until a User-agent: is found.
-
-    while (p < bound && (type = GetStatement(&p, bound, sitemap)) != UserAgentStatement)
-        p = NextLine(&p, bound);
-
-    // 1. Create a new rule.
-    // 2. Collect the user agents.
-    // 3. Collect the directives.
-    // 4. Add this rule to the list.
-
-    // YOUR CODE HERE.
-    cout << "ENTERING SECOND WHILE USER AGENT" << endl;
-    bool found = false;
-    while (type == UserAgentStatement || !found) {
-        auto arg = GetArgument(&p, bound);
-        if (strcmp((const char *)arg, "*") == 0) {
-            found = true;
-        }
-        p = NextLine(&p, bound);
-        type = GetStatement(&p, bound, sitemap);
+    while (p < bound && (type = GetStatement(&p, bound, sitemap)) != UserAgentStatement) {
+        NextLine(&p, bound);
     }
 
-    // once we reach here we are definitely not on user agent statement and we have found *
-    // user agent
+    if (p >= bound)
+        return; // no user-agent found at all
 
-    cout << "ENTERING THIRD WHILE USER AGENT" << endl;
-    while (type == AllowStatement || type == DisallowStatement || type == CrawlDelayStatement) {
-        if (type == AllowStatement || type == DisallowStatement) {
-            AddDirective(type, &p, bound);
-        } else {
-            AddCrawlDelay(&p, bound);
+    // process rules — look for * user agent
+    while (p < bound) {
+        if (type != UserAgentStatement)
+            break;
+
+        // collect all user agents for this rule block
+        bool has_wildcard = false;
+        while (type == UserAgentStatement) {
+            auto arg = GetArgument(&p, bound);
+            if (strcmp((const char *)arg.get(), "*") == 0) {
+                has_wildcard = true;
+            }
+            NextLine(&p, bound);
+            type = GetStatement(&p, bound, sitemap);
         }
 
-        p = NextLine(&p, bound);
-        type = GetStatement(&p, bound, sitemap);
+        // collect directives for this rule block
+        while (type == AllowStatement || type == DisallowStatement || type == CrawlDelayStatement) {
+            if (has_wildcard) {
+                // only add directives if this rule applies to us
+                if (type == AllowStatement || type == DisallowStatement) {
+                    AddDirective(type, &p, bound);
+                } else {
+                    AddCrawlDelay(&p, bound);
+                }
+            } else {
+                // skip the argument
+                auto arg = GetArgument(&p, bound);
+                (void)arg;
+            }
+            NextLine(&p, bound);
+            type = GetStatement(&p, bound, sitemap);
+        }
+
+        // skip blank lines / invalid lines between rule blocks
+        while (p < bound && type == InvalidStatement) {
+            NextLine(&p, bound);
+            if (p < bound)
+                type = GetStatement(&p, bound, sitemap);
+        }
     }
-}
-
-RobotsTxt::~RobotsTxt() {
-    // Delete the Directives.
-    for (auto d : directives)
-        delete d;
-
-    // The sitemap vector will clean up itself.
 }
 
 Directive *RobotsTxt::FindDirective(const Utf8 *path) {
@@ -612,18 +516,14 @@ Directive *RobotsTxt::FindDirective(const Utf8 *path) {
     // 2. Iterate over the rules, looking for one that best applies.
 
     // TODO: YOUR CODE HERE.
-    Utf8 *decoded = UrlDecode(path);
-    Directive *bestDirective = nullptr;
-
+    auto decoded = UrlDecode(path);
+    int i = 0;
     for (const auto &d : directives) {
-        if (d && d->Match(decoded)) {
-            return d; // return the first match
+        if (d && d->Match(decoded.get())) {
+            return d.get();
         }
     }
-
-    delete[] decoded;
-
-    return bestDirective;
+    return nullptr;
 }
 
 bool RobotsTxt::UrlAllowed(const Utf8 *url) {
@@ -633,8 +533,8 @@ bool RobotsTxt::UrlAllowed(const Utf8 *url) {
 
     // Wrapper for PathAllowed that parses the URL first.
 
-    ParsedUrl parsedurl(url);
-    return PathAllowed(parsedurl.Path);
+    ParsedUrl parsedurl(url, strlen(reinterpret_cast<const char *>(url)));
+    return PathAllowed(reinterpret_cast<const Utf8 *>(parsedurl.path.data()));
 }
 
 bool RobotsTxt::PathAllowed(const Utf8 *path) {
@@ -646,8 +546,8 @@ bool RobotsTxt::PathAllowed(const Utf8 *path) {
     // Acts as wrapper for FindDirective to avoid making the definition
     // of a Directive part of the public interface in RobotsTxt.h.
 
-    Directive *d = FindDirective(*path == '/' ? path + 1 : path);
+    auto d = FindDirective(*path == '/' ? path + 1 : path);
     return !d || d->type == AllowStatement;
 }
 
-vector<string> RobotsTxt::Sitemap() { return sitemap; }
+Self::vector<Self::string> RobotsTxt::Sitemap() { return sitemap; }

@@ -281,7 +281,7 @@ WorkerAction CheckpointManager::addParsedPage(HtmlParser &&parser,
     }
     writer.num_links_crawled++;
     if (writer.num_links_crawled % config.bloom_filter_writeout_num == 0) {
-        SPDLOG_INFO("[CheckpointManager] bucket {}: writing bloom filter for ", index);
+        SPDLOG_INFO("[CheckpointManager] bucket {}: writing bloom filter", index);
         writer.writeBloomSnapshot();
         SPDLOG_INFO("[CheckpointManager] bucket {} parsed {} of {} total links parsed", index,
                     writer.num_links_crawled, num_links_crawled.load(std::memory_order_relaxed));

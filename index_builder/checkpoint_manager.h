@@ -5,53 +5,80 @@
 #include "circular_buffer.h"
 #include "index_config.h"
 #include "indexer/indexer.h"
+#include "lock.h"
 #include "parsed_html_data.h"
 #include "types.h"
 #include <arpa/inet.h>
 #include <cstdint>
 #include <dirent.h>
 
-struct ReadData {
-    int bucket_id;  // this is the reader thread tid
-    int read_index; // this is just the bucket read_index
-    ParsedHTMLDataView data_view;
+struct alignas(L1CacheSize) BucketIndexNums {
+    uint16_t file_num;
+    uint32_t file_index;
 };
 
-struct alignas(64) BucketIndexNums {
-    uint32_t index;
-};
-
-struct alignas(64) ChunkWriters {
-    bool was_force_saved;
-
+struct alignas(L1CacheSize) ChunkWriters {
+    bool was_force_saved;        // read by printStats() only
     uint16_t curr_chunk_num;     // curr index chunk number to write out
     uint32_t num_links_in_chunk; // number of links indexed for the chunk so far
 
-    BucketIndexNums checkpoint_indices[num_disc_buckets]; // added for checkpointing
-    Bloomfilter curr_bloom;                               // bloom filter for saving links indexed
-    IndexChunkWriter index;
+    Self::Mutex mutex; // for synchronizing access to chunk writer
+    Self::string tier_name;
+
+    Bloomfilter curr_bloom; // bloom filter for saving links indexed
+    IndexChunkWriter index; // IndexChunkWriter for writing out to disk
+    BucketIndexNums checkpoint_indices[num_disc_buckets]; // for crash restart
 
     ChunkWriters(uint32_t expected_num_links, uint32_t bloom_size, double bloom_fp_rate,
                  uint16_t curr_chunk, const Self::string &write_path, const Self::string &tier)
         : was_force_saved(false), curr_chunk_num(curr_chunk), num_links_in_chunk(0),
-          curr_bloom(bloom_size, bloom_fp_rate), index(expected_num_links) {
-        std::memset(checkpoint_indices, 0, sizeof(checkpoint_indices));
-    }
+          curr_bloom(bloom_size, bloom_fp_rate), index(expected_num_links), tier_name(tier) {}
 
-    void save(const Self::string &write_folder,
-              const Self::string &tier_name); // call this when writer thread is finished with one
-                                              // index chunk BEFORE WRITING OUT TO DISK
+    /**
+        REQUIRES: pass in folder for chunk
+        EFFECTS: saves the bloom filter file and checkpoint indices file to a metadata folder for
+       this tier
+    */
+    void save(const Self::string &chunk_folder); // call this when writer thread encounters a full
+                                                 // chunk BEFORE WRITING OUT TO DISK
 
-    void restoreBloomFilter(const Self::string &write_folder, const Self::string &tier_name,
+    /**
+        REQUIRES: pass in folder for chunk
+        EFFECTS: reads the bloom filter metadata file and restores it to this ChunkWriter
+    */
+    void restoreBloomFilter(const Self::string &chunk_folder,
                             uint16_t chunk_num); // read and restore from metadata folder
 
-    BucketIndexNums *restoreCheckPointIndices(const Self::string &write_folder,
-                                              const Self::string &tier_name, uint16_t chunk_num);
+    /**
+        REQUIRES: pass in folder for chunk
+        EFFECTS: reads the checkpoint indices metadata file and restores it to this ChunkWriter
+    */
+    BucketIndexNums *restoreCheckPointIndices(const Self::string &chunk_folder, uint16_t chunk_num);
+
+    /**
+        EFFECTS: reinitializes the IndexChunkWriter and Bloomfilter. Increments the chunk number and
+       resets number of links in chunk
+    */
+    void reset(const IndexConfig &config);
+
+    /**
+        REQUIRES: just the write folder
+        RETURNS: returns the folder path for a chunk
+    */
+    const Self::string getChunkFolderPath(const Self::string &write_folder, uint16_t n) const;
 
   private:
-    Self::string getBfCheckpointPath(Self::string curr_folder, uint16_t n) const;
+    /**
+          REQUIRES: pass in folder for chunk
+          RETURNS: returns the file path for bloom metadata
+      */
+    const Self::string getBfCheckpointPath(const Self::string &chunk_folder, uint16_t n) const;
 
-    Self::string getIndicesPath(Self::string curr_folder, uint16_t n) const;
+    /**
+        REQUIRES: pass in folder for chunk
+        RETURNS: returns the file path for read_indices data
+    */
+    const Self::string getIndicesPath(const Self::string &chunk_folder, uint16_t n) const;
 };
 
 /**
@@ -60,39 +87,36 @@ Owns all shared indexing state, used to checkpoint correctly with index tiers an
 struct CheckpointManager {
     CheckpointManager(const IndexConfig &cfg);
 
+    static void *indexThread(void *arg);
+
     /**
-     * Saves any existing chunks if exceeds threshold of filled (0.0 - 1.0)
-     * NOTE: is NOT thread-safe
+     * Saves any existing chunks during graceful shutdown if the chunk occupancy exceeds threshold
+     * of filled (0.0 - 1.0) NOTE: is NOT thread-safe
      */
     void forceSave(double threshold);
 
+    /**
+     * EFFECTS: Prints the statistics of a single index build run
+     */
     void printStats();
 
-    // TODO: provide writer thread with a function that checkpoints
-    static void *readerThread(void *arg);
-
-    static void *writerThread(void *arg);
+    /**
+        EFFECTS: writes out a chunk to disk
+        RETURNS: true/false whether the writer thread did write out a chunk
+    */
+    bool write(uint8_t tid, CheckpointManager &cm, ParsedHTMLDataView &data_view);
 
   private:
-    bool force_saved;
-    alignas(64) std::atomic<uint32_t> num_chunks_written;
-    alignas(64) std::atomic<uint32_t> num_pages_indexed;
+    bool force_saved; // used by printStats() only
+    alignas(L1CacheSize) std::atomic<uint32_t> num_chunks_written;
+    alignas(L1CacheSize) std::atomic<uint32_t> num_pages_indexed;
 
     const IndexConfig &config;
 
-    CircularBuffer<ReadData>
-        tiered_queues[num_writer_threads]; // reader pushes here, writer pulls from here
+    BucketIndexNums read_indices[num_disc_buckets]; // for crash restart
 
-    BucketIndexNums read_indices[num_disc_buckets]; // for reader thread
-
-    // ChunkWriters writers[num_writer_threads];                    // all the data needed by writer
-    // thread
     Self::vector<ChunkWriters> writers;
 
     static inline const Self::string tier_folders[static_cast<int>(LinkTierList::Valid_Count)] = {
         "S_tier", "A_tier", "B_tier", "C_tier", "D_tier"};
-
-    // static inline const Self::string bloom_name = "bloom.dat";
-
-    void checkAndCreateFolder(const Self::string &folder);
 };

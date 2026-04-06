@@ -42,8 +42,6 @@ struct ParsedHTMLData {
         [uint16_t url size] [LinkCodec encoded URL] [uint16_t anchortext vector size] ... x
     num_anchor_text times [uint32_t num_words] [uint8_t word_len][char[word_len]]
         ... x num_words times
-
-
     */
 
     static ParsedHTMLData read(const char *buf, const char *end);

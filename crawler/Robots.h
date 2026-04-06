@@ -5,9 +5,11 @@
 #pragma once
 // #include "StringLib.h"
 // #include "VectorLib.h"
+#include "StringLib.h"
+#include "VectorLib.h"
+#include "shared_ptr.h"
+#include "smart_ptr.h"
 #include "utf8.h"
-#include <string>
-#include <vector>
 
 // This file describes a simple RobotsTxt class that can compile a
 // robots.txt file and can then be used to determine whether access
@@ -194,8 +196,6 @@
 // Sitemap statements are global.  They apply to every robot and almost like
 // a comment, it doesn't matter where they appear.
 
-using namespace std;
-
 enum StatementType {
     InvalidStatement = 0,
     UserAgentStatement,
@@ -205,13 +205,32 @@ enum StatementType {
     SitemapStatement
 };
 
-class Directive;
+class Wildcard {
+  public:
+    Self::UniquePtr<Utf8[]> wildcard; // URL-decoded version of the argument
+    size_t length, literalBytes;
+    bool endsInDollarSign;
+
+    Wildcard(const Utf8 **start, const Utf8 *bound);
+    bool Match(const Utf8 *path);
+
+  private:
+    bool Match(const Utf8 *wildcard, const Utf8 *path);
+};
+
+class Directive {
+  public:
+    StatementType type;
+    Wildcard wildcard;
+    Directive *Match(const Utf8 *path);
+    Directive(const StatementType type, const Utf8 **start, const Utf8 *bound);
+};
 
 class RobotsTxt {
   private:
-    vector<Directive *> directives;   // store this only
-    std::vector<std::string> sitemap; // this goes into frontier
-    Directive *FindDirective(const Utf8 *url);
+    Self::vector<Self::UniquePtr<Directive>> directives; // store this only
+    Self::vector<Self::string> sitemap;                  // this goes into frontier
+    Directive* FindDirective(const Utf8 *url);
 
   public:
     int crawlDelay = 0;
@@ -220,10 +239,6 @@ class RobotsTxt {
     // set of rules.
 
     RobotsTxt(const Utf8 *robotsTxt, const size_t length);
-
-    // Destructor
-
-    ~RobotsTxt();
 
     void AddCrawlDelay(const Utf8 **start, const Utf8 *bound);
     void AddDirective(const StatementType type, const Utf8 **start, const Utf8 *bound);
@@ -242,5 +257,5 @@ class RobotsTxt {
 
     // Get the list of paths specified in any Sitemap statements.
 
-    std::vector<std::string> Sitemap();
+    Self::vector<Self::string> Sitemap();
 };

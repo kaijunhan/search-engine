@@ -30,7 +30,7 @@ target_link_libraries(test_types PRIVATE common)
 target_link_libraries(test_index_chunk_writer PRIVATE common indexer html_parser)
 target_link_libraries(test_parsed_html_data PRIVATE common crawler_lib)
 target_link_libraries(test_index_threads PRIVATE common index_lib)
-target_link_libraries(test_robots PRIVATE common crawler)
+target_link_libraries(test_robots PRIVATE common crawler_lib)
 
 foreach(target ${TEST_TARGETS})
     set_target_properties(${target} PROPERTIES

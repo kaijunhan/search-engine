@@ -5,12 +5,14 @@
 #include "hashing_structures/HashTable.h"
 #include "smart_ptr/smart_ptr.h"
 #include "string_lib/StringLib.h"
+#include "utf8.h"
 #include "weights.h"
 #include <cassert>
 #include <concepts>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <new>
 #include <ostream>
 
 // with ~2000 words per page, a 100k index chunk will be 200M words, well within 4B
@@ -18,6 +20,7 @@
 using WordPosition = uint32_t;
 using Fileoffset = uint32_t; // index chunk size targetting to be 100-500MB << 4GB, so this is ok
 using DocumentNumber = uint32_t;
+constexpr auto L1CacheSize = std::hardware_destructive_interference_size;
 
 constexpr uint16_t HTTPS_LEN = 8; // https:// (8)
 constexpr uint16_t HTTP_LEN = 7;  // http:// (7)
@@ -203,6 +206,13 @@ class ParsedUrl {
         valid = parse(url.size());
     }
 
+    ParsedUrl(const Utf8 *url, size_t len)
+        : valid(false), buf(Self::UniquePtr<char[]>::make(len + 1)) {
+        memcpy(buf.get(), url, len);
+        buf[len] = '\0';
+        valid = parse(len);
+    }
+
     // disable all copying -> prevent string_views from becoming stale
     ParsedUrl(const ParsedUrl &) = delete;
     ParsedUrl &operator=(const ParsedUrl &) = delete;
@@ -238,7 +248,7 @@ class ParsedUrl {
             return false;
         }
         prev = index;
-        index += 4; // shortest hostname is smtg like a.ed
+        index += 3; // shortest hostname is smtg like a.b
         if (index >= url_len) {
             return false;
         }
@@ -402,38 +412,6 @@ namespace LinkCodec {
 
 } // namespace LinkCodec
 
-/**
- * Non-owning view into an existing encoded buffer
- * Assumes that buffer outlives this type
- */
-template <Data T>
-struct LinkDataView {
-    const T *data;
-    Self::string_view link; // LinkCodec::view of url
-
-    LinkDataView() : data(nullptr), link() {};
-
-    LinkDataView(const char *buffer, const char *end) : data(reinterpret_cast<const T *>(buffer)) {
-        assert(buffer && end);
-        const uint16_t data_size = data->encodingSize();
-        uint16_t link_len;
-        memcpy(&link_len, buffer + data_size, sizeof(uint16_t));
-        assert(buffer + data_size + sizeof(uint16_t) + link_len <= end);
-        link = LinkCodec::view(buffer + data_size + sizeof(uint16_t), link_len);
-    }
-
-    Self::string_view getHostname() const { return LinkCodec::hostname(link); }
-
-    Self::string getLink() const {
-        return LinkCodec::read(link.data(), static_cast<uint16_t>(link.size()));
-    }
-
-    friend std::ostream &operator<<(std::ostream &os, const LinkDataView &v) {
-        os << *v.data << ", Link: " << v.link;
-        return os;
-    }
-};
-
 struct PreCrawlData {
 
     uint8_t dist_from_seed;
@@ -513,6 +491,47 @@ struct StaticRankingData {
 };
 
 /**
+ * Non-owning view into an existing encoded buffer
+ * Assumes that buffer outlives this type
+ */
+template <Data T>
+struct LinkDataView {
+    const T *data;
+    Self::string_view link; // LinkCodec::view of url
+
+    LinkDataView() : data(nullptr), link() {};
+
+    LinkDataView(const char *buffer, const char *end) : data(reinterpret_cast<const T *>(buffer)) {
+        assert(buffer && end);
+        const uint16_t data_size = data->encodingSize();
+        uint16_t link_len;
+        memcpy(&link_len, buffer + data_size, sizeof(uint16_t));
+        assert(buffer + data_size + sizeof(uint16_t) + link_len <= end);
+        link = LinkCodec::view(buffer + data_size + sizeof(uint16_t), link_len);
+    }
+
+    Self::string_view getHostname() const { return LinkCodec::hostname(link); }
+
+    Self::string getLink() const {
+        return LinkCodec::read(link.data(), static_cast<uint16_t>(link.size()));
+    }
+
+    LinkTierList getLinkTier() const {
+        if constexpr (std::is_same_v<T, PreCrawlData>) {
+            return generatePrecrawlTier(data->score());
+        } else if constexpr (std::is_same_v<T, StaticRankingData>) {
+            return generatePostcrawlTier(data->score());
+        }
+        return LinkTierList::Discard;
+    }
+
+    friend std::ostream &operator<<(std::ostream &os, const LinkDataView &v) {
+        os << *v.data << ", Link: " << v.link;
+        return os;
+    }
+};
+
+/**
 Struct to represent data and a link
 Encodes and decodes data + link to reduce size when writing/reading to buffer
 writes as: [ data ][ link ]
@@ -571,7 +590,6 @@ struct LinkData {
     }
 
     LinkTierList getLinkTier() const {
-
         // TODO: this score is normalized, but we may not need that
         if (std::is_same_v<T, PreCrawlData>) {
             return generatePrecrawlTier(score());

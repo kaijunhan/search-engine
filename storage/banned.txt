@@ -254,3 +254,4 @@ sq.wikiquote.org
 sq.wikipedia.org
 tl.wiktionary.org
 www.google.de
+bew.wikipedia.org

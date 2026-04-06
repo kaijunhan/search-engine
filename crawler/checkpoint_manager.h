@@ -15,7 +15,7 @@
 #include <dirent.h>
 #include <spdlog/spdlog.h>
 
-struct alignas(64) BucketWriters {
+struct alignas(L1CacheSize) BucketWriters {
     Self::Mutex mutex;
     DiskQueue<ParsedHTMLData, uint32_t> disk_writer;
     Bloomfilter bloom; // periodically write to disk
@@ -52,7 +52,7 @@ struct CheckpointManager {
     // this increases throughput and memory
     Self::UniquePtr<BucketWriters> disk_writers[num_disc_buckets];
 
-    alignas(64) std::atomic<uint32_t> num_links_crawled;
+    alignas(L1CacheSize) std::atomic<uint32_t> num_links_crawled;
 
     const Config &config;
 };

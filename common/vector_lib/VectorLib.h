@@ -86,6 +86,8 @@ namespace Self {
 
         const T *data() const;
 
+        T *insert(T *pos, const T &value);
+        T *insert(T *pos, T &&value);
         T *insert(T *pos, const T *start, const T *end);
 
         // REQUIRES: Nothing
@@ -353,6 +355,25 @@ namespace Self {
     template <typename T>
     const T *vector<T>::data() const {
         return _data;
+    }
+    template <typename T>
+    T *vector<T>::insert(T *pos, const T &value) {
+        return insert(pos, T(value));
+    }
+
+    template <typename T>
+    T *vector<T>::insert(T *pos, T &&value) {
+        size_t index = pos - _data;
+        if (_size == _capacity) {
+            reserve((_capacity == 0) ? 1 : _capacity * 2);
+        }
+        for (size_t i = _size; i > index; --i) {
+            new (_data + i) T(std::move(_data[i - 1]));
+            _data[i - 1].~T();
+        }
+        new (_data + index) T(std::move(value));
+        ++_size;
+        return _data + index;
     }
 
     template <typename T>

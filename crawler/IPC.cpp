@@ -2,6 +2,7 @@
 #include "LinuxGet.h"
 #include "epoll.h"
 #include "frontier_store.h"
+#include "types.h"
 #include <arpa/inet.h>
 #include <netinet/in.h>
 
@@ -232,7 +233,7 @@ void IPCWorker::onWritable(int fd) {
             mod(fd, EPOLLRDHUP); // don't keep waking this until trigger
             return;
         case SendState::SendingSize: {
-            if (peer.num_links_left == 0) {
+            if (peer.num_links_left == 0 || peer.size == 0) {
                 peer.resetSend();
                 mod(fd, EPOLLRDHUP);
                 return;
@@ -286,6 +287,7 @@ void IPCWorker::onWritable(int fd) {
 }
 
 void IPCWorker::onError(int fd) {
+    SPDLOG_INFO("[IPCWorker] onError fd={} errno={} ({})", fd, errno, strerror(errno));
     if (fd == listen_fd || fd == send_trigger_fd) {
         SPDLOG_ERROR("[IPCWorker] critical fd error fd={}", fd);
         return; // don't close these
@@ -387,6 +389,9 @@ void IPCWorker::pullNextLink(int index) {
     auto &peer = peer_connections[index];
     peer.size = selection_queues.serializeRemoteFirstLink(index, peer.buffer,
                                                           peer.buffer + sizeof(peer.buffer));
+    if (peer.size == 0) {
+        peer.resetSend();
+    }
 }
 
 void IPCWorker::readIncomingLinks(int fd) {
@@ -454,7 +459,9 @@ void IPCWorker::readIncomingLinks(int fd) {
                 auto link = DiscoveredLink::read(connection.buffer,
                                                  connection.buffer + connection.current_size);
                 SPDLOG_DEBUG("[IPCWorker] read link [{}] from fd={}", link.link.data(), fd);
-                frontier_store.insert(link, link.getLinkTier());
+                if (link.getLinkTier() != LinkTierList::Discard) {
+                    frontier_store.insert(link, link.getLinkTier());
+                }
                 connection.bytes_read = 0;
                 connection.read_state = ReadState::ReadingSize;
             }
@@ -499,6 +506,7 @@ void IPCWorker::shutdownAll() {
     }
 
     for (auto it = inbound_connections.begin(); it != inbound_connections.end(); ++it) {
+        shutdown(it->key, SHUT_WR);
         remove(it->key);
         ::close(it->key);
     }
@@ -507,6 +515,9 @@ void IPCWorker::shutdownAll() {
     for (int i = 0; i < peer_connections.size(); ++i) {
         if (i == machine_id) {
             continue;
+        }
+        if (peer_connections[i].fd != -1) {
+            shutdown(peer_connections[i].fd, SHUT_WR);
         }
         resetPeer(i);
     }

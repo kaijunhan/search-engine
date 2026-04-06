@@ -17,6 +17,43 @@ class CircularBuffer {
 
     CircularBuffer() : CircularBuffer(START_CAPACITY) {}
 
+    CircularBuffer(const CircularBuffer &) = delete;
+    CircularBuffer &operator=(const CircularBuffer &) = delete;
+
+    CircularBuffer(CircularBuffer &&other) noexcept
+        : front(other.front), back(other.back), capacity(other.capacity), _size(other._size),
+          buffer(other.buffer) {
+        other.front = 0;
+        other.back = 0;
+        other.capacity = 0;
+        other._size = 0;
+        other.buffer = nullptr;
+    }
+
+    CircularBuffer &operator=(CircularBuffer &&other) noexcept {
+        if (this == &other) {
+            return *this;
+        }
+
+        for (uint32_t i = 0; i < _size; ++i) {
+            buffer[(front + i) % capacity].~T();
+        }
+        operator delete[](buffer);
+
+        front = other.front;
+        back = other.back;
+        capacity = other.capacity;
+        _size = other._size;
+        buffer = other.buffer;
+
+        other.front = 0;
+        other.back = 0;
+        other.capacity = 0;
+        other._size = 0;
+        other.buffer = nullptr;
+        return *this;
+    }
+
     ~CircularBuffer() {
         for (uint32_t i = 0; i < _size; ++i) {
             buffer[(front + i) % capacity].~T();
