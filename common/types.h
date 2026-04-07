@@ -187,7 +187,7 @@ constexpr float calc_postcrawl_score(uint8_t dist_from_seed, bool has_robots, bo
 
 constexpr float MAX_LINKDATA_SCORE = calc_linkdata_score(0, LinkTierList::S_tier, 0, 0, 0, 0, 0);
 constexpr float MAX_PRECRAWL_SCORE =
-    PRE_SEEDLIST_WEIGHT * MAX_DIST_ALLOWED; // seed list distance = 0
+    PRE_SEEDLIST_WEIGHT * MAX_DIST_ALLOWED + ROBOTS_WEIGHT + SITEMAP_WEIGHT; // seed list distance = 0
 
 // TODO: fix the magic numbers according to constants that are reflective of real world scenario
 constexpr float MAX_POSTCRAWL_SCORE =
@@ -479,7 +479,12 @@ struct PreCrawlData {
 
     uint16_t encodingSize() const { return 1; }
 
-    float score() const { return PRE_SEEDLIST_WEIGHT * (MAX_DIST_ALLOWED - dist_from_seed()); }
+    float score() const {
+        return 
+        PRE_SEEDLIST_WEIGHT * (MAX_DIST_ALLOWED - dist_from_seed()) +
+        ROBOTS_WEIGHT * static_cast<uint32_t>(has_robots_file()) +
+        SITEMAP_WEIGHT * static_cast<uint32_t>(has_sitemap_file());
+    }
 
     friend std::ostream &operator<<(std::ostream &os, const PreCrawlData &p) {
         os << "Distance: " << static_cast<int>(p.dist_from_seed())
