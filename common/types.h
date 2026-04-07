@@ -141,6 +141,21 @@ inline const LinkTierList get_domain_tierlist(const Self::string_view host) {
     return LinkTierList::D_tier;
 }
 
+struct BoolTable {
+    bool data[256];
+    constexpr BoolTable() : data{} {}
+    __attribute__((always_inline)) constexpr bool operator[](unsigned char c) const {
+        return data[c];
+    }
+};
+
+constexpr auto make_table = [](std::initializer_list<unsigned char> chars) {
+    BoolTable t{};
+    for (auto c : chars)
+        t.data[c] = true;
+    return t;
+};
+
 constexpr float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier,
                                     uint8_t resource_nest_measure, uint8_t non_ascii_chars,
                                     uint8_t non_alphanum_chars, uint8_t query_size,
@@ -300,16 +315,16 @@ inline LinkTierList generatePrecrawlTier(uint32_t score) {
     if (score < static_cast<uint32_t>(0.05f * max_score)) {
         return LinkTierList::Discard;
     }
-    if (score < static_cast<uint32_t>(0.35f * max_score)) {
+    if (score < static_cast<uint32_t>(0.45f * max_score)) {
         return LinkTierList::D_tier;
     }
     if (score < static_cast<uint32_t>(0.60f * max_score)) {
         return LinkTierList::C_tier;
     }
-    if (score < static_cast<uint32_t>(0.80f * max_score)) {
+    if (score < static_cast<uint32_t>(0.75f * max_score)) {
         return LinkTierList::B_tier;
     }
-    if (score < static_cast<uint32_t>(0.95f * max_score)) {
+    if (score < static_cast<uint32_t>(0.90f * max_score)) {
         return LinkTierList::A_tier;
     }
     return LinkTierList::S_tier;
@@ -413,8 +428,9 @@ namespace LinkCodec {
 } // namespace LinkCodec
 
 struct PreCrawlData {
-
     uint8_t dist_from_seed;
+    bool has_robots_file;
+    bool has_sitemap_file;
 
     static PreCrawlData read(const char *buf, const char *end) {
         assert(buf + sizeof(PreCrawlData) <= end);
@@ -431,9 +447,7 @@ struct PreCrawlData {
 
     uint16_t encodingSize() const { return sizeof(dist_from_seed); }
 
-    float score() const {
-        return PRE_SEEDLIST_WEIGHT * ((MAX_DIST_ALLOWED - dist_from_seed) / MAX_DIST_ALLOWED);
-    }
+    float score() const { return PRE_SEEDLIST_WEIGHT * (MAX_DIST_ALLOWED - dist_from_seed); }
 
     friend std::ostream &operator<<(std::ostream &os, const PreCrawlData &p) {
         os << "Distance: " << static_cast<int>(p.dist_from_seed);
@@ -442,9 +456,7 @@ struct PreCrawlData {
 };
 
 struct StaticRankingData {
-    uint8_t dist_from_seed;
-    bool has_robots_file;  // robots.txt => better maintained domain => probably also gets crawlers
-    bool has_sitemap_file; // same logic with robots.txt
+    PreCrawlData precrawl_data;
     float HTML_to_words_ratio;         // higher means more spam, less info
     float unique_to_total_words_ratio; // low => repeated words => bad
     uint16_t num_incoming_links;
@@ -475,15 +487,17 @@ struct StaticRankingData {
     uint16_t encodingSize() const { return sizeof(StaticRankingData); }
 
     float score() const {
-        return calc_postcrawl_score(dist_from_seed, has_robots_file, has_sitemap_file,
-                                    HTML_to_words_ratio, unique_to_total_words_ratio,
-                                    num_incoming_links, num_outgoing_links, title_relevance,
-                                    has_base_tag, title_length, desc_length);
+        return calc_postcrawl_score(precrawl_data.dist_from_seed, precrawl_data.has_robots_file,
+                                    precrawl_data.has_sitemap_file, HTML_to_words_ratio,
+                                    unique_to_total_words_ratio, num_incoming_links,
+                                    num_outgoing_links, title_relevance, has_base_tag, title_length,
+                                    desc_length);
     }
 
     friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {
-        os << "dist=" << static_cast<int>(p.dist_from_seed) << ", has_robots=" << p.has_robots_file
-           << ", has_sitemap=" << p.has_sitemap_file
+        os << "dist=" << static_cast<int>(p.precrawl_data.dist_from_seed)
+           << ", has_robots=" << p.precrawl_data.has_robots_file
+           << ", has_sitemap=" << p.precrawl_data.has_sitemap_file
            << ", HTML_to_words_ratio=" << p.HTML_to_words_ratio
            << ", unique_to_total_words_ratio=" << p.unique_to_total_words_ratio;
         return os;
@@ -605,7 +619,7 @@ struct LinkData {
         ParsedUrl url(link);
 
         // higher is worse
-        if (url.host.size() + url.path.size() + url.queries.size() > 130) {
+        if (!url.valid || url.host.size() + url.path.size() + url.queries.size() > 130) {
             return 0.0f;
         }
         uint8_t url_length = url.host.size() + url.path.size() +
@@ -646,7 +660,8 @@ struct LinkData {
             c = url.host[i];
             if (static_cast<int>(c) >= 128) [[unlikely]] {
                 ++non_ascii_chars;
-            } else if (!((48 <= c && c <= 57) || (65 <= c && c <= 90) || (97 <= c && c <= 122) || c == '.')) {
+            } else if (!((48 <= c && c <= 57) || (65 <= c && c <= 90) || (97 <= c && c <= 122) ||
+                         c == '.')) {
                 ++non_alphanum_chars;
             }
         }
@@ -667,7 +682,7 @@ struct LinkData {
             if (static_cast<int>(c) >= 128) [[unlikely]] {
                 ++non_ascii_chars;
             } else if (!((48 <= c && c <= 57) || (65 <= c && c <= 90) || (97 <= c && c <= 122))) {
-                
+
                 if (c == '/') {
                     ++resource_nest_measure;
                 } else {

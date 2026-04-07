@@ -8,6 +8,7 @@
 namespace Self {
     template <typename Key>
     class HashSet {
+        using KeyParam = std::conditional_t<std::is_scalar_v<Key>, const Key, const Key &>;
         struct Node {
             Key key;
             uint64_t hash_value;
@@ -17,7 +18,7 @@ namespace Self {
         };
 
       public:
-        HashSet(bool (*compareEqual)(const Key &, const Key &), uint64_t (*hash)(const Key &),
+        HashSet(bool (*compareEqual)(KeyParam, KeyParam), uint64_t (*hash)(KeyParam),
                 size_t numberOfBuckets)
             : numberOfBuckets(numberOfBuckets), uniqueKeys(0), hash(hash),
               compareEqual(compareEqual) {
@@ -98,8 +99,8 @@ namespace Self {
         size_t numberOfBuckets;
         size_t uniqueKeys;
         Node **buckets;
-        uint64_t (*hash)(const Key &);
-        bool (*compareEqual)(const Key &, const Key &);
+        uint64_t (*hash)(KeyParam);
+        bool (*compareEqual)(KeyParam, KeyParam);
 
         void clear() {
             for (size_t i = 0; i < numberOfBuckets; ++i) {
