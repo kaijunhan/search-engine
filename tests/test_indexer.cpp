@@ -716,7 +716,7 @@ class Test {
     TestConfig config;
 };
 
-int main() {
+int main(int argc, char *argv[]) {
     cxxopts::Options options("IndexBuilder", "Builds the index for a search engine");
     // clang-format off
     options.add_options()
@@ -726,7 +726,7 @@ int main() {
     // clang-format on
     auto result = options.parse(argc, argv);
     if (result["help"].as<bool>()) {
-        cout << options.help() << endl;
+        std::cout << options.help() << std::endl;
         return 0;
     }
     const auto num_links_per_chunk = result["number"].as<uint32_t>();
