@@ -108,7 +108,7 @@ CheckpointManager::CheckpointManager(const IndexConfig &cfg)
                 writers[i].getChunkFolderPath(config.write_folder, restart_chunk_num);
 
             // restore the bloom filter for this ChunkWriter
-            writers[i].restoreBloomFilter(chunk_folder, restart_chunk_num);
+            writers[i].restoreBloomFilter(chunk_folder);
             auto *checkpoint_indices =
                 writers[i].restoreCheckPointIndices(chunk_folder, restart_chunk_num);
 
@@ -129,18 +129,12 @@ CheckpointManager::CheckpointManager(const IndexConfig &cfg)
     }
 }
 
-const Self::string ChunkWriters::getBfCheckpointPath(const Self::string &chunk_folder,
-                                                     uint16_t n) const {
-    char buf[32];
-    snprintf(buf, sizeof(buf), "/bloom%06u.dat", n);
-    return chunk_folder + buf;
+const Self::string getBfCheckpointPath(const Self::string &chunk_folder) {
+    return chunk_folder + bloom_filename;
 }
 
-const Self::string ChunkWriters::getIndicesPath(const Self::string &chunk_folder,
-                                                uint16_t n) const {
-    char buf[32];
-    snprintf(buf, sizeof(buf), "/read_indices%06u.dat", n);
-    return chunk_folder + buf;
+const Self::string getIndicesPath(const Self::string &chunk_folder) {
+    return chunk_folder + read_indices_filename;
 }
 
 const Self::string ChunkWriters::getChunkFolderPath(const Self::string &curr_folder,
@@ -150,43 +144,42 @@ const Self::string ChunkWriters::getChunkFolderPath(const Self::string &curr_fol
     return curr_folder + "/" + tier_name + buf;
 }
 
-void ChunkWriters::save(const Self::string &chunk_folder, uint16_t chunk_num) {
-    SPDLOG_INFO("[checkpoint_manager] saving tier [{}] bloom_filter and checkpoint indices for "
-                "chunk {} to {}",
-                tier_name.cstr(), chunk_num, chunk_folder.cstr());
-
-    const auto &bloom_path = getBfCheckpointPath(chunk_folder, chunk_num);
+void CheckpointManager::save_chunk_metadata(const Self::string &chunk_folder,
+                                            const Self::string tier_name, Bloomfilter &local_bloom,
+                                            BucketIndexNums *local_indices) {
+    SPDLOG_INFO("[checkpoint_manager] saving tier [{}] bloom_filter and checkpoint indices for {}",
+                tier_name.cstr(), chunk_folder.cstr());
 
     // save the current bloom filter
-    curr_bloom.write(bloom_path);
+    local_bloom.write(chunk_folder + bloom_filename);
 
     // save the checkpoint indices
-    const auto &indices_path = getIndicesPath(chunk_folder, chunk_num);
+    const auto indices_path = getIndicesPath(chunk_folder);
     FILE *f = fopen(indices_path.cstr(), "wb");
     if (!f) [[unlikely]] {
         throw std::runtime_error(
             ("Failed to open checkpoint indices file: " + indices_path).cstr());
     }
-    if (fwrite(checkpoint_indices, sizeof(BucketIndexNums), num_disc_buckets, f) !=
-        num_disc_buckets) [[unlikely]] {
+    if (fwrite(local_indices, sizeof(BucketIndexNums), num_disc_buckets, f) != num_disc_buckets)
+        [[unlikely]] {
         fclose(f);
         throw std::runtime_error(("Failed to write checkpoint indices to: " + indices_path).cstr());
     }
     fclose(f);
 }
 
-void ChunkWriters::restoreBloomFilter(const Self::string &chunk_folder, uint16_t chunk_num) {
+void ChunkWriters::restoreBloomFilter(const Self::string &chunk_folder) {
     // assert that the metadata folder exists and is a directory
     assert(std::filesystem::exists(chunk_folder.cstr()) &&
            std::filesystem::is_directory(chunk_folder.cstr()));
 
     // read from the bloom filter file
-    const auto &bloom_path = getBfCheckpointPath(chunk_folder, chunk_num);
+    const auto bloom_path = getBfCheckpointPath(chunk_folder);
 
     // assert that the bloom filter file exists
     SPDLOG_INFO("[checkpoint manager] chunk writer for tier {} is restoring it's bloom filter for "
                 "chunk {} at filepath: {} ",
-                tier_name.cstr(), chunk_num, bloom_path.cstr());
+                tier_name.cstr(), bloom_path.cstr());
 
     assert(std::filesystem::exists(bloom_path.cstr()));
 
@@ -202,7 +195,7 @@ BucketIndexNums *ChunkWriters::restoreCheckPointIndices(const Self::string &chun
     assert(std::filesystem::exists(chunk_folder.cstr()) &&
            std::filesystem::is_directory(chunk_folder.cstr()));
 
-    const auto &indices_path = getIndicesPath(chunk_folder, chunk_num);
+    const auto indices_path = getIndicesPath(chunk_folder);
 
     SPDLOG_INFO(
         "[checkpoint manager] chunk writer for tier {} is restoring it's checkpoint indices for "
@@ -244,9 +237,10 @@ void CheckpointManager::forceSave(double threshold) {
             continue;
         }
         const auto chunk_num = writer.curr_chunk_num;
-        const auto &chunk_folder = writer.getChunkFolderPath(config.write_folder, chunk_num);
+        const auto chunk_folder = writer.getChunkFolderPath(config.write_folder, chunk_num);
         SPDLOG_INFO("[checkpoint manager is force saving now...");
-        writer.save(chunk_folder, chunk_num);
+        save_chunk_metadata(chunk_folder, writer.tier_name, writer.curr_bloom,
+                            writer.checkpoint_indices);
         writer.index.write(chunk_folder);
         writer.was_force_saved = true;
         SPDLOG_INFO("[checkpoint_manager] tier [{}] chunk {} force saved", tier_folders[i].cstr(),
@@ -264,7 +258,6 @@ void CheckpointManager::printStats() {
     SPDLOG_INFO("=== CheckpointManager Stats ===");
     SPDLOG_INFO("  Target chunks : {}", config.num_chunks);
     SPDLOG_INFO("  Chunks written: {}", total_chunks);
-    SPDLOG_INFO("  Note: Chunks written could be >= Target chunks");
 
     SPDLOG_INFO("  --- Per-tier breakdown ---");
     for (int i = 0; i < static_cast<int>(LinkTierList::Valid_Count); ++i) {

@@ -77,6 +77,7 @@ int main(int argc, char *argv[]) {
                          .active_threads = {num_index_threads}};
 
     // Make indexer threads
+    SPDLOG_INFO("[main] spawning {} indexer threads", num_index_threads);
     pthread_t index_threads[num_index_threads];
     for (int i = 0; i < num_index_threads; ++i) {
         auto *args = new ThreadArgs(i, state);

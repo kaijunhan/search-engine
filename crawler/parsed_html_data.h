@@ -4,6 +4,7 @@
 #include "parsers/HtmlParser.h"
 #include "types.h"
 #include <cstdint>
+#include <sstream>
 
 struct LinkView {
     Self::string_view URL;
@@ -19,6 +20,40 @@ struct ParsedHTMLDataView {
     Self::string_view base;
 
     static ParsedHTMLDataView read(const char *start, const char *end);
+
+    friend std::ostream &operator<<(std::ostream &os, const ParsedHTMLDataView &v) {
+        os << "ParsedHTMLDataView {\n  data: " << v.data << "\n";
+        os << "  titleWords: [";
+        for (size_t i = 0; i < v.titleWords.size(); ++i) {
+            if (i)
+                os << ", ";
+            os << '"' << v.titleWords[i] << '"';
+        }
+        os << "]\n  description: [";
+        for (size_t i = 0; i < v.description.size(); ++i) {
+            if (i)
+                os << ", ";
+            os << '"' << v.description[i] << '"';
+        }
+        os << "]\n  links: [\n";
+        for (const auto &link : v.links) {
+            os << "    { URL: '" << link.URL << "', anchorText: [";
+            for (size_t j = 0; j < link.anchorText.size(); ++j) {
+                if (j)
+                    os << ", ";
+                os << '"' << link.anchorText[j] << '"';
+            }
+            os << "] }\n";
+        }
+        os << "  ]\n  words: [";
+        for (size_t i = 0; i < v.words.size(); ++i) {
+            if (i)
+                os << ", ";
+            os << '"' << v.words[i] << '"';
+        }
+        os << "]\n  base: '" << v.base << "'\n}";
+        return os;
+    }
 };
 
 struct ParsedHTMLData {
@@ -48,15 +83,3 @@ struct ParsedHTMLData {
     uint32_t write(char *buf, const char *end) const;
     uint32_t encodingSize() const;
 };
-
-/*
-    Self::vector<Self::string> titleWords;
-
-    Self::vector<Self::string> description;
-
-    Self::vector<Link> links;
-
-    Self::vector<Self::string> words;
-
-    Self::string base;
-*/

@@ -39,7 +39,7 @@ class IndexChunkWriter {
      */
     void write(const Self::string &folder);
 
-    void reset();
+    // void reset();
 
   private:
     struct AccumulatedLinkData {
@@ -60,7 +60,9 @@ class IndexChunkWriter {
 
     std::size_t num_tokens;
     DocEndPostingList doc_ends;
-    Self::vector<Self::string_view> indexed_links;
+
+    Self::vector<Self::string>
+        indexed_links; // TODO: string_view will go out of scope if not careful
     // stores links -> accumulated data
     Self::HashTable<Self::string_view, AccumulatedLinkData> accumulated_data;
     // stores the hash of the concatenated "<to>\0<from>" of any anchor text inserted -> prevent

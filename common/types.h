@@ -186,8 +186,8 @@ constexpr float calc_postcrawl_score(uint8_t dist_from_seed, bool has_robots, bo
 }
 
 constexpr float MAX_LINKDATA_SCORE = calc_linkdata_score(0, LinkTierList::S_tier, 0, 0, 0, 0, 0);
-constexpr float MAX_PRECRAWL_SCORE =
-    PRE_SEEDLIST_WEIGHT * MAX_DIST_ALLOWED + ROBOTS_WEIGHT + SITEMAP_WEIGHT; // seed list distance = 0
+constexpr float MAX_PRECRAWL_SCORE = PRE_SEEDLIST_WEIGHT * MAX_DIST_ALLOWED + ROBOTS_WEIGHT +
+                                     SITEMAP_WEIGHT; // seed list distance = 0
 
 // TODO: fix the magic numbers according to constants that are reflective of real world scenario
 constexpr float MAX_POSTCRAWL_SCORE =
@@ -480,10 +480,9 @@ struct PreCrawlData {
     uint16_t encodingSize() const { return 1; }
 
     float score() const {
-        return 
-        PRE_SEEDLIST_WEIGHT * (MAX_DIST_ALLOWED - dist_from_seed()) +
-        ROBOTS_WEIGHT * static_cast<uint32_t>(has_robots_file()) +
-        SITEMAP_WEIGHT * static_cast<uint32_t>(has_sitemap_file());
+        return PRE_SEEDLIST_WEIGHT * (MAX_DIST_ALLOWED - dist_from_seed()) +
+               ROBOTS_WEIGHT * static_cast<uint32_t>(has_robots_file()) +
+               SITEMAP_WEIGHT * static_cast<uint32_t>(has_sitemap_file());
     }
 
     friend std::ostream &operator<<(std::ostream &os, const PreCrawlData &p) {
@@ -576,11 +575,20 @@ struct StaticRankingData {
     }
 
     friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {
-        os << "dist=" << static_cast<int>(p.precrawl_data.dist_from_seed())
-           << ", has_robots=" << p.precrawl_data.has_robots_file()
-           << ", has_sitemap=" << p.precrawl_data.has_sitemap_file()
-           << ", HTML_to_words_ratio=" << p.HTML_to_words_ratio
-           << ", unique_to_total_words_ratio=" << p.unique_to_total_words_ratio;
+        os << "StaticRankingData{\n"
+           << "  dist=" << static_cast<int>(p.precrawl_data.dist_from_seed()) << "\n"
+           << "  has_robots=" << p.precrawl_data.has_robots_file() << "\n"
+           << "  has_sitemap=" << p.precrawl_data.has_sitemap_file() << "\n"
+           << "  desc_length=" << static_cast<int>(p.desc_length) << "\n"
+           << "  title_length=" << static_cast<int>(p.title_length) << "\n"
+           << "  has_base_tag=" << p.has_base_tag << "\n"
+           << "  num_incoming_links=" << p.num_incoming_links << "\n"
+           << "  num_outgoing_links=" << p.num_outgoing_links << "\n"
+           << "  HTML_to_words_ratio=" << p.HTML_to_words_ratio << "\n"
+           << "  unique_to_total_words_ratio=" << p.unique_to_total_words_ratio << "\n"
+           << "  two_shingle_score=" << p.two_shingle_score << "\n"
+           << "  three_shingle_score=" << p.three_shingle_score << "\n"
+           << "}";
         return os;
     }
 };

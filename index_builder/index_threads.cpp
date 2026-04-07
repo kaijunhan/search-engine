@@ -1,5 +1,6 @@
 #include "index_threads.h"
 #include "checkpoint_manager.h"
+#include "config.h"
 #include "disk_queue_viewer.h"
 #include "index_config.h"
 #include "indexer.h"
@@ -49,15 +50,17 @@ void *CheckpointManager::indexThread(void *arg) {
             if (!entry.has_value()) {
                 break;
             }
-            if (cm.write(tid, cm, entry.value())) {
-                SPDLOG_INFO("[index thread {}] successfully wrote out a chunk", tid);
-                if (cm.num_chunks_written.fetch_add(1) >= cm.config.num_chunks) [[unlikely]] {
-                    // exit thread
-                    shared.active_threads--;
-                    shared.active_threads.notify_all();
-                    return nullptr;
-                }
-            }
+            std::cout << entry.value() << "\n\n";
+            // if (cm.write(tid, entry.value())) {
+            //     SPDLOG_INFO("[index thread {}] successfully wrote out a chunk", tid);
+            //     if (cm.num_chunks_written.fetch_add(1) >= cm.config.num_chunks - 1) [[unlikely]]
+            //     {
+            //         // exit thread
+            //         shared.active_threads--;
+            //         shared.active_threads.notify_all();
+            //         return nullptr;
+            //     }
+            // }
         }
         cm.read_indices[tid].file_num++;     // increment file_num
         cm.read_indices[tid].file_index = 0; // reset the file offset
@@ -86,26 +89,29 @@ void *CheckpointManager::indexThread(void *arg) {
                 └── dict.dat file
 */
 
-bool CheckpointManager::write(uint8_t tid, CheckpointManager &cm, ParsedHTMLDataView &view) {
+bool CheckpointManager::write(uint8_t tid, ParsedHTMLDataView &view) {
+
     // TODO Kai: handle links that are considered discarded
     // TODO: create a IndexedLink first (use HTMLParsedDataView + DiscoveredLink)
     // note that we want to use the static scoring of IndexedLink since more info for that
     size_t tier_idx = static_cast<size_t>(view.data.getLinkTier());
+    auto &chunk_writer = writers[tier_idx];
 
     // acquire mutex on chunk_writer
-    Self::LockGuard guard(writers[tier_idx].mutex);
+    Self::LockGuard guard(chunk_writer.mutex);
 
-    auto &chunk_writer = writers[tier_idx];
     auto &index_writer = chunk_writer.index;
     auto &writer_bloom = chunk_writer.curr_bloom;
-    auto &tier_name = writers[tier_idx].tier_name;
+    auto &tier_name = chunk_writer.tier_name;
 
-    assert(tier_name == cm.tier_folders[tier_idx]);
+    // update checkpoint indices
+    chunk_writer.checkpoint_indices[tid] = read_indices[tid];
+
+    assert(tier_name == tier_folders[tier_idx]);
 
     // check against bloom to see if there's a corresponding link
     auto &link = view.data.link;
     if (writer_bloom.contains(view.data.link)) {
-        guard.unlock();
         return false; //* already in bloom, no need to write out
     }
 
@@ -124,12 +130,11 @@ bool CheckpointManager::write(uint8_t tid, CheckpointManager &cm, ParsedHTMLData
     chunk_writer.num_links_in_chunk++;
 
     // if not full we just exit
-    if (chunk_writer.num_links_in_chunk != cm.config.num_links_per_chunk) [[likely]] {
-        guard.unlock();
+    if (chunk_writer.num_links_in_chunk != config.num_links_per_chunk) [[likely]] {
         return false; // no need to write out chunk to disk
     }
 
-    assert(chunk_writer.num_links_in_chunk <= cm.config.num_links_per_chunk);
+    assert(chunk_writer.num_links_in_chunk <= config.num_links_per_chunk);
 
     // chunk is full
     const auto chunk_num = chunk_writer.curr_chunk_num;
@@ -137,28 +142,31 @@ bool CheckpointManager::write(uint8_t tid, CheckpointManager &cm, ParsedHTMLData
 
     IndexChunkWriter local_index_writer = std::move(index_writer);
     Bloomfilter local_bloom = std::move(writer_bloom);
+    BucketIndexNums local_indices[num_disc_buckets];
+    for (auto i = 0; i < num_disc_buckets; i++) {
+        local_indices[i] = chunk_writer.checkpoint_indices[i];
+    }
 
-    writers[tier_idx].reset(cm.config);
-
-    const auto &curr_folder = writers[tid].getChunkFolderPath(cm.config.write_folder, chunk_num);
-
+    chunk_writer.reset(config);
     // Release the mutex after saving a local copy and resetting ChunkWriter
     guard.unlock();
+
+    const auto &curr_folder = chunk_writer.getChunkFolderPath(config.write_folder, chunk_num);
 
     checkAndCreateFolder(curr_folder);
 
     // save state of curr bloom and checkpoint indices, before writing to
     // disk
-    chunk_writer.save(curr_folder, chunk_num);
+    save_chunk_metadata(curr_folder, tier_name, local_bloom, local_indices);
 
-    SPDLOG_INFO("[index_threads] writing chunk {} for tier [{}] to {}", chunk_num,
-                tier_folders[tid].cstr(), curr_folder.cstr());
+    SPDLOG_INFO("[index_threads] thread {} writing chunk {} for tier [{}] to {}", tid, chunk_num,
+                tier_name.cstr(), curr_folder.cstr());
 
-    // write to disk
-    chunk_writer.index.write(curr_folder);
+    // write to disk -> committing write
+    local_index_writer.write(curr_folder);
 
-    SPDLOG_INFO("[index_threads] chunk {} for tier [{}] written, total chunks written: {} ",
-                chunk_num, tier_folders[tid].cstr());
+    SPDLOG_INFO("[index_threads] thread {} has written chunk {} for tier [{}] to {}", tid,
+                chunk_num, tier_name.cstr(), curr_folder.cstr());
 
     return true;
 }

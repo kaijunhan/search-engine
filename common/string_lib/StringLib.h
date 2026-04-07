@@ -166,21 +166,26 @@ namespace Self {
             if (_capacity < new_size + 1) {
                 grow(new_size + 1);
             }
-
-            for (size_t i = 0; i < other._size; ++i) {
-                arr[_size + i] = other.arr[i];
-            }
-            arr[new_size] = '\0';
+            memcpy(arr + _size, other.arr, other._size);
             _size = new_size;
+            arr[_size] = '\0';
         }
 
         void operator+=(char c) { pushBack(c); }
 
         void operator+=(const char *cstr) {
             assert(cstr);
-            while (*cstr != '\0') {
-                pushBack(*cstr++);
+            size_t len = strlen(cstr);
+            if (len == 0) {
+                return;
             }
+            size_t new_size = _size + len;
+            if (_capacity < new_size + 1) {
+                grow(new_size + 1);
+            }
+            memcpy(arr + _size, cstr, len);
+            _size = new_size;
+            arr[_size] = '\0';
         }
 
         string &operator+=(const string_view &other);
@@ -546,11 +551,16 @@ namespace Self {
         static const size_t npos = -1;
 
         string_view() : _data(nullptr), _size(0) {}
-        string_view(const char *data, size_t size) : _data(data), _size(size) {}
-        string_view(const char *cstr) : _data(cstr), _size(0) {
-            while (cstr[_size]) {
-                ++_size;
+        string_view(const char *data, size_t size) : _data(data), _size(size) {
+            if (size == 0) {
+                _data = nullptr;
             }
+        }
+        string_view(const char *cstr) : _data(nullptr), _size(strlen(cstr)) {
+            if (_size == 0) {
+                return;
+            }
+            _data = cstr;
         }
         string_view(const string &s) : _data(s.cstr()), _size(s.size()) {}
 

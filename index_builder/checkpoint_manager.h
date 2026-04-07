@@ -12,6 +12,21 @@
 #include <cstdint>
 #include <dirent.h>
 
+inline static const Self::string_view bloom_filename = "/bloom.dat";
+inline static const Self::string_view read_indices_filename = "/read_indices.dat";
+
+/**
+          REQUIRES: pass in folder for chunk
+          RETURNS: returns the file path for bloom metadata
+      */
+const Self::string getBfCheckpointPath(const Self::string &chunk_folder);
+
+/**
+    REQUIRES: pass in folder for chunk
+    RETURNS: returns the file path for read_indices data
+*/
+const Self::string getIndicesPath(const Self::string &chunk_folder);
+
 struct alignas(L1CacheSize) BucketIndexNums {
     uint16_t file_num;
     uint32_t file_index;
@@ -36,19 +51,10 @@ struct alignas(L1CacheSize) ChunkWriters {
 
     /**
         REQUIRES: pass in folder for chunk
-        EFFECTS: saves the bloom filter file and checkpoint indices file to a metadata folder for
-       this tier
-    */
-    void save(const Self::string &chunk_folder,
-              uint16_t chunk_num); // call this when writer thread encounters a full
-                                   // chunk BEFORE WRITING OUT TO DISK
-
-    /**
-        REQUIRES: pass in folder for chunk
         EFFECTS: reads the bloom filter metadata file and restores it to this ChunkWriter
     */
-    void restoreBloomFilter(const Self::string &chunk_folder,
-                            uint16_t chunk_num); // read and restore from metadata folder
+    void
+    restoreBloomFilter(const Self::string &chunk_folder); // read and restore from metadata folder
 
     /**
         REQUIRES: pass in folder for chunk
@@ -69,17 +75,6 @@ struct alignas(L1CacheSize) ChunkWriters {
     const Self::string getChunkFolderPath(const Self::string &write_folder, uint16_t n) const;
 
   private:
-    /**
-          REQUIRES: pass in folder for chunk
-          RETURNS: returns the file path for bloom metadata
-      */
-    const Self::string getBfCheckpointPath(const Self::string &chunk_folder, uint16_t n) const;
-
-    /**
-        REQUIRES: pass in folder for chunk
-        RETURNS: returns the file path for read_indices data
-    */
-    const Self::string getIndicesPath(const Self::string &chunk_folder, uint16_t n) const;
 };
 
 /**
@@ -105,7 +100,18 @@ struct CheckpointManager {
         EFFECTS: writes out a chunk to disk
         RETURNS: true/false whether the writer thread did write out a chunk
     */
-    bool write(uint8_t tid, CheckpointManager &cm, ParsedHTMLDataView &data_view);
+    bool write(uint8_t tid, ParsedHTMLDataView &data_view);
+
+    /**
+        REQUIRES: pass in folder for chunk
+        EFFECTS: saves the bloom filter file and checkpoint indices file to a metadata folder for
+       this tier
+    */
+    void
+    save_chunk_metadata(const Self::string &chunk_folder, const Self::string tier_name,
+                        Bloomfilter &local_bloom,
+                        BucketIndexNums *local_indices); // call this when writer thread encounters
+                                                         // a full chunk BEFORE WRITING OUT TO DISK
 
   private:
     bool force_saved; // used by printStats() only

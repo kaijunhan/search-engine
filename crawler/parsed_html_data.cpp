@@ -12,6 +12,25 @@
     RETURNS: Number of bytes written to the buffer. Or throws exception if out of bounds write
    occured
 */
+inline uint32_t writeBase(const Self::string &s, char *&out, const char *end) {
+    // write the length of the word
+    uint16_t len = static_cast<uint16_t>(s.size());
+    if (out + sizeof(uint16_t) + len > end) {
+        throw std::runtime_error("write out of bounds error in writeString");
+    }
+    std::memcpy(out, &len, sizeof(uint16_t)); // write the length of the word
+    out += sizeof(uint16_t);
+    std::memcpy(out, s.cstr(), len); // write the word itself
+    out += len;
+    return sizeof(uint16_t) + len;
+}
+
+/*
+    REQUIRES: the data write must not go out of bounds of the buffer end pointer
+    EFFECTS: Writes the string to the buffer and advances the provided destination pointer
+    RETURNS: Number of bytes written to the buffer. Or throws exception if out of bounds write
+   occured
+*/
 inline uint32_t writeString(const Self::string &s, char *&out, const char *end) {
     // write the length of the word
     uint8_t len = static_cast<uint8_t>(s.size());
@@ -81,6 +100,13 @@ inline uint32_t stringEncodingSize(const Self::string &s) {
 }
 
 /*
+    RETURNS: Size of the string plus the size of uint8_t
+*/
+inline uint32_t baseEncodingSize(const Self::string &s) {
+    return sizeof(uint16_t) + s.size(); // the length of the word plus the actual word
+}
+
+/*
     RETURNS: Size of the link by summing up encoded URL and the size of all anchor text
 */
 inline uint32_t linkEncodingSize(const Link l) {
@@ -123,7 +149,7 @@ uint32_t ParsedHTMLData::encodingSize() const {
     }
 
     // string base
-    total += stringEncodingSize(parsed_html_owned.base);
+    total += baseEncodingSize(parsed_html_owned.base);
 
     return total;
 }
@@ -177,8 +203,8 @@ uint32_t ParsedHTMLData::write(char *out, const char *end) const {
             writeString(parsed_html_owned.words[i], out, end);
         }
 
-        // write base
-        writeString(parsed_html_owned.base, out, end);
+        // write base TODO: use uint16_t for links
+        writeBase(parsed_html_owned.base, out, end);
     } catch (const std::exception &e) {
         std::cerr << "Fatal error: " << e.what() << "\n";
     }
@@ -205,6 +231,17 @@ inline Self::string_view readStringView(const char *&buf) {
     std::memcpy(&len, buf, sizeof(uint8_t)); // get the size of the string
     buf += sizeof(uint8_t);                  // advance pointer to the start of the string
     Self::string_view s(buf, len);           // create a string view for this string
+    buf += len;
+    return s;
+}
+
+/*
+EFFECTS : Reads the string from the buffer and advances the provided source pointer */
+inline Self::string_view readBaseView(const char *&buf) {
+    uint16_t len;
+    std::memcpy(&len, buf, sizeof(uint16_t)); // get the size of the string
+    buf += sizeof(uint16_t);                  // advance pointer to the start of the string
+    Self::string_view s(buf, len);            // create a string view for this string
     buf += len;
     return s;
 }
@@ -278,8 +315,8 @@ ParsedHTMLDataView ParsedHTMLDataView::read(const char *start, const char *end) 
         res.words.pushBack(readStringView(start));
     }
 
-    // base
-    res.base = readStringView(start);
+    // base //TODO: links have max size 2048: use uint16_t
+    res.base = readBaseView(start);
 
     return res;
 }

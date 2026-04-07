@@ -98,15 +98,15 @@ void IndexChunkWriter::write(const Self::string &folder) {
     writeLinks(folder);
 }
 
-void IndexChunkWriter::reset() {
-    num_tokens = 0;
-    doc_ends.reset();
-    indexed_links.clear();
-    accumulated_data.clear();
-    anchor_text_check.clear();
-    num_links_to_page.clear();
-    inverted_word_index.clear();
-}
+// void IndexChunkWriter::reset() {
+//     num_tokens = 0;
+//     doc_ends.reset();
+//     indexed_links.clear();
+//     accumulated_data.clear();
+//     anchor_text_check.clear();
+//     num_links_to_page.clear();
+//     inverted_word_index.clear();
+// }
 
 void IndexChunkWriter::writeLinks(const Self::string &folder) {
     const auto filepath = folder + "/" + links_filename;
