@@ -68,9 +68,10 @@ struct TestConfig {
     Self::string read_folder;
     Self::string write_folder;
 
-    TestConfig(const Self::string &rf, const Self::string &wf) {
+    TestConfig(const Self::string &rf, const Self::string &wf, uint32_t num_links) {
         read_folder = rf;
         write_folder = wf;
+        expected_num_links_in_chunk = num_links;
     }
 
     void printTestConfig() {
@@ -716,11 +717,23 @@ class Test {
 };
 
 int main() {
-
+    cxxopts::Options options("IndexBuilder", "Builds the index for a search engine");
+    // clang-format off
+    options.add_options()
+        ("h,help", "Print help"),
+        ("n,number", "Number of links per index chunk", cxxopts::value<uint32_t>())
+    ;
+    // clang-format on
+    auto result = options.parse(argc, argv);
+    if (result["help"].as<bool>()) {
+        cout << options.help() << endl;
+        return 0;
+    }
+    const auto num_links_per_chunk = result["number"].as<uint32_t>();
     const Self::string read_folder = "../../storage/test/crawler";
     const Self::string write_folder = "../../storage/test/index";
 
-    TestConfig config(read_folder, write_folder);
+    TestConfig config(read_folder, write_folder, num_links_per_chunk);
     Test t1(config);
     t1.run();
 }
