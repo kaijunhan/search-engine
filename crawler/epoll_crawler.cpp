@@ -35,7 +35,7 @@ EpollCrawler::EpollCrawler(SelectionQueues &q, EPollCrawlResultQueues &res_q,
           ".pptx", ".rar", ".rtf",  ".sh",   ".svg",  ".swf",  ".tar",  ".tif",   ".tiff",  ".ts",
           ".ttf",  ".vsd", ".wav",  ".weba", ".webm", ".webp", ".woff", ".woff2", ".xhtml", ".xls",
           ".xlsx", ".xml", ".xul",  ".zip"}) {
-        ban_list[ext] = true;
+        ban_list.insert(ext);
     }
 
     wait_trigger = eventfd(0, EFD_CLOEXEC);
@@ -113,7 +113,6 @@ void EpollCrawler::onError(int fd) { drop(fd); }
 void EpollCrawler::onIdle() { spawnPending(); }
 
 void EpollCrawler::drop(int fd) {
-    SPDLOG_DEBUG("[EpollCrawler] dropping fd={}", fd);
     remove(fd);            // unregister from epoll
     connections.erase(fd); // destructor closes socket + SSL
 }
@@ -129,7 +128,7 @@ bool EpollCrawler::isBanned(const ParsedUrl &URL) {
             if (URL.path[curr_index] == '.') {
                 auto resource_ext =
                     Self::string_view{URL.path.data() + curr_index, static_cast<size_t>(i + 1)};
-                if (ban_list.Find(resource_ext) != nullptr) {
+                if (ban_list.contains(resource_ext)) {
                     return true;
                 }
                 break;
@@ -143,19 +142,14 @@ void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int r
     assert(discovered_link.link.size() &&
            discovered_link.getLinkTier() != LinkTierList::Valid_Count);
     if (discovered_link.getLinkTier() == LinkTierList::Discard) {
-        SPDLOG_DEBUG("[EpollCrawler] skip discard tier link [{}]", discovered_link.link.cstr());
         return;
     }
-    if (discovered_link.data.dist_from_seed > max_seed_dist_depth) {
-        SPDLOG_DEBUG("[EpollCrawler] skip link over max depth: depth={}",
-                     static_cast<int>(discovered_link.data.dist_from_seed));
+    if (discovered_link.data.dist_from_seed() > max_seed_dist_depth) {
         return;
     }
     bool is_ssl = discovered_link.link[4] == 's';
     ParsedUrl URL(discovered_link.link);
     if (!URL.valid || isBanned(URL)) {
-        SPDLOG_DEBUG("[EpollCrawler] skip invalid url or banned resource: [{}]",
-                     discovered_link.link.cstr());
         return;
     }
 
@@ -265,7 +259,6 @@ void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int r
                      connections.size());
         return;
     }
-    SPDLOG_DEBUG("[EpollCrawler] emplaced fd={} connections.size={}", fd, connections.size());
     add(fd, EPOLLOUT, DefaultFdType::Default);
 }
 
@@ -273,7 +266,6 @@ void EpollCrawler::handshake(int fd, InFlightRequest &req) {
     req.state = NetworkStates::SSLHandshake;
     int rc = SSL_connect(req.socket_wrapper->ssl);
     if (rc == 1) {
-        SPDLOG_DEBUG("[EpollCrawler] ssl handshake complete fd={}", fd);
         req.state = NetworkStates::Sending;
         mod(fd, EPOLLOUT);
         return;
@@ -319,8 +311,6 @@ void EpollCrawler::readHeader(int fd, InFlightRequest &req) {
                     ++consecutive;
                     expected = expected == '\r' ? '\n' : '\r';
                     if (consecutive == 4) {
-                        SPDLOG_DEBUG("[EpollCrawler] parsed header boundary fd={} header_size={}",
-                                     fd, req.response_header.size());
                         parseHeader(fd, req, static_cast<int>(curr + 1)); // found it
                         return;
                     }
@@ -354,7 +344,6 @@ void EpollCrawler::parseHeader(int fd, InFlightRequest &req, int body_offset) {
     req.parsed_header = HttpHeaderParser(std::move(req.response_header));
 
     if (!req.parsed_header->valid) {
-        SPDLOG_DEBUG("[EpollCrawler] invalid header fd={}", fd);
         drop(fd);
         return;
     }
@@ -438,8 +427,6 @@ void EpollCrawler::parseHeader(int fd, InFlightRequest &req, int body_offset) {
                 DiscoveredLink link = std::move(req.link);
                 link.link = std::move(next);
                 drop(fd);
-                SPDLOG_DEBUG("[EpollCrawler] redirect fd={} -> {}, tier={}", fd, link.link.cstr(),
-                             toString(link.getLinkTier()).cstr());
                 if (link.getLinkTier() != LinkTierList::Discard) {
                     createInFlightRequest(std::move(link), next_redirect);
                 }
@@ -456,7 +443,6 @@ void EpollCrawler::parseHeader(int fd, InFlightRequest &req, int body_offset) {
             drop(fd);
             return;
         }
-
         if (req.parsed_header->content_type == ContentType::Unknown) {
             SPDLOG_DEBUG("[EpollCrawler] non-html/xml content dropped fd={}", fd);
             drop(fd);
@@ -492,8 +478,6 @@ void EpollCrawler::readBody(int fd, InFlightRequest &req) {
                         req.response_body[size - 3] == '\n' &&
                         req.response_body[size - 2] == '\r' &&
                         req.response_body[size - 1] == '\n') {
-                        SPDLOG_DEBUG("[EpollCrawler] chunked body complete fd={} bytes={}", fd,
-                                     req.response_body.size());
                         queueResults(fd, req, EncodingType::Chunked);
                         return;
                     }
@@ -518,8 +502,6 @@ void EpollCrawler::readBody(int fd, InFlightRequest &req) {
                         return;
                     }
                 } else if (n == 0) {
-                    SPDLOG_DEBUG("[EpollCrawler] gzip body complete fd={} bytes={}", fd,
-                                 req.response_body.size());
                     queueResults(fd, req, EncodingType::Gzip);
                     return;
                 } else {
@@ -551,8 +533,6 @@ void EpollCrawler::readBody(int fd, InFlightRequest &req) {
         int bytes_recv = req.bytes > 0 ? req.bytes : req.response_body.size();
         req.response_body.resize(content_length);
         if (bytes_recv >= content_length) {
-            SPDLOG_DEBUG("[EpollCrawler] content-length body already complete fd={} bytes={}", fd,
-                         content_length);
             queueResults(fd, req, EncodingType::None);
             return;
         }
@@ -573,8 +553,6 @@ void EpollCrawler::readBody(int fd, InFlightRequest &req) {
                 return;
             }
         }
-        SPDLOG_DEBUG("[EpollCrawler] content-length body complete fd={} bytes={}", fd,
-                     content_length);
         queueResults(fd, req, EncodingType::None);
         return;
     }
@@ -595,11 +573,9 @@ void EpollCrawler::connect(int fd, InFlightRequest &req) {
 
     if (req.socket_wrapper->is_ssl) {
         SSL_set_tlsext_host_name(req.socket_wrapper->ssl, req.url.host.data());
-        SPDLOG_DEBUG("[EpollCrawler] connected fd={} host={} (ssl)", fd, req.url.host.data());
         req.state = NetworkStates::SSLHandshake;
         mod(fd, EPOLLOUT);
     } else {
-        SPDLOG_DEBUG("[EpollCrawler] connected fd={} host={} (plain)", fd, req.url.host.data());
         req.state = NetworkStates::Sending;
         mod(fd, EPOLLOUT);
     }
@@ -625,7 +601,6 @@ void EpollCrawler::send(int fd, InFlightRequest &req) {
             return;
         }
     }
-    SPDLOG_DEBUG("[EpollCrawler] request sent fd={} bytes={}", fd, len);
     req.bytes = 0;
     req.state = NetworkStates::ReadingHeader;
     mod(fd, EPOLLIN);
@@ -644,22 +619,26 @@ void EpollCrawler::queueResults(int fd, InFlightRequest &req, EncodingType enc_t
         auto robots = Self::UniquePtr<RobotsTxt>(new RobotsTxt(
             reinterpret_cast<const Utf8 *>(req.response_body.data()), req.response_body.size()));
         for (const auto &sm : robots->sitemap) {
-            selection_queues.insert(DiscoveredLink{{0}, sm});
-            SPDLOG_DEBUG("[EpollCrawler] sitemap queued on selection: {}", sm.cstr());
+            if (sm.size() == 0) [[unlikely]] {
+                continue;
+            }
+            if (sm[0] == '/') [[unlikely]] {
+                // assume relative link
+                const auto sm_link = req.url.service + '/' + req.url.host + sm;
+                selection_queues.insert(DiscoveredLink{{0, true, true}, sm_link});
+            } else {
+                selection_queues.insert(DiscoveredLink{{0, true, true}, sm});
+            }
         }
         {
             Self::LockGuard guard(shared.robots_cache.mutex);
             shared.robots_cache.markFetched(req.url.host, std::move(robots));
         }
         drainPendingRobots(req.url.host);
-        SPDLOG_DEBUG("[EpollCrawler] drained pending robots for host={}", req.url.host.data());
     } else {
         const auto index = strHash(req.link.link) % num_worker_threads;
         auto &q = result_queues.queues[index];
         Self::LockGuard guard(q.mutex);
-        SPDLOG_DEBUG("[EpollCrawler] queue result fd={} type={} body_bytes={}", fd,
-                     static_cast<int>(enc_type), req.response_body.size());
-
         q.results.push(EPollCrawlResult{enc_type, req.parsed_header->content_type,
                                         std::move(req.link), std::move(req.response_body)});
         q.cv.signal();

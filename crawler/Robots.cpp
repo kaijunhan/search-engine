@@ -514,7 +514,6 @@ Directive *RobotsTxt::FindDirective(const Utf8 *path) {
     // 1. URL decode the path.
     // 2. Iterate over the rules, looking for one that best applies.
 
-    // TODO: YOUR CODE HERE.
     auto decoded = UrlDecode(path);
     int i = 0;
     for (const auto &d : directives) {

@@ -4,6 +4,7 @@
 #include "HashTable.h"
 #include "IPC.h"
 #include "frontier/frontier_store.h"
+#include "hashset.h"
 #include <spdlog/spdlog.h>
 #include <sys/stat.h>
 
@@ -41,7 +42,7 @@ inline bool insertSeedListLinks(const Self::string &seed_list, FrontierStore &fr
             ++cur;
         if (cur > token_start) {
             Self::string url(token_start, cur - token_start);
-            auto link_data = DiscoveredLink{{0}, url};
+            auto link_data = DiscoveredLink{{0, false, false}, url};
             frontier_store.insert(link_data, LinkTierList::S_tier);
             bloom_filter.insert(link_data.link);
             count++;
@@ -83,8 +84,8 @@ inline Self::vector<PeerInfo> parseHostFile(const Self::string &hosts_file, cons
     return hosts;
 }
 
-inline Self::HashTable<Self::string, bool> parseBanListFile(const Self::string &file) {
-    Self::HashTable<Self::string, bool> ban_list(
+inline Self::HashSet<Self::string> parseBanListFile(const Self::string &file) {
+    Self::HashSet<Self::string> ban_list(
         [](const Self::string &a, const Self::string &b) { return a == b; },
         [](const Self::string &key) { return strHash(key); }, 256);
 
@@ -111,7 +112,7 @@ inline Self::HashTable<Self::string, bool> parseBanListFile(const Self::string &
             continue;
         }
         SPDLOG_INFO("[main] added {} to banned domains", entry.cstr());
-        ban_list[entry] = true;
+        ban_list.insert(entry);
         count++;
     }
 
@@ -119,4 +120,11 @@ inline Self::HashTable<Self::string, bool> parseBanListFile(const Self::string &
     SPDLOG_INFO("[main] loaded {} banned domains", count);
     ban_list.Optimize(2);
     return ban_list;
+}
+
+inline Self::HashSet<uint64_t> getEmptyShingles(uint64_t total_num_links) {
+    Self::HashSet<uint64_t> res([](const uint64_t a, const uint64_t b) { return a == b; },
+                                [](const uint64_t k) { return k; }, total_num_links);
+    res.Optimize();
+    return res;
 }

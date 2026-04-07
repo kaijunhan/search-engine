@@ -66,7 +66,7 @@ struct EPollCrawlResult {
     Self::string content;
 };
 
-struct alignas(64) EPollCrawlResultQueue {
+struct alignas(L1CacheSize) EPollCrawlResultQueue {
     Self::Mutex mutex;
     Self::CV cv;
     CircularBuffer<EPollCrawlResult> results;
@@ -125,7 +125,7 @@ class EpollCrawler : public EpollLoop<DefaultFdType> {
     int refill_fd;
     int shutdown_fd;
     Self::HashTable<int, InFlightRequest> connections;
-    Self::HashTable<Self::string_view, bool> ban_list;
+    Self::HashSet<Self::string_view> ban_list;
 
     static Self::string makeConnectionCacheKey(bool is_ssl, const Self::string_view &host,
                                                const Self::string_view &port);

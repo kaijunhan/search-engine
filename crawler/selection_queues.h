@@ -41,6 +41,10 @@ class SelectionQueues {
     }
 
     void insertLocal(DiscoveredLink &&link) {
+        assert(link.getLinkTier() != LinkTierList::Valid_Count);
+        if (link.getLinkTier() == LinkTierList::Discard) [[unlikely]] {
+            return;
+        }
         const uint32_t local_q = strHash(link.getHostname()) % num_selection_queues;
         Self::LockGuard guard(buckets[local_q].mut);
         buckets[local_q].queue.push(std::move(link));
@@ -52,6 +56,10 @@ class SelectionQueues {
     }
 
     void insertRemote(DiscoveredLink &&link) {
+        assert(link.getLinkTier() != LinkTierList::Valid_Count);
+        if (link.getLinkTier() == LinkTierList::Discard) [[unlikely]] {
+            return;
+        }
         const uint32_t global_q = strHash(link.getHostname()) % num_global_queues;
         const uint32_t target = static_cast<uint32_t>(global_q / num_selection_queues);
         Self::LockGuard guard(remote_buckets[target].mut);

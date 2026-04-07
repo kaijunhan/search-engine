@@ -37,6 +37,7 @@ cd ..
 "$TEST_DIR"/test_types
 "$TEST_DIR"/test_vector
 "$TEST_DIR"/test_hashtable
+"$TEST_DIR"/test_hashset
 "$TEST_DIR"/test_circular_buffer
 "$TEST_DIR"/test_generic_hashblob
 "$TEST_DIR"/test_disk_queue -f "$DISK_QUEUE_TMP"

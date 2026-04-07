@@ -5,6 +5,7 @@
 #include "checkpoint_manager.h"
 #include "epoll_crawler.h"
 #include "frontier/frontier_store.h"
+#include "robots_cache.h"
 #include "selection_queues.h"
 #include "types.h"
 #include <netdb.h>
@@ -27,7 +28,9 @@ struct SharedState {
 
     alignas(L1CacheSize) EPollCrawlResultQueues result_queues;
 
-    const Self::HashTable<Self::string, bool> banned_domain_list;
+    alignas(L1CacheSize) Self::HashSet<uint64_t> shingles;
+
+    const Self::HashSet<Self::string> banned_domain_list;
 };
 
 //////////////////////////  worker threads //////////////////////////////////
@@ -35,6 +38,7 @@ struct ThreadArgs {
     int tid;
     const Config &config;
     SharedState &shared_state;
+    RobotsCache &robots;
     int shutdown_fd; // to trigger shutdown when done
 };
 

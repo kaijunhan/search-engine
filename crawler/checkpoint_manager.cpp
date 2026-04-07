@@ -245,7 +245,9 @@ CheckpointManager::CheckpointManager(const Self::string &folder, const Config &c
             mkdir(pages_folder.cstr(), 0755);
         }
         disk_writers[i] = Self::UniquePtr<BucketWriters>::make(
-            bucket_folder, pages_folder, cfg.total_num_links / (1 - expected_link_rejection_rate));
+            bucket_folder, pages_folder,
+            (static_cast<double>(cfg.total_num_links) / num_disc_buckets) /
+                (1 - expected_link_rejection_rate));
     }
 }
 

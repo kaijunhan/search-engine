@@ -427,77 +427,152 @@ namespace LinkCodec {
 
 } // namespace LinkCodec
 
+struct PackedPreCrawl {
+    uint8_t packed;
+
+    PackedPreCrawl() : packed(0) {}
+    PackedPreCrawl(uint8_t dist, bool robots, bool sitemap) {
+        set_dist_from_seed(dist);
+        set_has_robots_file(robots);
+        set_has_sitemap_file(sitemap);
+    }
+
+    uint8_t dist_from_seed() const { return packed & 0x3F; }
+    void set_dist_from_seed(uint8_t dist) { packed = (packed & 0xC0) | (dist & 0x3F); }
+
+    bool has_robots_file() const { return (packed >> 6) & 0x01; }
+    void set_has_robots_file(bool v) { packed = (packed & 0xBF) | ((v ? 1 : 0) << 6); }
+
+    bool has_sitemap_file() const { return (packed >> 7) & 0x01; }
+    void set_has_sitemap_file(bool v) { packed = (packed & 0x7F) | ((v ? 1 : 0) << 7); }
+};
+
 struct PreCrawlData {
-    uint8_t dist_from_seed;
-    bool has_robots_file;
-    bool has_sitemap_file;
+    PackedPreCrawl packed;
+
+    PreCrawlData() = default;
+    PreCrawlData(uint8_t dist, bool robots, bool sitemap) : packed(dist, robots, sitemap) {}
+
+    uint8_t dist_from_seed() const { return packed.dist_from_seed(); }
+    void set_dist_from_seed(uint8_t d) { packed.set_dist_from_seed(d); }
+
+    bool has_robots_file() const { return packed.has_robots_file(); }
+    void set_has_robots_file(bool v) { packed.set_has_robots_file(v); }
+
+    bool has_sitemap_file() const { return packed.has_sitemap_file(); }
+    void set_has_sitemap_file(bool v) { packed.set_has_sitemap_file(v); }
 
     static PreCrawlData read(const char *buf, const char *end) {
-        assert(buf + sizeof(PreCrawlData) <= end);
-        return {static_cast<uint8_t>(*buf)};
+        assert(buf + sizeof(packed) <= end);
+        PreCrawlData d;
+        d.packed.packed = static_cast<uint8_t>(*buf);
+        return d;
     }
 
     uint16_t write(char *buf, const char *end) const {
         if (buf + 1 > end) {
             return 0;
         }
-        *buf = dist_from_seed;
-        return sizeof(dist_from_seed);
+        *buf = packed.packed;
+        return 1;
     }
 
-    uint16_t encodingSize() const { return sizeof(dist_from_seed); }
+    uint16_t encodingSize() const { return 1; }
 
-    float score() const { return PRE_SEEDLIST_WEIGHT * (MAX_DIST_ALLOWED - dist_from_seed); }
+    float score() const { return PRE_SEEDLIST_WEIGHT * (MAX_DIST_ALLOWED - dist_from_seed()); }
 
     friend std::ostream &operator<<(std::ostream &os, const PreCrawlData &p) {
-        os << "Distance: " << static_cast<int>(p.dist_from_seed);
+        os << "Distance: " << static_cast<int>(p.dist_from_seed())
+           << ", has_robots_file: " << p.has_robots_file()
+           << ", has_sitemap_file: " << p.has_sitemap_file();
         return os;
     }
 };
 
 struct StaticRankingData {
     PreCrawlData precrawl_data;
-    float HTML_to_words_ratio;         // higher means more spam, less info
-    float unique_to_total_words_ratio; // low => repeated words => bad
+    uint8_t desc_length;
+    uint8_t title_length;
+    bool has_base_tag;
     uint16_t num_incoming_links;
     uint16_t num_outgoing_links;
-    float title_relevance; // freq of words / length of title
-    bool has_base_tag;
-    uint8_t title_length; // lower => better
-    uint8_t desc_length;
-
-    // TODO: add more, target about 10-15 total?
-    // inappropriate words, number of incoming links?
+    float HTML_to_words_ratio;         // higher means more spam, less info
+    float unique_to_total_words_ratio; // low => repeated words => bad
+    float two_shingle_score; // # 2-shingle hits of body to title / (length of title + body)
+    float three_shingle_score;
 
     static StaticRankingData read(const char *buf, const char *end) {
-        assert(buf + sizeof(StaticRankingData) <= end);
         StaticRankingData data;
-        memcpy(&data, buf, sizeof(StaticRankingData));
+        const char *cur = buf;
+        data.precrawl_data = PreCrawlData::read(cur, end);
+        cur += data.precrawl_data.encodingSize();
+        memcpy(&data.desc_length, cur, sizeof(uint8_t));
+        cur += sizeof(uint8_t);
+        memcpy(&data.title_length, cur, sizeof(uint8_t));
+        cur += sizeof(uint8_t);
+        memcpy(&data.has_base_tag, cur, sizeof(bool));
+        cur += sizeof(bool);
+        memcpy(&data.num_incoming_links, cur, sizeof(uint16_t));
+        cur += sizeof(uint16_t);
+        memcpy(&data.num_outgoing_links, cur, sizeof(uint16_t));
+        cur += sizeof(uint16_t);
+        memcpy(&data.HTML_to_words_ratio, cur, sizeof(float));
+        cur += sizeof(float);
+        memcpy(&data.unique_to_total_words_ratio, cur, sizeof(float));
+        cur += sizeof(float);
+        memcpy(&data.two_shingle_score, cur, sizeof(float));
+        cur += sizeof(float);
+        memcpy(&data.three_shingle_score, cur, sizeof(float));
         return data;
     }
 
     uint16_t write(char *buf, const char *end) const {
-        if (buf + sizeof(StaticRankingData) > end) {
+        char *cur = buf;
+        if (cur + precrawl_data.encodingSize() > end)
             return 0;
-        }
-        memcpy(buf, this, sizeof(StaticRankingData));
-        return sizeof(StaticRankingData);
+        uint16_t wrote = precrawl_data.write(cur, end);
+        if (wrote == 0)
+            return 0;
+        cur += wrote;
+        if (cur + sizeof(uint8_t) * 2 + sizeof(bool) + sizeof(uint16_t) * 2 + sizeof(float) * 4 >
+            end)
+            return 0;
+        memcpy(cur, &desc_length, sizeof(uint8_t));
+        cur += sizeof(uint8_t);
+        memcpy(cur, &title_length, sizeof(uint8_t));
+        cur += sizeof(uint8_t);
+        memcpy(cur, &has_base_tag, sizeof(bool));
+        cur += sizeof(bool);
+        memcpy(cur, &num_incoming_links, sizeof(uint16_t));
+        cur += sizeof(uint16_t);
+        memcpy(cur, &num_outgoing_links, sizeof(uint16_t));
+        cur += sizeof(uint16_t);
+        memcpy(cur, &HTML_to_words_ratio, sizeof(float));
+        cur += sizeof(float);
+        memcpy(cur, &unique_to_total_words_ratio, sizeof(float));
+        cur += sizeof(float);
+        memcpy(cur, &two_shingle_score, sizeof(float));
+        cur += sizeof(float);
+        memcpy(cur, &three_shingle_score, sizeof(float));
+        cur += sizeof(float);
+        return static_cast<uint16_t>(cur - buf);
     }
 
-    uint16_t encodingSize() const { return sizeof(StaticRankingData); }
+    uint16_t encodingSize() const {
+        return precrawl_data.encodingSize() + sizeof(float) * 2 + sizeof(uint16_t) * 2 +
+               sizeof(float) + sizeof(bool) + sizeof(uint8_t) * 2;
+    }
 
     float score() const {
-        return calc_postcrawl_score(precrawl_data.dist_from_seed, precrawl_data.has_robots_file,
-                                    precrawl_data.has_sitemap_file, HTML_to_words_ratio,
-                                    unique_to_total_words_ratio, num_incoming_links,
-                                    num_outgoing_links, title_relevance, has_base_tag, title_length,
-                                    desc_length);
+        // TODO: no more title relevancy but have two/three_shingle score
+        // need new PostCrawlScore with all the above fields
+        return 0.0f;
     }
 
     friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {
-        os << "dist=" << static_cast<int>(p.precrawl_data.dist_from_seed)
-           << ", has_robots=" << p.precrawl_data.has_robots_file
-           << ", has_sitemap=" << p.precrawl_data.has_sitemap_file
+        os << "dist=" << static_cast<int>(p.precrawl_data.dist_from_seed())
+           << ", has_robots=" << p.precrawl_data.has_robots_file()
+           << ", has_sitemap=" << p.precrawl_data.has_sitemap_file()
            << ", HTML_to_words_ratio=" << p.HTML_to_words_ratio
            << ", unique_to_total_words_ratio=" << p.unique_to_total_words_ratio;
         return os;

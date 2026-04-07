@@ -103,6 +103,7 @@ int main(int argc, char *argv[]) {
             config.total_num_links / (1 - expected_link_rejection_rate), bloom_filter_fp_rate),
         .checkpoint_manager = {config.working_folder, config},
         .result_queues = EPollCrawlResultQueues(),
+        .shingles = getEmptyShingles(config.total_num_links),
         .banned_domain_list = parseBanListFile(banned_list),
     };
 
@@ -200,6 +201,7 @@ int main(int argc, char *argv[]) {
             .tid = i,
             .config = config,
             .shared_state = state,
+            .robots = epoll_state.robots_cache,
             .shutdown_fd = shutdown_fd,
         };
         if (pthread_create(&worker_tids[i], nullptr, workerThread, args)) {

@@ -2,6 +2,7 @@
 
 #include "StringLib.h"
 #include "VectorLib.h"
+#include "types.h"
 
 class Link {
   public:
@@ -9,21 +10,6 @@ class Link {
     Self::vector<Self::string> anchorText;
 
     Link(Self::string &&URL) : URL(std::move(URL)) {}
-};
-
-struct BoolTable {
-    bool data[256];
-    constexpr BoolTable() : data{} {}
-    __attribute__((always_inline)) constexpr bool operator[](unsigned char c) const {
-        return data[c];
-    }
-};
-
-constexpr auto make_table = [](std::initializer_list<unsigned char> chars) {
-    BoolTable t{};
-    for (auto c : chars)
-        t.data[c] = true;
-    return t;
 };
 
 constexpr BoolTable ws_table = make_table({'\t', '\n', '\v', '\f', '\r', ' '});

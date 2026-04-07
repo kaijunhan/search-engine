@@ -84,7 +84,6 @@ EpollLoop<FdType>::~EpollLoop() {
 template <EpollFdType FdType>
 void EpollLoop<FdType>::add(int fd, uint32_t events, FdType type) {
     tags[fd] = type;
-    SPDLOG_DEBUG("[EpollLoop] add fd={} events={} type={}", fd, events, static_cast<int>(type));
     epoll_event ev{};
     ev.events = events;
     ev.data.fd = fd;
@@ -93,7 +92,6 @@ void EpollLoop<FdType>::add(int fd, uint32_t events, FdType type) {
 
 template <EpollFdType FdType>
 void EpollLoop<FdType>::mod(int fd, uint32_t events) {
-    SPDLOG_DEBUG("[EpollLoop] mod fd={} events={}", fd, events);
     epoll_event ev{};
     ev.events = events;
     ev.data.fd = fd;
@@ -102,7 +100,6 @@ void EpollLoop<FdType>::mod(int fd, uint32_t events) {
 
 template <EpollFdType FdType>
 void EpollLoop<FdType>::remove(int fd) {
-    SPDLOG_DEBUG("[EpollLoop] remove fd={}", fd);
     epoll_ctl(epoll_fd, EPOLL_CTL_DEL, fd, nullptr);
     tags.erase(fd);
 }
