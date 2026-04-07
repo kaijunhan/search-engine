@@ -747,6 +747,11 @@ struct LinkData {
         for (size_t i = 0; i < url.host.size(); ++i) {
 
             while (url.host[i] == '%') {
+
+                if(i > url.host.size() - 3) {
+                    break;
+                }
+
                 comp_str[0] = url.host[i + 1];
                 comp_str[1] = url.host[i + 2];
 
@@ -773,6 +778,11 @@ struct LinkData {
 
         for (size_t i = 0; i < url.path.size(); ++i) {
             while (url.path[i] == '%') {
+
+                if(i > url.host.size() - 3) {
+                    break;
+                }
+                
                 comp_str[0] = url.path[i + 1];
                 comp_str[1] = url.path[i + 2];
 
