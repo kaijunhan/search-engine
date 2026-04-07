@@ -717,7 +717,7 @@ class Test {
 };
 
 int main(int argc, char *argv[]) {
-    cxxopts::Options options("IndexBuilder", "Builds the index for a search engine");
+    cxxopts::Options options("TestIndexer", "Tests the indexer with one thread per tier - no concurrency");
     // clang-format off
     options.add_options()
         ("h,help", "Print help"),
