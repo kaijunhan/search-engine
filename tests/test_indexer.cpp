@@ -45,7 +45,7 @@ struct TestConfig {
     }
 
     void printTestConfig() {
-        std::cout << "bucket id: " << bucket_id << "\nfile_num: " << file_num
+        std::cout << "bucket id: " << static_cast<uint32_t>(bucket_id) << "\nfile_num: " << file_num
                   << "\nfile index: " << file_index << "\nnum_tokens: " << num_tokens
                   << "\nnum_links in chunk: " << num_links_in_chunk
                   << "\nexpected_num_links_in_chunk" << expected_num_links_in_chunk << std::endl;
@@ -59,7 +59,7 @@ class Test {
     void run() {
         std::cout << "REMEMBER FOR THIS TO RUN WE NEED INDEX TO ONLY RUN ONE THREAD FOR ONE BUCKET "
                      "SINCE WE ARE TESTING ONLY ONE BUCKET - BUCKET ["
-                  << config.bucket_id << "]" << std::endl;
+                  << static_cast<uint32_t>(config.bucket_id) << "]" << std::endl;
 
         buildHashMap();
         // compare hash map against the dict.dat
@@ -71,7 +71,22 @@ class Test {
         // TEST ONE CHUNK FIRST - we can maybe extend this to test multiple chunks later
         const auto &filepath = testGetDictFilePath(config.write_folder, 0);
 
-        Self::GenericHashFile dict(filepath.cstr());
+        FILE *f = fopen(filepath.cstr(), "rb");
+        if (f == nullptr) {
+            throw std::runtime_error("failed to open dict file: " + std::string(filepath.cstr()));
+        }
+
+        DictionaryDiskHeader dict_header{};
+        if (fread(&dict_header, sizeof(DictionaryDiskHeader), 1, f) != 1) {
+            fclose(f);
+            throw std::runtime_error("failed to read dict header: " +
+                                     std::string(filepath.cstr()));
+        }
+        fclose(f);
+
+        const size_t blob_offset =
+            sizeof(DictionaryDiskHeader) + dict_header.doc_end_posting_list_bytes;
+        Self::GenericHashFile dict(filepath.cstr(), blob_offset);
         const auto &blob = dict.Blob();
 
         for (auto &kvp : posting_list) {
@@ -79,35 +94,34 @@ class Test {
             auto &correct_posts = kvp.second;
 
             const Self::GenericSerialTuple *serial_tuple = blob->Find(word);
-            try {
-                assert(serial_tuple != nullptr);
-            } catch (const std::exception &e) {
-                std::cerr << "blob could not find word: " << word << std::endl
-                          << e.what() << std::endl;
+            if (serial_tuple == nullptr) {
+                throw std::runtime_error("blob could not find word: " + word);
             }
 
             const auto *header =
                 reinterpret_cast<const PostingListDiskHeader *>(serial_tuple->ValueDataPtr());
-            assert(header->num_doc_occurrences == config.num_links_in_chunk);
-            assert(header->num_posts == config.num_tokens);
+            assert(header->num_doc_occurrences == doc_occurrences[word]);
+            assert(header->num_posts == correct_posts.size());
 
             // read back the PostingList from the serialized value
             PostingList pl = PostingList::ReadPostingList(serial_tuple->ValueDataPtr());
             auto &blob_vec = pl.getPosts();
             assert(blob_vec.size() == correct_posts.size() &&
                    "blob post vector size does not match the correct size");
+            assert(pl.getNumDocOccurrences() == doc_occurrences[word]);
 
             // compare every delta to match
-            for (int i = blob_vec.size(); i < correct_posts.size(); i++) {
+            for (size_t i = 0; i < correct_posts.size(); i++) {
                 assert(blob_vec[i].delta == correct_posts[i]);
             }
         }
+        std::cout << "ALL TESTS PASSED" << std::endl;
     }
 
   private:
     const Self::string testGetDictFilePath(const Self::string &write_folder, uint16_t chunk_num) {
         char buf[32];
-        snprintf(buf, sizeof(buf), "/index/%u/dict.dat", chunk_num);
+        snprintf(buf, sizeof(buf), "/%u/dict.dat", chunk_num);
         return write_folder + buf;
     }
 
@@ -119,16 +133,22 @@ class Test {
     }
 
     void testInsertPost(std::unordered_map<std::string, Self::vector<uint32_t>> &posting_list,
-                        uint32_t pos, const char *word) {
+                        uint32_t pos, uint32_t doc_num, const std::string &word) {
         auto &posts = posting_list[word];
         const auto prev = posts.empty() ? 0 : posts.back();
         assert(pos - prev <= UINT32_MAX);
-        bool first_post = posts.empty();
         posts.pushBack((pos - prev));
+
+        auto [it, inserted] = last_doc_seen.emplace(word, doc_num);
+        if (inserted || it->second != doc_num) {
+            doc_occurrences[word]++;
+            it->second = doc_num;
+        }
     }
 
     void buildHashMap() {
-        std::cout << "Reading from bucket " << config.bucket_id << std::endl;
+        std::cout << "Reading from bucket " << static_cast<uint32_t>(config.bucket_id)
+                  << std::endl;
         while (true) {
             // gets the filepath for the bucket to read
             const auto &path =
@@ -155,28 +175,32 @@ class Test {
                 }
                 // use entry.value()
                 auto &parsed_html = entry.value();
+                const uint32_t doc_num = config.num_links_in_chunk + 1;
 
                 for (auto &word : parsed_html.words) {
-                    testInsertPost(posting_list, config.num_tokens, word.data());
+                    testInsertPost(posting_list, config.num_tokens++, doc_num,
+                                   std::string(word.data(), word.size()));
                 }
                 config.num_links_in_chunk++;
                 if (config.num_links_in_chunk == config.expected_num_links_in_chunk) {
                     return;
                 }
             }
-            config.file_num++;     // increment file_num
             config.file_index = 0; // reset the file offset
         }
+
     }
 
     TestConfig config;
     std::unordered_map<std::string, Self::vector<uint32_t>> posting_list;
+    std::unordered_map<std::string, uint32_t> doc_occurrences;
+    std::unordered_map<std::string, uint32_t> last_doc_seen;
 };
 
 int main() {
 
-    const Self::string read_folder = "../storage/test/crawler";
-    const Self::string write_folder = "../storage/test/index/S_tier";
+    const Self::string read_folder = "../../storage/test/crawler";
+    const Self::string write_folder = "../../storage/test/index/S_tier";
 
     TestConfig config(read_folder, write_folder);
     Test *t1 = new Test(config);

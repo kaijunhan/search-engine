@@ -20,6 +20,11 @@ void *CheckpointManager::indexThread(void *arg) {
     delete args;
 
     SPDLOG_INFO("[index thread {}] started", tid);
+    // auto exit_thread = [&shared]() -> void * {
+    //     shared.active_threads--;
+    //     shared.active_threads.notify_all();
+    //     return nullptr;
+    // };
 
     while (true) {
         // gets the filepath for the bucket to read
@@ -51,22 +56,28 @@ void *CheckpointManager::indexThread(void *arg) {
                 break;
             }
             // std::cout << entry.value() << "\n\n";
+            if (cm.num_chunks_written.load() >= cm.config.num_chunks){
+                shared.active_threads--;
+                shared.active_threads.notify_all();
+                return nullptr;
+            } 
             if (cm.write(tid, entry.value())) {
                 SPDLOG_INFO("[index thread {}] successfully wrote out a chunk", tid);
-                if (cm.num_chunks_written.fetch_add(1) >= cm.config.num_chunks - 1) [[unlikely]] {
+                if (cm.num_chunks_written.fetch_add(1) >= cm.config.num_chunks-1)
+                    [[unlikely]] {
                     // exit thread
                     shared.active_threads--;
                     shared.active_threads.notify_all();
                     return nullptr;
                 }
             }
+            
         }
         cm.read_indices[tid].file_num++;     // increment file_num
         cm.read_indices[tid].file_index = 0; // reset the file offset
     }
     SPDLOG_INFO("[index thread {}] done indexing", tid);
 
-    // if this is the last writer
     shared.active_threads--;
     shared.active_threads.notify_all();
     return nullptr;
