@@ -91,9 +91,11 @@ CheckpointManager::CheckpointManager(const IndexConfig &cfg)
     };
 
     for (int j = 0; j < num_disc_buckets; ++j) {
-        read_indices[j].file_num = 0;
-        read_indices[j].file_index = 0;
+        read_indices[j].file_num = UINT16_MAX;
+        read_indices[j].file_index = UINT32_MAX;
     }
+
+    bool restored_any_checkpoint = false;
 
     for (int i = 0; i < static_cast<int>(LinkTierList::Valid_Count); ++i) {
         writers.emplaceBack(config.num_links_per_chunk, bloom_size, bloom_fp_rate, 0,
@@ -101,6 +103,8 @@ CheckpointManager::CheckpointManager(const IndexConfig &cfg)
 
         initTier(tier_folders[i], writers[i]);
         if (writers[i].curr_chunk_num != 0) {
+            restored_any_checkpoint = true; 
+
             auto restart_chunk_num = writers[i].curr_chunk_num - 1;
 
             // we are restarting from saved state after a crash so we need to restore
@@ -125,6 +129,21 @@ CheckpointManager::CheckpointManager(const IndexConfig &cfg)
                 }
                 // if file num is larger then ignore
             }
+        }
+    }
+
+    if (restored_any_checkpoint) {
+        for (int j = 0; j < num_disc_buckets; ++j) {
+            if (read_indices[j].file_num == UINT16_MAX ||
+                read_indices[j].file_index == UINT32_MAX) {
+                throw std::runtime_error(
+                    "checkpoint restore left invalid sentinel in read_indices");
+            }
+        }
+    } else {
+        for (int j = 0; j < num_disc_buckets; ++j) {
+            read_indices[j].file_num = 0;
+            read_indices[j].file_index = 0;
         }
     }
 }
@@ -177,8 +196,8 @@ void ChunkWriters::restoreBloomFilter(const Self::string &chunk_folder) {
     const auto bloom_path = getBfCheckpointPath(chunk_folder);
 
     // assert that the bloom filter file exists
-    SPDLOG_INFO("[checkpoint manager] chunk writer for tier {} is restoring it's bloom filter for "
-                "chunk {} at filepath: {} ",
+    SPDLOG_INFO("[checkpoint manager] chunk writer for tier {} is restoring it's bloom filter "
+                "at filepath: {} ",
                 tier_name.cstr(), bloom_path.cstr());
 
     assert(std::filesystem::exists(bloom_path.cstr()));
@@ -238,6 +257,7 @@ void CheckpointManager::forceSave(double threshold) {
         }
         const auto chunk_num = writer.curr_chunk_num;
         const auto chunk_folder = writer.getChunkFolderPath(config.write_folder, chunk_num);
+        checkAndCreateFolder(chunk_folder);
         SPDLOG_INFO("[checkpoint manager is force saving now...");
         save_chunk_metadata(chunk_folder, writer.tier_name, writer.curr_bloom,
                             writer.checkpoint_indices);
@@ -295,6 +315,17 @@ void CheckpointManager::printStats() {
     // SPDLOG_INFO("  Total links indexed this run: {}", total_links_this_run);
     SPDLOG_INFO("  Total links indexed all time: {}", total_links_all_time);
     SPDLOG_INFO("===============================");
+}
+
+void CheckpointManager::checkAndCreateFolder(const Self::string &folder) {
+    struct stat st;
+    if (stat(folder.cstr(), &st) == 0) {
+        throw std::runtime_error(
+            ("Chunk folder already exists, cleanup from previous run failed: " + folder).cstr());
+    }
+    if (mkdir(folder.cstr(), 0755) != 0) {
+        throw std::runtime_error(("Failed to create chunk folder: " + folder).cstr());
+    }
 }
 
 /**

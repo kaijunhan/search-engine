@@ -15,6 +15,12 @@
 inline static const Self::string_view bloom_filename = "/bloom.dat";
 inline static const Self::string_view read_indices_filename = "/read_indices.dat";
 
+enum class WriteResult {
+    NoFlush, // duplicate or chunk not full yet
+    Flushed, // chunk was written
+    Stop     // global chunk limit reached, caller must exit thread
+};
+
 /**
           REQUIRES: pass in folder for chunk
           RETURNS: returns the file path for bloom metadata
@@ -47,7 +53,12 @@ struct alignas(L1CacheSize) ChunkWriters {
     ChunkWriters(uint32_t expected_num_links, uint32_t bloom_size, double bloom_fp_rate,
                  uint16_t curr_chunk, const Self::string &write_path, const Self::string &tier)
         : was_force_saved(false), curr_chunk_num(curr_chunk), num_links_in_chunk(0),
-          curr_bloom(bloom_size, bloom_fp_rate), index(expected_num_links), tier_name(tier) {}
+          curr_bloom(bloom_size, bloom_fp_rate), index(expected_num_links), tier_name(tier) {
+        for (int i = 0; i < num_disc_buckets; ++i) {
+            checkpoint_indices[i].file_num = 0;
+            checkpoint_indices[i].file_index = 0;
+        }
+    }
 
     /**
         REQUIRES: pass in folder for chunk
@@ -100,7 +111,7 @@ struct CheckpointManager {
         EFFECTS: writes out a chunk to disk
         RETURNS: true/false whether the writer thread did write out a chunk
     */
-    bool write(uint8_t tid, ParsedHTMLDataView &data_view);
+    WriteResult write(uint8_t tid, ParsedHTMLDataView &data_view);
 
     /**
         REQUIRES: pass in folder for chunk
@@ -112,8 +123,12 @@ struct CheckpointManager {
                         Bloomfilter &local_bloom,
                         BucketIndexNums *local_indices); // call this when writer thread encounters
                                                          // a full chunk BEFORE WRITING OUT TO DISK
+    void checkAndCreateFolder(const Self::string& folder);
+
 
   private:
+    
+
     bool force_saved; // used by printStats() only
     alignas(L1CacheSize) std::atomic<uint32_t> num_chunks_written;
     alignas(L1CacheSize) std::atomic<uint32_t> num_pages_indexed;
