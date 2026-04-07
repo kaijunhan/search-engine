@@ -17,10 +17,13 @@ DesiredAction LookupPossibleTag(const char *name, const char *nameEnd) {
     if (nameEnd - name > LongestTagLength) {
         return DesiredAction::OrdinaryText;
     }
-    static char buffer[LongestTagLength + 1]; // +1 for null
+    static thread_local char buffer[LongestTagLength + 1];
 
     // copy to buffer & lowercase too
     size_t len = nameEnd - name;
+    if (len > LongestTagLength) {
+        return DesiredAction::Discard;
+    }
     for (size_t i = 0; i < len; ++i) {
         buffer[i] = tolower(name[i]);
     }
@@ -41,5 +44,5 @@ DesiredAction LookupPossibleTag(const char *name, const char *nameEnd) {
         }
     }
     return strcmp(buffer, TagsRecognized[left].Tag) == 0 ? TagsRecognized[left].Action
-                                                         : DesiredAction::OrdinaryText;
+                                                         : DesiredAction::Discard;
 }

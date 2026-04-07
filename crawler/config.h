@@ -9,7 +9,7 @@
 constexpr int num_epoll_threads = 16;
 constexpr int max_in_flight_epoll = 64;
 constexpr auto num_disc_buckets = 8; // we want more parallelism with reading for indexer
-constexpr uint32_t num_worker_threads = 1;
+constexpr uint32_t num_worker_threads = 4;
 constexpr uint8_t max_seed_dist_depth = MAX_DIST_ALLOWED;
 constexpr uint32_t num_selection_queues = 128;
 constexpr std::size_t num_per_batch = 8192;

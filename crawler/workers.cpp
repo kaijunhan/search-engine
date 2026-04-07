@@ -4,6 +4,7 @@
 #include "epoll_crawler.h"
 #include "lock.h"
 #include "parsers/HtmlParser.h"
+#include "robots_cache.h"
 #include "signals.h"
 #include "types.h"
 #include <cassert>
@@ -81,6 +82,7 @@ void *workerThread(void *arg) {
                             has_robots = true;
                             has_sitemaps = entry->robots->sitemap.size() > 0;
                         }
+                        // otherwise assume no robots
                     }
                     auto link_data = DiscoveredLink{
                         {static_cast<uint8_t>(dist_from_seed + 1), has_robots, has_sitemaps},
@@ -138,11 +140,6 @@ void *workerThread(void *arg) {
             if (!parser.valid) [[unlikely]] {
                 continue;
             }
-            mut.lock();
-            std::cout << curr.content << '\n';
-            std::cout << curr.link << '\n';
-            std::cout << "HTMLParser data:\n" << parser << '\n';
-            mut.unlock();
 
             SPDLOG_INFO("[thread {}] parsed {} links from html [{}]", tid, parser.links.size(),
                         curr.link.link.cstr());

@@ -1,17 +1,20 @@
 #pragma once
 
 #include "Robots.h"
+#include "lock.h"
 #include "lru_cache.h"
 #include "smart_ptr.h"
 
-struct RobotsCache {
+class RobotsCache {
+  public:
     struct Entry {
         Self::string host;
         Self::UniquePtr<RobotsTxt> robots;
         bool allow_all;
         bool reject_all;
 
-        Entry() = default;
+        Entry(Self::string &&h)
+            : host(std::move(h)), robots(), allow_all(false), reject_all(false) {};
         Entry(Self::string h, Self::UniquePtr<RobotsTxt> &&robots_entry, bool allow = false,
               bool reject = false)
             : host(std::move(h)), robots(std::move(robots_entry)), allow_all(allow),
@@ -34,29 +37,17 @@ struct RobotsCache {
             return robots->PathAllowed(reinterpret_cast<const Utf8 *>(path_copy.cstr()));
         }
     };
-    Self::Mutex mutex; // for special cases -> not a very clean approach since cache itself is
-                       // thread-safe under other conditions
+    Self::Mutex mutex;
     LRUCache<Entry> cache;
 
     explicit RobotsCache(uint32_t cache_size = LRUCache<Entry>::max_cache_size)
         : cache(cache_size) {}
 
-    // caller must hold mutex
-    const Entry *find(const Self::string_view &host) { return cache.find(host); }
+    bool contains(const Self::string_view host) const { return cache.contains(host); }
 
-    void markDenied(const Self::string_view &host) {
-        cache.insert(Entry(host, Self::UniquePtr<RobotsTxt>(), false, true));
-    }
+    Entry *find(const Self::string_view host) { return cache.find(host); }
 
-    void markAllowed(const Self::string_view &host) {
-        cache.insert(Entry(host, Self::UniquePtr<RobotsTxt>(), true, false));
-    }
+    void insert(Entry &&entry) { cache.insert(std::move(entry)); }
 
-    void markFetched(const Self::string_view &host, Self::UniquePtr<RobotsTxt> &&robots) {
-        cache.insert(Entry(host, std::move(robots), false, false));
-    }
-
-    void markPending(const Self::string &host) { cache.insert(Entry(host, {}, false, false)); }
-
-    bool erase(const Self::string_view &host) { return cache.erase(host); }
+    bool erase(const Self::string_view host) { return cache.erase(host); }
 };

@@ -1,3 +1,4 @@
+
 #pragma once
 
 #include "disk_queue/disk_type.h"
@@ -5,7 +6,7 @@
 #include "hashing_structures/hashset.h"
 #include "smart_ptr/smart_ptr.h"
 #include "string_lib/StringLib.h"
-#include "utf8.h"
+#include "utf_encoding/utf8.h"
 #include "weights.h"
 #include <cassert>
 #include <concepts>
@@ -141,6 +142,10 @@ inline const LinkTierList get_domain_tierlist(const Self::string_view host) {
     return LinkTierList::D_tier;
 }
 
+// NOTE: this provides the fastest possible lookup time
+// other options include std::array, or manually defining all 256 entries
+// in release builds std::array and this are probably the same, but here
+// we explicitly incur near 0 overhead for [] accesses
 struct BoolTable {
     bool data[256];
     constexpr BoolTable() : data{} {}
@@ -155,6 +160,18 @@ constexpr auto make_table = [](std::initializer_list<unsigned char> chars) {
         t.data[c] = true;
     return t;
 };
+
+// Fast lookup table for ASCII alphanumeric characters (0-9, A-Z, a-z)
+constexpr BoolTable ascii_alphanum_table = [] {
+    BoolTable t{};
+    for (unsigned char c = 48; c <= 57; ++c)
+        t.data[c] = true; // 0-9
+    for (unsigned char c = 65; c <= 90; ++c)
+        t.data[c] = true; // A-Z
+    for (unsigned char c = 97; c <= 122; ++c)
+        t.data[c] = true; // a-z
+    return t;
+}();
 
 constexpr float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier,
                                     uint8_t resource_nest_measure, uint8_t non_ascii_chars,
@@ -749,8 +766,7 @@ struct LinkData {
             c = url.host[i];
             if (static_cast<int>(c) >= 128) [[unlikely]] {
                 ++non_ascii_chars;
-            } else if (!((48 <= c && c <= 57) || (65 <= c && c <= 90) || (97 <= c && c <= 122) ||
-                         c == '.')) {
+            } else if (!(ascii_alphanum_table[static_cast<unsigned char>(c)] || c == '.')) {
                 ++non_alphanum_chars;
             }
         }
@@ -770,8 +786,7 @@ struct LinkData {
             c = url.path[i];
             if (static_cast<int>(c) >= 128) [[unlikely]] {
                 ++non_ascii_chars;
-            } else if (!((48 <= c && c <= 57) || (65 <= c && c <= 90) || (97 <= c && c <= 122))) {
-
+            } else if (!ascii_alphanum_table[static_cast<unsigned char>(c)]) {
                 if (c == '/') {
                     ++resource_nest_measure;
                 } else {

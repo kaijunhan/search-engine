@@ -3,7 +3,7 @@
 set -e
 
 BUILD_DIR="build"
-NUMBER=20000
+NUMBER=2000
 
 usage() {
     echo "Usage: $0 [-r] [-d] [-m] [--number <n>]"

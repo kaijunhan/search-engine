@@ -13,7 +13,7 @@ struct ConnectionCache {
         Entry(Self::string h, Self::UniquePtr<SocketWrapper> &&socket_ptr)
             : host(std::move(h)), socket(std::move(socket_ptr)) {}
     };
-
+    Self::Mutex mutex;
     LRUCache<Entry> cache;
 
     explicit ConnectionCache(uint32_t cache_size = LRUCache<Entry>::max_cache_size)

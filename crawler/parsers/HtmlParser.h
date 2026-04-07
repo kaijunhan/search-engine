@@ -1,7 +1,5 @@
 #pragma once
 
-#include "Common.h"
-#include "HashTable.h"
 #include "HtmlTags.h"
 #include "StringLib.h"
 #include "VectorLib.h"
@@ -10,49 +8,7 @@
 #include "types.h"
 #include <cstdint>
 
-// NOTE: this provides the fastest possible lookup time
-// other options include std::array, or manually defining all 256 entries
-// in release builds std::array and this are probably the same, but here
-// we explicitly incur near 0 overhead for [] accesses
-
 class HtmlParser {
-    friend std::ostream &operator<<(std::ostream &os, const HtmlParser &p) {
-        os << "HtmlParser {\n";
-        os << "  valid: " << p.valid << "\n";
-        os << "  original_html_size: " << p.original_html_size << "\n";
-        os << "  words: [";
-        for (size_t i = 0; i < p.words.size(); ++i) {
-            if (i)
-                os << ", ";
-            os << '"' << p.words[i] << '"';
-        }
-        os << "]\n  titleWords: [";
-        for (size_t i = 0; i < p.titleWords.size(); ++i) {
-            if (i)
-                os << ", ";
-            os << '"' << p.titleWords[i] << '"';
-        }
-        os << "]\n  links: [\n";
-        for (const auto &link : p.links) {
-            os << "    { URL: '" << link.URL << "', anchorText: [";
-            for (size_t j = 0; j < link.anchorText.size(); ++j) {
-                if (j)
-                    os << ", ";
-                os << '"' << link.anchorText[j] << '"';
-            }
-            os << "] }\n";
-        }
-        os << "  ]\n  description: [";
-        for (size_t i = 0; i < p.description.size(); ++i) {
-            if (i)
-                os << ", ";
-            os << '"' << p.description[i] << '"';
-        }
-        os << "]\n  base: '" << p.base << "'\n";
-        os << "  valid_base: " << p.valid_base << "\n";
-        os << "}";
-        return os;
-    }
 
   public:
     bool valid;
@@ -88,6 +44,7 @@ class HtmlParser {
         bool in_tag = false;
         bool url_detected = false;
         bool discard_section = false;
+        Self::string_view discard_string;
         DesiredAction curr_action;
         const char *end = buffer + length;
         const char *prev_word_token = buffer;
@@ -170,9 +127,11 @@ class HtmlParser {
                     curr_action = LookupPossibleTag(start, p);
                     switch (curr_action) {
                     case DesiredAction::Comment:
-                        while (++p < end)
-                            if (*p == '>' && *(p - 1) == '-' && *(p - 2) == '-')
+                        while (++p < end) {
+                            if (*p == '>' && *(p - 1) == '-' && *(p - 2) == '-') {
                                 break;
+                            }
+                        }
                         in_tag = false;
                         break;
                     case DesiredAction::Anchor:
@@ -184,9 +143,13 @@ class HtmlParser {
                         in_title = true;
                         break;
                     case DesiredAction::Discard:
+                        while (p < end && *p != '>') {
+                            ++p;
+                        }
                         break;
                     case DesiredAction::DiscardSection:
                         discard_section = true;
+                        discard_string = Self::string_view{start, static_cast<size_t>(p - start)};
                         break;
                     case DesiredAction::OrdinaryText:
                         in_tag = false;
@@ -202,8 +165,11 @@ class HtmlParser {
                     returnPtrIfEnd(p);
                     curr_action = LookupPossibleTag(start, p);
                     if (discard_section) {
-                        if (curr_action == DesiredAction::DiscardSection)
+                        if (curr_action == DesiredAction::DiscardSection &&
+                            discard_string ==
+                                Self::string_view(start, static_cast<size_t>(p - start))) {
                             discard_section = false;
+                        }
                         continue;
                     }
                     switch (curr_action) {
@@ -319,5 +285,44 @@ class HtmlParser {
             }
         }
         return true;
+    }
+
+  private:
+    friend std::ostream &operator<<(std::ostream &os, const HtmlParser &p) {
+        os << "HtmlParser {\n";
+        os << "  valid: " << p.valid << "\n";
+        os << "  original_html_size: " << p.original_html_size << "\n";
+        os << "  words: [";
+        for (size_t i = 0; i < p.words.size(); ++i) {
+            if (i)
+                os << ", ";
+            os << '"' << p.words[i] << '"';
+        }
+        os << "]\n  titleWords: [";
+        for (size_t i = 0; i < p.titleWords.size(); ++i) {
+            if (i)
+                os << ", ";
+            os << '"' << p.titleWords[i] << '"';
+        }
+        os << "]\n  links: [\n";
+        for (const auto &link : p.links) {
+            os << "    { URL: '" << link.URL << "', anchorText: [";
+            for (size_t j = 0; j < link.anchorText.size(); ++j) {
+                if (j)
+                    os << ", ";
+                os << '"' << link.anchorText[j] << '"';
+            }
+            os << "] }\n";
+        }
+        os << "  ]\n  description: [";
+        for (size_t i = 0; i < p.description.size(); ++i) {
+            if (i)
+                os << ", ";
+            os << '"' << p.description[i] << '"';
+        }
+        os << "]\n  base: '" << p.base << "'\n";
+        os << "  valid_base: " << p.valid_base << "\n";
+        os << "}";
+        return os;
     }
 };

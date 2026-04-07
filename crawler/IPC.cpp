@@ -241,11 +241,18 @@ void IPCWorker::onWritable(int fd) {
             uint16_t network_size = htons(peer.size);
             int n = send(fd, reinterpret_cast<char *>(&network_size) + peer.bytes,
                          sizeof(uint16_t) - peer.bytes, MSG_NOSIGNAL);
-            if (n <= 0) {
+            if (n < 0) {
                 if (errno == EAGAIN) {
                     return;
                 }
-                onError(fd);
+                if (errno != 0) {
+                    onError(fd);
+                }
+                return;
+            } else if (n == 0) {
+                // Peer closed connection cleanly
+                SPDLOG_INFO("[IPCWorker] peer closed connection for send fd={}", fd);
+                drop(fd);
                 return;
             }
             peer.bytes += n;
@@ -257,16 +264,18 @@ void IPCWorker::onWritable(int fd) {
         }
         case SendState::SendingData: {
             int n = send(fd, peer.buffer + peer.bytes, peer.size - peer.bytes, MSG_NOSIGNAL);
-            if (n <= 0) {
+            if (n < 0) {
                 if (errno == EAGAIN) {
                     return;
                 }
-                if (n == 0) {
-                    SPDLOG_INFO("[IPCWorker] peer closed connection for send fd={}", fd);
-                } else {
+                if (errno != 0) {
                     SPDLOG_WARN("[IPCWorker] send error fd={}: {}", fd, strerror(errno));
+                    onError(fd);
                 }
-                onError(fd);
+                return;
+            } else if (n == 0) {
+                SPDLOG_INFO("[IPCWorker] peer closed connection for send fd={}", fd);
+                drop(fd);
                 return;
             }
             peer.bytes += n;
@@ -409,16 +418,18 @@ void IPCWorker::readIncomingLinks(int fd) {
             int n =
                 recv(fd, reinterpret_cast<char *>(&connection.current_size) + connection.bytes_read,
                      sizeof(uint16_t) - connection.bytes_read, 0);
-            if (n <= 0) {
+            if (n < 0) {
                 if (errno == EAGAIN) {
                     return;
                 }
-                if (n == 0) {
-                    SPDLOG_INFO("[IPCWorker] peer closed connection for read fd={}", fd);
-                } else {
+                if (errno != 0) {
                     SPDLOG_WARN("[IPCWorker] recv error fd={}: {}", fd, strerror(errno));
+                    onError(fd);
                 }
-                onError(fd);
+                return;
+            } else if (n == 0) {
+                SPDLOG_INFO("[IPCWorker] peer closed connection for read fd={}", fd);
+                drop(fd);
                 return;
             }
             connection.bytes_read += n;
