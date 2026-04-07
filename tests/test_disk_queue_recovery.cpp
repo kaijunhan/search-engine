@@ -22,7 +22,7 @@ static constexpr size_t CHUNK_HEADER_SIZE = sizeof(SingleChunkMetadata);
 
 // compute entries per chunk using actual encoding size
 static int entriesPerChunk() {
-    DiscoveredLink sample{{1}, "https://boundary.com"};
+    DiscoveredLink sample{{1, false, false}, "https://boundary.com"};
     const int entry_size = sizeof(uint32_t) + sample.encodingSize();
     return (ACTUAL_FILESIZE - CHUNK_HEADER_SIZE) / entry_size;
 }
@@ -81,7 +81,7 @@ void testCrashDuringFirstInit(const string &base, int iterations) {
         runAndMaybeKill(
             [&]() {
                 DiskQueue<DiscoveredLink> q(folder);
-                q.push(DiscoveredLink{{1}, "https://init.com"});
+                q.push(DiscoveredLink{{1, false, false}, "https://init.com"});
             },
             1, 10); // min 1ms so process has time to start
 
@@ -112,7 +112,7 @@ void testCrashDuringPush(const string &base, int iterations) {
             DiskQueue<DiscoveredLink> q(folder);
             before = q.size();
             for (int i = 0; i < 20; ++i) {
-                q.push(DiscoveredLink{{1}, "https://clean.com"});
+                q.push(DiscoveredLink{{1, false, false}, "https://clean.com"});
             }
         }
 
@@ -120,7 +120,8 @@ void testCrashDuringPush(const string &base, int iterations) {
             [&]() {
                 DiskQueue<DiscoveredLink> q(folder);
                 for (int i = 0; i < 50000; ++i) {
-                    q.push(DiscoveredLink{{1}, "https://crash" + to_string(i) + ".com"});
+                    q.push(
+                        DiscoveredLink{{1, false, false}, "https://crash" + to_string(i) + ".com"});
                 }
             },
             1, 10);
@@ -158,7 +159,7 @@ void testCrashDuringPop(const string &base, int iterations) {
         {
             DiskQueue<DiscoveredLink> q(folder);
             for (int i = 0; i < N; ++i) {
-                q.push(DiscoveredLink{{static_cast<uint8_t>(i % 256)},
+                q.push(DiscoveredLink{{static_cast<uint8_t>(i % 256), false, false},
                                       "https://pop" + to_string(i) + ".com"});
             }
             assert(q.size() == N);
@@ -208,7 +209,7 @@ void testCrashAtChunkBoundary(const string &base, int iterations) {
         {
             DiskQueue<DiscoveredLink> q(folder);
             for (int i = 0; i < entries_to_fill - 10; ++i) {
-                q.push(DiscoveredLink{{1}, "https://boundary.com"});
+                q.push(DiscoveredLink{{1, false, false}, "https://boundary.com"});
             }
         }
 
@@ -217,7 +218,8 @@ void testCrashAtChunkBoundary(const string &base, int iterations) {
                 DiskQueue<DiscoveredLink> q(folder);
                 // push across multiple chunk boundaries with dist=2
                 for (int i = 0; i < 50000; ++i) {
-                    q.push(DiscoveredLink{{2}, "https://newchunk" + to_string(i) + ".com"});
+                    q.push(DiscoveredLink{{2, false, false},
+                                          "https://newchunk" + to_string(i) + ".com"});
                 }
             },
             0, 30);
@@ -236,11 +238,11 @@ void testCrashAtChunkBoundary(const string &base, int iterations) {
                 auto link = q.pop();
 
                 // data integrity — must be one of the two dist values we pushed
-                assert(link.data.dist_from_seed == 1 || link.data.dist_from_seed == 2);
+                assert(link.data.dist_from_seed() == 1 || link.data.dist_from_seed() == 2);
                 assert(link.link.size() > 0);
 
                 // URL must match the dist tag
-                if (link.data.dist_from_seed == 1) {
+                if (link.data.dist_from_seed() == 1) {
                     assert(link.link == Self::string("https://boundary.com"));
                     ++boundary_count;
                 } else {
@@ -279,7 +281,7 @@ void testCrashDuringChunkDeletion(const string &base, int iterations) {
         {
             DiskQueue<DiscoveredLink> q(folder);
             for (int i = 0; i < push_per_iter; ++i) {
-                q.push(DiscoveredLink{{1}, "https://delete" + to_string(i) + ".com"});
+                q.push(DiscoveredLink{{1, false, false}, "https://delete" + to_string(i) + ".com"});
             }
             cerr << "  iter=" << iter << " pre-crash size=" << q.size() << "\n";
         }
@@ -326,7 +328,8 @@ void testCrashDuringMixedOps(const string &base, int iterations) {
             [&]() {
                 DiskQueue<DiscoveredLink> q(folder);
                 for (int i = 0; i < 1000; ++i) {
-                    q.push(DiscoveredLink{{1}, "https://mixed" + to_string(i) + ".com"});
+                    q.push(
+                        DiscoveredLink{{1, false, false}, "https://mixed" + to_string(i) + ".com"});
                     if (i % 3 == 0 && !q.empty()) {
                         q.pop();
                     }

@@ -24,7 +24,7 @@ makeParsedHTMLData(const Self::string &url, const Self::vector<Self::string> &ti
     // one and overwrite the fields after.
     const Self::string dummy("<html><head><title>x</title></head><body>y</body></html>");
     ParsedHTMLData co{
-        .data = DiscoveredLink{{1}, url},
+        .data = DiscoveredLink{{1, false, false}, url},
         .parsed_html_owned = HtmlParser(dummy),
     };
 
@@ -514,7 +514,7 @@ void testParsedHTMLDataViewReadsDiscoveredLinkData() {
     // The DiscoveredLinkView should have been constructed from the buffer
     assert(view.data.data != nullptr);
     // Check dist_from_seed matches what we set in makeSRD()
-    assert(view.data.data->dist_from_seed == 1);
+    assert(view.data.data->dist_from_seed() == 1);
 
     cout << "testParsedHTMLDataViewReadsDiscoveredLinkData passed\n";
 }

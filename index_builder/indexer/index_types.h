@@ -23,6 +23,9 @@ struct Post {
     uint32_t delta; // NOTE: use uint32_t for smaller size -> might overflow if word is rare
     Utf8 *writeUTF8(Utf8 *start, Utf8 *end) const { return WriteUtf8(start, delta, end); }
     uint32_t bytesUTF8() const { return SizeOfUtf8(delta); }
+    static Post readUTF8(const Utf8 **start, const Utf8 *end = nullptr) {
+        return {static_cast<uint32_t>(ReadUtf8(start, end))};
+    }
 };
 
 //////////// doc end posting list types //////////////
@@ -42,6 +45,12 @@ struct DocEndPost {
     }
 
     uint32_t bytesUTF8() const { return SizeOfUtf8(delta) + SizeOfUtf8(doc_num); }
+
+    static DocEndPost readUTF8(const Utf8 **start, const Utf8 *end = nullptr) {
+        uint32_t delta = static_cast<uint32_t>(ReadUtf8(start, end));
+        DocumentNumber doc_num = static_cast<DocumentNumber>(ReadUtf8(start, end));
+        return {delta, doc_num};
+    }
 };
 
 //////////// anchor text posting list types /////////////
@@ -60,6 +69,12 @@ struct AnchorTextPost {
     }
 
     uint32_t bytesUTF8() const { return SizeOfUtf8(delta) + SizeOfUtf8(log_count); }
+
+    static AnchorTextPost readUTF8(const Utf8 **start, const Utf8 *end = nullptr) {
+        uint32_t delta = static_cast<uint32_t>(ReadUtf8(start, end));
+        uint8_t log_count = static_cast<uint8_t>(ReadUtf8(start, end));
+        return {delta, log_count};
+    }
 };
 
 //////////// shared types //////////////////
@@ -150,6 +165,8 @@ class PostingListBase {
         cached_post_bytes = 0;
     }
 
+    const Self::vector<PostType> &getPosts() const { return posts; }
+
   protected:
     mutable Index index;
     mutable uint32_t cached_post_bytes = 0;
@@ -187,6 +204,14 @@ class PostingList : public PostingListBase<Post, PostingList> {
         prev_doc = 0;
         cached_posting_list_size = 0;
     }
+
+    /**
+     * EFFECT: Reconstructs a PostingList from a serialized buffer
+     */
+    static PostingList ReadPostingList(const char *buffer);
+
+    uint32_t getNumDocOccurrences() const { return num_doc_occurrences; }
+    uint32_t getSize() const { return cached_posting_list_size; }
 
     PostingList() : num_doc_occurrences(0), prev_doc(0) {};
 

@@ -44,12 +44,12 @@ void testInsertAndGetSingleTier(const string &base) {
     const string folder = base + "/single";
     initFolder(folder);
     FrontierStore &q = FrontierStore::make(folder);
-    DiscoveredLink in{{1}, "https://testurl.com"};
+    DiscoveredLink in{{1, false, false}, "https://testurl.com"};
     q.insert(in, LinkTierList::A_tier);
     assert(q.size(LinkTierList::A_tier) == 1);
     assert(q.size() >= 1);
     DiscoveredLink out = *q.get(LinkTierList::A_tier);
-    assert(out.data.dist_from_seed == in.data.dist_from_seed);
+    assert(out.data.dist_from_seed() == in.data.dist_from_seed());
     assert(out.link == in.link);
     assert(q.size(LinkTierList::A_tier) == 0);
     cout << "testInsertAndGetSingleTier passed\n";
@@ -62,10 +62,10 @@ void testSizeTrackingPerTier(const string &base) {
     for (const auto tier : FrontierStore::subfolder_tiers) {
         assert(q.size(tier) == 0);
     }
-    q.insert(DiscoveredLink{{1}, "https://s.com"}, LinkTierList::S_tier);
-    q.insert(DiscoveredLink{{1}, "https://a.com"}, LinkTierList::A_tier);
-    q.insert(DiscoveredLink{{1}, "https://a2.com"}, LinkTierList::A_tier);
-    q.insert(DiscoveredLink{{1}, "https://b.com"}, LinkTierList::B_tier);
+    q.insert(DiscoveredLink{{1, false, false}, "https://s.com"}, LinkTierList::S_tier);
+    q.insert(DiscoveredLink{{1, false, false}, "https://a.com"}, LinkTierList::A_tier);
+    q.insert(DiscoveredLink{{1, false, false}, "https://a2.com"}, LinkTierList::A_tier);
+    q.insert(DiscoveredLink{{1, false, false}, "https://b.com"}, LinkTierList::B_tier);
     assert(q.size(LinkTierList::S_tier) == 1);
     assert(q.size(LinkTierList::A_tier) == 2);
     assert(q.size(LinkTierList::B_tier) == 1);
@@ -86,13 +86,14 @@ void testFIFOPerTier(const string &base) {
     FrontierStore &q = FrontierStore::make(folder);
     vector<DiscoveredLink> inserted;
     for (int i = 0; i < 10; ++i) {
-        DiscoveredLink d{{static_cast<uint8_t>(i)}, "https://url" + to_string(i) + ".com"};
+        DiscoveredLink d{{static_cast<uint8_t>(i), false, false},
+                         "https://url" + to_string(i) + ".com"};
         q.insert(d, LinkTierList::B_tier);
         inserted.push_back(d);
     }
     for (int i = 0; i < 10; ++i) {
         DiscoveredLink out = *q.get(LinkTierList::B_tier);
-        assert(out.data.dist_from_seed == inserted[i].data.dist_from_seed);
+        assert(out.data.dist_from_seed() == inserted[i].data.dist_from_seed());
         assert(out.link == inserted[i].link);
     }
     assert(q.size(LinkTierList::B_tier) == 0);
@@ -105,7 +106,8 @@ void testAllTiers(const string &base) {
     FrontierStore &q = FrontierStore::make(folder);
     for (int i = 0; i < FrontierStore::NUM_TIERS; ++i) {
         auto tier = static_cast<LinkTierList>(i);
-        q.insert(DiscoveredLink{{static_cast<uint8_t>(i)}, "https://tier" + to_string(i) + ".com"},
+        q.insert(DiscoveredLink{{static_cast<uint8_t>(i), false, false},
+                                "https://tier" + to_string(i) + ".com"},
                  tier);
     }
     assert(q.size() == FrontierStore::NUM_TIERS);
@@ -113,7 +115,7 @@ void testAllTiers(const string &base) {
         auto tier = static_cast<LinkTierList>(i);
         assert(q.size(tier) == 1);
         DiscoveredLink out = *q.get(tier);
-        assert(out.data.dist_from_seed == static_cast<uint8_t>(i));
+        assert(out.data.dist_from_seed() == static_cast<uint8_t>(i));
         assert(out.link == "https://tier" + to_string(i) + ".com");
         assert(q.size(tier) == 0);
     }
@@ -128,7 +130,7 @@ void testTotalSizeAggregation(const string &base) {
     size_t expected_total = 0;
     for (int i = 0; i < 50; ++i) {
         auto tier = static_cast<LinkTierList>(i % FrontierStore::NUM_TIERS);
-        q.insert(DiscoveredLink{{1}, "https://url" + to_string(i) + ".com"}, tier);
+        q.insert(DiscoveredLink{{1, false, false}, "https://url" + to_string(i) + ".com"}, tier);
         ++expected_total;
         assert(q.size() == expected_total);
     }
@@ -149,8 +151,8 @@ void testPersistence(const string &base) {
     initFolder(folder);
     {
         FrontierStore &q = FrontierStore::make(folder);
-        q.insert(DiscoveredLink{{1}, "https://persist-s.com"}, LinkTierList::S_tier);
-        q.insert(DiscoveredLink{{2}, "https://persist-a.com"}, LinkTierList::A_tier);
+        q.insert(DiscoveredLink{{1, false, false}, "https://persist-s.com"}, LinkTierList::S_tier);
+        q.insert(DiscoveredLink{{2, false, false}, "https://persist-a.com"}, LinkTierList::A_tier);
         assert(q.size() == 2);
     }
     {

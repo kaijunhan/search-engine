@@ -63,7 +63,8 @@ void testViewerBasic(const string &base) {
     {
         DiskQueue<DiscoveredLink> q(folder);
         for (int i = 0; i < 10; ++i) {
-            DiscoveredLink d{{static_cast<uint8_t>(i)}, "https://url" + to_string(i) + ".com"};
+            DiscoveredLink d{{static_cast<uint8_t>(i), false, false},
+                             "https://url" + to_string(i) + ".com"};
             q.push(d);
             inserted.push_back(d);
         }
@@ -75,7 +76,7 @@ void testViewerBasic(const string &base) {
     while (!viewer.done()) {
         auto entry = viewer.getNext();
         assert(entry.has_value());
-        assert(entry->data.dist_from_seed == inserted[idx].data.dist_from_seed);
+        assert(entry->data.dist_from_seed() == inserted[idx].data.dist_from_seed());
         assert(entry->link == inserted[idx].link);
         ++idx;
     }
@@ -111,7 +112,7 @@ void testViewerMultipleChunks(const string &base) {
     initFolder(folder);
 
     // compute entries per chunk
-    DiscoveredLink sample{{1}, "https://x.com"};
+    DiscoveredLink sample{{1, false, false}, "https://x.com"};
     const int entry_size = sizeof(uint16_t) + sample.encodingSize();
     const int chunk_entries =
         (DiskQueue<DiscoveredLink>::FILEBLOCK_SIZE * DiskQueue<DiscoveredLink>::DEFAULT_FILESIZE -
@@ -123,7 +124,7 @@ void testViewerMultipleChunks(const string &base) {
     {
         DiskQueue<DiscoveredLink> q(folder);
         for (int i = 0; i < N; ++i) {
-            DiscoveredLink d{{static_cast<uint8_t>(i % 256)},
+            DiscoveredLink d{{static_cast<uint8_t>(i % 256), false, false},
                              "https://chunk" + to_string(i) + ".com"};
             q.push(d);
             inserted.push_back(d);
@@ -144,7 +145,7 @@ void testViewerMultipleChunks(const string &base) {
             auto entry = viewer.getNext();
             assert(entry.has_value());
             assert(global_idx < static_cast<int>(inserted.size()));
-            assert(entry->data.dist_from_seed == inserted[global_idx].data.dist_from_seed);
+            assert(entry->data.dist_from_seed() == inserted[global_idx].data.dist_from_seed());
             assert(entry->link == inserted[global_idx].link);
             ++global_idx;
         }
@@ -168,7 +169,7 @@ void testViewerDataIntegrity(const string &base) {
             for (int j = 0; j < i; ++j)
                 url += "a";
             url += ".com";
-            DiscoveredLink d{{static_cast<uint8_t>(i % 256)}, url};
+            DiscoveredLink d{{static_cast<uint8_t>(i % 256), false, false}, url};
             q.push(d);
             inserted.push_back(d);
         }
@@ -179,7 +180,7 @@ void testViewerDataIntegrity(const string &base) {
     while (!viewer.done()) {
         auto entry = viewer.getNext();
         assert(entry.has_value());
-        assert(entry->data.dist_from_seed == inserted[idx].data.dist_from_seed);
+        assert(entry->data.dist_from_seed() == inserted[idx].data.dist_from_seed());
         assert(entry->link == inserted[idx].link);
         ++idx;
     }
@@ -196,7 +197,8 @@ void testViewerConcurrent(const string &base) {
     {
         DiskQueue<DiscoveredLink> q(folder);
         for (int i = 0; i < 20; ++i) {
-            DiscoveredLink d{{static_cast<uint8_t>(i)}, "https://url" + to_string(i) + ".com"};
+            DiscoveredLink d{{static_cast<uint8_t>(i), false, false},
+                             "https://url" + to_string(i) + ".com"};
             q.push(d);
             inserted.push_back(d);
         }
@@ -210,18 +212,18 @@ void testViewerConcurrent(const string &base) {
     for (int i = 0; i < 5; ++i) {
         auto entry = v1.getNext();
         assert(entry.has_value());
-        assert(entry->data.dist_from_seed == static_cast<uint8_t>(i));
+        assert(entry->data.dist_from_seed() == static_cast<uint8_t>(i));
     }
 
     // v2 should still be at start
     auto v2_entry = v2.getNext();
     assert(v2_entry.has_value());
-    assert(v2_entry->data.dist_from_seed == 0);
+    assert(v2_entry->data.dist_from_seed() == 0);
 
     // v1 should be at index 5
     auto v1_entry = v1.getNext();
     assert(v1_entry.has_value());
-    assert(v1_entry->data.dist_from_seed == 5);
+    assert(v1_entry->data.dist_from_seed() == 5);
 
     cout << "testViewerConcurrent passed\n";
 }
@@ -234,7 +236,8 @@ void testViewerAfterQueuePop(const string &base) {
     {
         DiskQueue<DiscoveredLink> q(folder);
         for (int i = 0; i < 10; ++i) {
-            DiscoveredLink d{{static_cast<uint8_t>(i)}, "https://url" + to_string(i) + ".com"};
+            DiscoveredLink d{{static_cast<uint8_t>(i), false, false},
+                             "https://url" + to_string(i) + ".com"};
             q.push(d);
             inserted.push_back(d);
         }

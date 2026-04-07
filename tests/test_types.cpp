@@ -1,6 +1,5 @@
 #include "types.h"
 #include <cassert>
-#include <cmath>
 #include <cstring>
 #include <iostream>
 #include <vector>
@@ -105,24 +104,24 @@ void testLinkCodecHostnameFromStrippedNoPath() {
 // -----------------------------------------------------------------------
 
 void testPreCrawlDataReadWrite() {
-    PreCrawlData p{42};
+    PreCrawlData p{42, false, false};
     char buf[16];
     const char *end = buf + sizeof(buf);
     uint16_t written = p.write(buf, end);
     assert(written == sizeof(uint8_t));
     PreCrawlData p2 = PreCrawlData::read(buf, end);
-    assert(p2.dist_from_seed == 42);
+    assert(p2.dist_from_seed() == 42);
     cout << "testPreCrawlDataReadWrite passed\n";
 }
 
 void testPreCrawlDataEncodingSize() {
-    PreCrawlData p{0};
+    PreCrawlData p{0, false, false};
     assert(p.encodingSize() == sizeof(uint8_t));
     cout << "testPreCrawlDataEncodingSize passed\n";
 }
 
 void testPreCrawlDataWriteBufferTooSmall() {
-    PreCrawlData p{1};
+    PreCrawlData p{1, false, false};
     char buf[1];
     // end == buf means 0 bytes available
     uint16_t written = p.write(buf, buf);
@@ -136,9 +135,9 @@ void testPreCrawlDataWriteBufferTooSmall() {
 
 void testStaticRankingDataReadWrite() {
     StaticRankingData s{};
-    s.dist_from_seed = 3;
-    s.has_robots_file = true;
-    s.has_sitemap_file = false;
+    s.precrawl_data.set_dist_from_seed(3);
+    s.precrawl_data.set_has_robots_file(true);
+    s.precrawl_data.set_has_sitemap_file(false);
     s.HTML_to_words_ratio = 3.5f;
     s.unique_to_total_words_ratio = 0.8f;
 
@@ -148,11 +147,11 @@ void testStaticRankingDataReadWrite() {
     assert(written == sizeof(StaticRankingData));
 
     StaticRankingData s2 = StaticRankingData::read(buf, end);
-    assert(s2.dist_from_seed == 3);
-    assert(s2.has_robots_file == true);
-    assert(s2.has_sitemap_file == false);
-    assert(fabs(s2.HTML_to_words_ratio - 3.5f) < 1e-6f);
-    assert(fabs(s2.unique_to_total_words_ratio - 0.8f) < 1e-6f);
+    assert(s2.precrawl_data.dist_from_seed() == 3);
+    assert(s2.precrawl_data.has_robots_file() == true);
+    assert(s2.precrawl_data.has_sitemap_file() == false);
+    assert(abs(s2.HTML_to_words_ratio - 3.5f) < 1e-6f);
+    assert(abs(s2.unique_to_total_words_ratio - 0.8f) < 1e-6f);
     cout << "testStaticRankingDataReadWrite passed\n";
 }
 
@@ -175,7 +174,7 @@ void testStaticRankingDataWriteBufferTooSmall() {
 // -----------------------------------------------------------------------
 
 void testDiscoveredLinkWriteRead() {
-    DiscoveredLink dl{PreCrawlData{5}, "https://example.com/page"};
+    DiscoveredLink dl{PreCrawlData(5, false, false), "https://example.com/page"};
     char buf[256];
     const char *end = buf + sizeof(buf);
     uint16_t written = dl.write(buf, end);
@@ -183,13 +182,13 @@ void testDiscoveredLinkWriteRead() {
     assert(written == dl.encodingSize());
 
     DiscoveredLink dl2 = DiscoveredLink::read(buf, buf + written);
-    assert(dl2.data.dist_from_seed == 5);
+    assert(dl2.data.dist_from_seed() == 5);
     assert(dl2.link == "https://example.com/page");
     cout << "testDiscoveredLinkWriteRead passed\n";
 }
 
 void testDiscoveredLinkEncodingSize() {
-    DiscoveredLink dl{PreCrawlData{1}, "https://example.com"};
+    DiscoveredLink dl{PreCrawlData(1, false, false), "https://example.com"};
     uint16_t size = dl.encodingSize();
     // data(1) + link_len(2) + stripped_link(11) = 14, aligned to alignof(PreCrawlData)=1 => 14
     assert(size == 1 + 2 + 11);
@@ -197,7 +196,7 @@ void testDiscoveredLinkEncodingSize() {
 }
 
 void testDiscoveredLinkWriteBufferTooSmall() {
-    DiscoveredLink dl{PreCrawlData{1}, "https://example.com/path"};
+    DiscoveredLink dl{PreCrawlData(1, false, false), "https://example.com/path"};
     char buf[4]; // too small
     uint16_t written = dl.write(buf, buf + sizeof(buf));
     assert(written == 0);
@@ -205,7 +204,7 @@ void testDiscoveredLinkWriteBufferTooSmall() {
 }
 
 void testDiscoveredLinkGetHostname() {
-    DiscoveredLink dl{PreCrawlData{0}, "https://test.org/some/path"};
+    DiscoveredLink dl{PreCrawlData(0, false, false), "https://test.org/some/path"};
     Self::string_view host = dl.getHostname();
     assert(host.size() == 8);
     assert(memcmp(host.data(), "test.org", 8) == 0);
@@ -217,7 +216,7 @@ void testDiscoveredLinkMultipleSequential() {
     vector<DiscoveredLink> links;
     for (int i = 0; i < 10; ++i) {
         Self::string url = "https://site" + Self::string(to_string(i).c_str()) + ".com/page";
-        links.push_back(DiscoveredLink{PreCrawlData{static_cast<uint8_t>(i)}, url});
+        links.push_back(DiscoveredLink{PreCrawlData(static_cast<uint8_t>(i), false, false), url});
     }
 
     char buf[4096];
@@ -232,7 +231,7 @@ void testDiscoveredLinkMultipleSequential() {
     const char *read_cursor = buf;
     for (int i = 0; i < 10; ++i) {
         DiscoveredLink dl = DiscoveredLink::read(read_cursor, cursor);
-        assert(dl.data.dist_from_seed == static_cast<uint8_t>(i));
+        assert(dl.data.dist_from_seed() == static_cast<uint8_t>(i));
         assert(dl.link == links[i].link);
         read_cursor += dl.encodingSize();
     }
@@ -246,9 +245,7 @@ void testDiscoveredLinkMultipleSequential() {
 
 void testIndexedLinkWriteRead() {
     StaticRankingData srd{};
-    srd.dist_from_seed = 2;
-    srd.has_robots_file = true;
-    srd.has_sitemap_file = true;
+    srd.precrawl_data = PreCrawlData(2, true, true);
     srd.HTML_to_words_ratio = 2.0f;
     srd.unique_to_total_words_ratio = 0.65f;
 
@@ -260,11 +257,11 @@ void testIndexedLinkWriteRead() {
     assert(written == il.encodingSize());
 
     IndexedLink il2 = IndexedLink::read(buf, buf + written);
-    assert(il2.data.dist_from_seed == 2);
-    assert(il2.data.has_robots_file == true);
-    assert(il2.data.has_sitemap_file == true);
-    assert(fabs(il2.data.HTML_to_words_ratio - 2.0f) < 1e-6f);
-    assert(fabs(il2.data.unique_to_total_words_ratio - 0.65f) < 1e-6f);
+    assert(il2.data.precrawl_data.dist_from_seed() == 2);
+    assert(il2.data.precrawl_data.has_robots_file() == true);
+    assert(il2.data.precrawl_data.has_sitemap_file() == true);
+    assert(abs(il2.data.HTML_to_words_ratio - 2.0f) < 1e-6f);
+    assert(abs(il2.data.unique_to_total_words_ratio - 0.65f) < 1e-6f);
     assert(il2.link == "https://bigsite.com/article");
     cout << "testIndexedLinkWriteRead passed\n";
 }
@@ -272,7 +269,7 @@ void testIndexedLinkWriteRead() {
 void testIndexedLinkAlignment() {
     // encodingSize must be a multiple of alignof(StaticRankingData)
     StaticRankingData srd{};
-    srd.dist_from_seed = 1;
+    srd.precrawl_data = PreCrawlData(1, false, false);
     IndexedLink il{srd, "https://a.com/x"};
     uint16_t size = il.encodingSize();
     assert(size % alignof(StaticRankingData) == 0);
@@ -283,9 +280,7 @@ void testIndexedLinkMultipleSequential() {
     vector<IndexedLink> links;
     for (int i = 0; i < 5; ++i) {
         StaticRankingData srd{};
-        srd.dist_from_seed = static_cast<uint8_t>(i);
-        srd.has_robots_file = (i % 2 == 0);
-        srd.has_sitemap_file = (i % 3 == 0);
+        srd.precrawl_data = PreCrawlData(static_cast<uint8_t>(i), (i % 2 == 0), (i % 3 == 0));
         srd.HTML_to_words_ratio = 1.0f + i * 0.5f;
         srd.unique_to_total_words_ratio = 0.9f - i * 0.1f;
         Self::string url = "https://site" + Self::string(to_string(i).c_str()) + ".example.com/p";
@@ -304,9 +299,9 @@ void testIndexedLinkMultipleSequential() {
     const char *read_cursor = buf;
     for (int i = 0; i < 5; ++i) {
         IndexedLink il = IndexedLink::read(read_cursor, cursor);
-        assert(il.data.dist_from_seed == static_cast<uint8_t>(i));
-        assert(il.data.has_robots_file == (i % 2 == 0));
-        assert(il.data.has_sitemap_file == (i % 3 == 0));
+        assert(il.data.precrawl_data.dist_from_seed() == static_cast<uint8_t>(i));
+        assert(il.data.precrawl_data.has_robots_file() == (i % 2 == 0));
+        assert(il.data.precrawl_data.has_sitemap_file() == (i % 3 == 0));
         assert(il.link == links[i].link);
         read_cursor += il.encodingSize();
     }
@@ -319,14 +314,14 @@ void testIndexedLinkMultipleSequential() {
 // -----------------------------------------------------------------------
 
 void testDiscoveredLinkView() {
-    DiscoveredLink dl{PreCrawlData{7}, "https://viewtest.com/page"};
+    DiscoveredLink dl{PreCrawlData(7, false, false), "https://viewtest.com/page"};
     char buf[256];
     const char *end = buf + sizeof(buf);
     uint16_t written = dl.write(buf, end);
     assert(written > 0);
 
     LinkDataView<PreCrawlData> view(buf, buf + written);
-    assert(view.data->dist_from_seed == 7);
+    assert(view.data->dist_from_seed() == 7);
     Self::string restored = view.getLink();
     assert(restored == "https://viewtest.com/page");
     cout << "testDiscoveredLinkView passed\n";
@@ -334,9 +329,7 @@ void testDiscoveredLinkView() {
 
 void testIndexedLinkView() {
     StaticRankingData srd{};
-    srd.dist_from_seed = 4;
-    srd.has_robots_file = false;
-    srd.has_sitemap_file = true;
+    srd.precrawl_data = PreCrawlData(4, false, true);
     srd.HTML_to_words_ratio = 4.2f;
     srd.unique_to_total_words_ratio = 0.55f;
 
@@ -348,18 +341,18 @@ void testIndexedLinkView() {
     assert(written > 0);
 
     LinkDataView<StaticRankingData> view(buf, buf + written);
-    assert(view.data->dist_from_seed == 4);
-    assert(view.data->has_robots_file == false);
-    assert(view.data->has_sitemap_file == true);
-    assert(fabs(view.data->HTML_to_words_ratio - 4.2f) < 1e-6f);
-    assert(fabs(view.data->unique_to_total_words_ratio - 0.55f) < 1e-6f);
+    assert(view.data->precrawl_data.dist_from_seed() == 4);
+    assert(view.data->precrawl_data.has_robots_file() == false);
+    assert(view.data->precrawl_data.has_sitemap_file() == true);
+    assert(abs(view.data->HTML_to_words_ratio - 4.2f) < 1e-6f);
+    assert(abs(view.data->unique_to_total_words_ratio - 0.55f) < 1e-6f);
     Self::string restored = view.getLink();
     assert(restored == "https://viewtest2.com/article");
     cout << "testIndexedLinkView passed\n";
 }
 
 void testLinkDataViewGetHostname() {
-    DiscoveredLink dl{PreCrawlData{0}, "https://hostname-test.org/deep/path"};
+    DiscoveredLink dl{PreCrawlData(0, false, false), "https://hostname-test.org/deep/path"};
     char buf[256];
     uint16_t written = dl.write(buf, buf + sizeof(buf));
     assert(written > 0);
@@ -376,7 +369,7 @@ void testLinkDataViewMultipleSequential() {
     vector<DiscoveredLink> links;
     for (int i = 0; i < 5; ++i) {
         Self::string url = "https://v" + Self::string(to_string(i).c_str()) + ".com/p";
-        links.push_back(DiscoveredLink{PreCrawlData{static_cast<uint8_t>(i)}, url});
+        links.push_back(DiscoveredLink{PreCrawlData(static_cast<uint8_t>(i), false, false), url});
     }
 
     char buf[2048];
@@ -390,7 +383,7 @@ void testLinkDataViewMultipleSequential() {
     const char *read_cursor = buf;
     for (int i = 0; i < 5; ++i) {
         LinkDataView<PreCrawlData> view(read_cursor, cursor);
-        assert(view.data->dist_from_seed == static_cast<uint8_t>(i));
+        assert(view.data->dist_from_seed() == static_cast<uint8_t>(i));
         Self::string restored = view.getLink();
         assert(restored == links[i].link);
         // advance by encodingSize of the owning type (same calculation)
@@ -406,7 +399,7 @@ void testLinkDataViewMultipleSequential() {
 
 void testPaddingBytesAreZero() {
     IndexedLink il{{}, "https://a.com/x"};
-    il.data.dist_from_seed = 1;
+    il.data.precrawl_data = PreCrawlData(1, false, false);
     char buf[256];
     memset(buf, 0xFF, sizeof(buf)); // fill with 0xFF to detect padding
     uint16_t written = il.write(buf, buf + sizeof(buf));
@@ -428,8 +421,9 @@ void testAlignmentConsistency() {
     for (int i = 0; i < 20; ++i) {
         Self::string url = "https://x" + Self::string(to_string(i).c_str()) + ".com/path" +
                            Self::string(to_string(i * 7).c_str());
-        IndexedLink il{{}, url};
-        il.data.dist_from_seed = static_cast<uint8_t>(i);
+        StaticRankingData srd{};
+        srd.precrawl_data = PreCrawlData(static_cast<uint8_t>(i), false, false);
+        IndexedLink il{srd, url};
         uint16_t size = il.encodingSize();
         assert(size % alignof(StaticRankingData) == 0);
     }
@@ -458,20 +452,20 @@ void testLongUrl() {
     for (int i = 0; i < 50; ++i) {
         url += "segment" + Self::string(to_string(i).c_str()) + "/";
     }
-    DiscoveredLink dl{PreCrawlData{1}, url};
+    DiscoveredLink dl{PreCrawlData(1, false, false), url};
     char buf[4096];
     uint16_t written = dl.write(buf, buf + sizeof(buf));
     assert(written > 0);
 
     DiscoveredLink dl2 = DiscoveredLink::read(buf, buf + written);
-    assert(dl2.data.dist_from_seed == 1);
+    assert(dl2.data.dist_from_seed() == 1);
     assert(dl2.link == url);
     cout << "testLongUrl passed\n";
 }
 
 void testMinimalUrl() {
     // Shortest valid https URL
-    DiscoveredLink dl{PreCrawlData{0}, "https://a.b"};
+    DiscoveredLink dl{PreCrawlData(0, false, false), "https://a.b"};
     char buf[256];
     uint16_t written = dl.write(buf, buf + sizeof(buf));
     assert(written > 0);
@@ -482,14 +476,13 @@ void testMinimalUrl() {
 }
 
 void testWriteReadPreservesAllDistValues() {
-    // Test all 256 possible dist_from_seed values
     char buf[256];
-    for (int i = 0; i < 256; ++i) {
-        DiscoveredLink dl{PreCrawlData{static_cast<uint8_t>(i)}, "https://x.com"};
+    for (int i = 0; i < MAX_DIST_ALLOWED; ++i) {
+        DiscoveredLink dl{PreCrawlData(static_cast<uint8_t>(i), false, false), "https://x.com"};
         uint16_t written = dl.write(buf, buf + sizeof(buf));
         assert(written > 0);
         DiscoveredLink dl2 = DiscoveredLink::read(buf, buf + written);
-        assert(dl2.data.dist_from_seed == static_cast<uint8_t>(i));
+        assert(dl2.data.dist_from_seed() == static_cast<uint8_t>(i));
     }
     cout << "testWriteReadPreservesAllDistValues passed\n";
 }
@@ -504,13 +497,14 @@ void testEncodingSizeMatchesWritten() {
         "http://insecure.net/page",
     };
     for (auto &url : urls) {
-        DiscoveredLink dl{PreCrawlData{1}, url};
+        DiscoveredLink dl{PreCrawlData(1, false, false), url};
         char buf[512];
         uint16_t written = dl.write(buf, buf + sizeof(buf));
         assert(written == dl.encodingSize());
 
-        IndexedLink il{{}, url};
-        il.data.dist_from_seed = 1;
+        StaticRankingData srd{};
+        srd.precrawl_data = PreCrawlData(1, false, false);
+        IndexedLink il{srd, url};
         written = il.write(buf, buf + sizeof(buf));
         assert(written == il.encodingSize());
     }

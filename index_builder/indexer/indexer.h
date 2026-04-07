@@ -65,7 +65,7 @@ class IndexChunkWriter {
     Self::HashTable<Self::string_view, AccumulatedLinkData> accumulated_data;
     // stores the hash of the concatenated "<to>\0<from>" of any anchor text inserted -> prevent
     // duplication
-    Self::HashTable<uint64_t, bool> anchor_text_check;
+    Self::HashSet<uint64_t> anchor_text_check;
     // stores <page> : <num_incoming links>
     Self::HashTable<Self::string, uint32_t> num_links_to_page;
 

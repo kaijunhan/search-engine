@@ -27,11 +27,11 @@ constexpr uint16_t HTTP_LEN = 7;  // http:// (7)
 
 ////////////// config ////////////////////
 
-static constexpr float MAX_DIST_ALLOWED = 50;
-static constexpr float MAX_URL_LENGTH_ALLOWED = 100;
+static constexpr auto MAX_DIST_ALLOWED = 50;
+static constexpr auto MAX_URL_LENGTH_ALLOWED = 100;
 // Note: We should probably only index links that aren't nested too deep in the web server's
 // directory
-static constexpr float MAX_NESTING_ALLOWED = 10;
+static constexpr auto MAX_NESTING_ALLOWED = 10;
 
 //////////////////////////////////////////
 
@@ -559,8 +559,9 @@ struct StaticRankingData {
     }
 
     uint16_t encodingSize() const {
-        return precrawl_data.encodingSize() + sizeof(float) * 2 + sizeof(uint16_t) * 2 +
-               sizeof(float) + sizeof(bool) + sizeof(uint8_t) * 2;
+        // Account for all fields in the struct, matching the serialization logic
+        return precrawl_data.encodingSize() + sizeof(uint8_t) * 2 + sizeof(bool) +
+               sizeof(uint16_t) * 2 + sizeof(float) * 4;
     }
 
     float score() const {

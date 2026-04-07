@@ -2,7 +2,6 @@
 #include "index_threads.h"
 #include <cassert>
 #include <chrono>
-#include <csignal>
 #include <cstdint>
 #include <cstdlib>
 #include <ctime>

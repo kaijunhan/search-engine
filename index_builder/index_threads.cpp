@@ -50,8 +50,7 @@ void *CheckpointManager::indexThread(void *arg) {
                 break;
             }
             if (cm.write(tid, cm, entry.value())) {
-                SPDLOG_INFO("[index thread {}] successfully wrote out a chunk for bucket {}", tid,
-                            tid);
+                SPDLOG_INFO("[index thread {}] successfully wrote out a chunk", tid);
                 if (cm.num_chunks_written.fetch_add(1) >= cm.config.num_chunks) [[unlikely]] {
                     // exit thread
                     shared.active_threads--;
@@ -106,7 +105,7 @@ bool CheckpointManager::write(uint8_t tid, CheckpointManager &cm, ParsedHTMLData
     // check against bloom to see if there's a corresponding link
     auto &link = view.data.link;
     if (writer_bloom.contains(view.data.link)) {
-        Self::LockGuard release(writers[tier_idx].mutex);
+        guard.unlock();
         return false; //* already in bloom, no need to write out
     }
 
@@ -126,14 +125,14 @@ bool CheckpointManager::write(uint8_t tid, CheckpointManager &cm, ParsedHTMLData
 
     // if not full we just exit
     if (chunk_writer.num_links_in_chunk != cm.config.num_links_per_chunk) [[likely]] {
-        Self::LockGuard release(writers[tier_idx].mutex);
+        guard.unlock();
         return false; // no need to write out chunk to disk
     }
 
     assert(chunk_writer.num_links_in_chunk <= cm.config.num_links_per_chunk);
 
     // chunk is full
-    auto chunk_num = chunk_writer.curr_chunk_num;
+    const auto chunk_num = chunk_writer.curr_chunk_num;
     SPDLOG_INFO("[index_threads] chunk {} is full for tier [{}]", chunk_num, tier_name.cstr());
 
     IndexChunkWriter local_index_writer = std::move(index_writer);
@@ -141,16 +140,16 @@ bool CheckpointManager::write(uint8_t tid, CheckpointManager &cm, ParsedHTMLData
 
     writers[tier_idx].reset(cm.config);
 
-    const auto curr_folder = writers[tid].getChunkFolderPath(cm.config.write_folder, chunk_num);
+    const auto &curr_folder = writers[tid].getChunkFolderPath(cm.config.write_folder, chunk_num);
 
     // Release the mutex after saving a local copy and resetting ChunkWriter
-    Self::LockGuard release(writers[tier_idx].mutex);
+    guard.unlock();
 
     checkAndCreateFolder(curr_folder);
 
     // save state of curr bloom and checkpoint indices, before writing to
     // disk
-    chunk_writer.save(cm.config.write_folder);
+    chunk_writer.save(curr_folder, chunk_num);
 
     SPDLOG_INFO("[index_threads] writing chunk {} for tier [{}] to {}", chunk_num,
                 tier_folders[tid].cstr(), curr_folder.cstr());

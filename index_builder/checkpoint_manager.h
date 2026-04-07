@@ -39,8 +39,9 @@ struct alignas(L1CacheSize) ChunkWriters {
         EFFECTS: saves the bloom filter file and checkpoint indices file to a metadata folder for
        this tier
     */
-    void save(const Self::string &chunk_folder); // call this when writer thread encounters a full
-                                                 // chunk BEFORE WRITING OUT TO DISK
+    void save(const Self::string &chunk_folder,
+              uint16_t chunk_num); // call this when writer thread encounters a full
+                                   // chunk BEFORE WRITING OUT TO DISK
 
     /**
         REQUIRES: pass in folder for chunk

@@ -64,7 +64,8 @@ bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object) {
     auto &entry = accumulated_data[curr_link];
 
     // Update StaticRankingData
-    entry.static_ranking.dist_from_seed = parsed_object.data.data->dist_from_seed;
+    entry.static_ranking.precrawl_data.set_dist_from_seed(
+        parsed_object.data.data->dist_from_seed());
     // TODO: make sure to update other static ranking data member variables.
 
     // move the title and description vectors
@@ -79,10 +80,10 @@ bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object) {
 
 bool IndexChunkWriter::addAnchorText(const LinkView &to, const Self::string_view &from) {
     auto key = strHash(from, to.URL); // hash the concatenated string value
-    if (anchor_text_check.Find(key) != nullptr) {
+    if (anchor_text_check.contains(key)) {
         return false;
     }
-    anchor_text_check[key] = true;
+    anchor_text_check.insert(key);
     accumulated_data[to.URL].static_ranking.num_incoming_links++;
     auto &anchors = accumulated_data[to.URL].anchor_phrases;
     auto anchor_phrase = joinWithNull(to.anchorText);
@@ -90,8 +91,6 @@ bool IndexChunkWriter::addAnchorText(const LinkView &to, const Self::string_view
     return true;
 }
 
-// TODO: might have to reset all the data structures for IndexChunkWriter here -> provided the logic
-// does not already exist
 void IndexChunkWriter::write(const Self::string &folder) {
     writeRegularDictionary(folder);
     writeAnchorDictionary(folder);

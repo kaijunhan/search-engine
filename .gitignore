@@ -6,4 +6,5 @@ storage/*
 !storage/hosts*.txt
 !storage/banned.txt
 !storage/test/
+storage/test/index
 *output*.txt

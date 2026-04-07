@@ -6,8 +6,6 @@
 #include <netdb.h>
 #include <sys/poll.h>
 
-// TODO: move thread functions here from checkpoint
-
 /**
 Represents all shared state between threads
 Is aligned to 64 to minimize cache line bouncing
