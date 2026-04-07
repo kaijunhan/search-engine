@@ -13,8 +13,8 @@ auto strHash = [](const std::string &k) -> uint64_t {
     }
     return h;
 };
-auto intEqual = [](const int &a, const int &b) { return a == b; };
-auto intHash = [](const int &k) -> uint64_t { return static_cast<uint64_t>(k) * 2654435761ULL; };
+auto intEqual = [](const int a, const int b) { return a == b; };
+auto intHash = [](const int k) -> uint64_t { return static_cast<uint64_t>(k) * 2654435761ULL; };
 
 void test_basic_insert_contains() {
     Self::HashSet<std::string> s(strEqual, strHash, 16);
