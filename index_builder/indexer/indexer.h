@@ -61,16 +61,22 @@ class IndexChunkWriter {
     std::size_t num_tokens;
     DocEndPostingList doc_ends;
 
+    // stores all the current links indexed in this chunk
     Self::vector<Self::string>
         indexed_links; // TODO: string_view will go out of scope if not careful
-    // stores links -> accumulated data
+
+    // stores <indexed link> -> accumulated data this is the same as indexed_links
     Self::HashTable<Self::string_view, AccumulatedLinkData> accumulated_data;
+
     // stores the hash of the concatenated "<to>\0<from>" of any anchor text inserted -> prevent
     // duplication
     Self::HashSet<uint64_t> anchor_text_check;
-    // stores <page> : <num_incoming links>
+
+    // stores <Link> : <num_incoming_links aka number of times we've seen this link being referred
+    // to in a document> this Link is not the same as indexed_links
     Self::HashTable<Self::string, uint32_t> num_links_to_page;
 
+    // stores <word> : vector<Post>
     Self::HashTable<Self::string, PostingList> inverted_word_index;
 
     // just to rep end_token in a string

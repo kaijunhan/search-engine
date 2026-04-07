@@ -13,6 +13,8 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+Self::Mutex mut;
+
 void *workerThread(void *arg) {
     auto *state = reinterpret_cast<ThreadArgs *>(arg);
     auto tid = state->tid;
@@ -136,6 +138,12 @@ void *workerThread(void *arg) {
             if (!parser.valid) [[unlikely]] {
                 continue;
             }
+            mut.lock();
+            std::cout << curr.content << '\n';
+            std::cout << curr.link << '\n';
+            std::cout << "HTMLParser data:\n" << parser << '\n';
+            mut.unlock();
+
             SPDLOG_INFO("[thread {}] parsed {} links from html [{}]", tid, parser.links.size(),
                         curr.link.link.cstr());
 

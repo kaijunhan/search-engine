@@ -5,18 +5,55 @@
 #include "HtmlTags.h"
 #include "StringLib.h"
 #include "VectorLib.h"
+#include "parser_types.h"
 #include "spdlog/spdlog.h"
 #include "types.h"
 #include <cstdint>
-#include "parser_types.h"
 
 // NOTE: this provides the fastest possible lookup time
 // other options include std::array, or manually defining all 256 entries
 // in release builds std::array and this are probably the same, but here
 // we explicitly incur near 0 overhead for [] accesses
 
-
 class HtmlParser {
+    friend std::ostream &operator<<(std::ostream &os, const HtmlParser &p) {
+        os << "HtmlParser {\n";
+        os << "  valid: " << p.valid << "\n";
+        os << "  original_html_size: " << p.original_html_size << "\n";
+        os << "  words: [";
+        for (size_t i = 0; i < p.words.size(); ++i) {
+            if (i)
+                os << ", ";
+            os << '"' << p.words[i] << '"';
+        }
+        os << "]\n  titleWords: [";
+        for (size_t i = 0; i < p.titleWords.size(); ++i) {
+            if (i)
+                os << ", ";
+            os << '"' << p.titleWords[i] << '"';
+        }
+        os << "]\n  links: [\n";
+        for (const auto &link : p.links) {
+            os << "    { URL: '" << link.URL << "', anchorText: [";
+            for (size_t j = 0; j < link.anchorText.size(); ++j) {
+                if (j)
+                    os << ", ";
+                os << '"' << link.anchorText[j] << '"';
+            }
+            os << "] }\n";
+        }
+        os << "  ]\n  description: [";
+        for (size_t i = 0; i < p.description.size(); ++i) {
+            if (i)
+                os << ", ";
+            os << '"' << p.description[i] << '"';
+        }
+        os << "]\n  base: '" << p.base << "'\n";
+        os << "  valid_base: " << p.valid_base << "\n";
+        os << "}";
+        return os;
+    }
+
   public:
     bool valid;
     size_t original_html_size;
@@ -41,8 +78,6 @@ class HtmlParser {
     }
 
   private:
-    
-
     bool parse(const char *buffer, size_t length) {
         if (length == 0) {
             return false;
@@ -116,7 +151,6 @@ class HtmlParser {
             }
             if (ws_table[static_cast<unsigned char>(*p)] || *p == '<')
                 continue;
-
             if (prev_char == '<') {
                 in_tag = true;
                 if (*p != '/') { // opening tag

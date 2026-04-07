@@ -32,6 +32,13 @@ IndexChunkWriter::IndexChunkWriter(uint32_t expected_num_links_per_chunk)
 IndexChunkWriter::~IndexChunkWriter() {}
 
 bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object) {
+    // add this link to the list of indexed links
+    indexed_links.pushBack(parsed_object.data.link);
+
+    // get a reference to the copy of the string we just added to indexed_link
+    auto curr_link = indexed_links.back();
+
+    // get the number of words
     const auto num_words = parsed_object.titleWords.size() + parsed_object.words.size();
 
     // we use 0-index for doc_num
@@ -55,7 +62,6 @@ bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object) {
     doc_ends.insertDocEnd(num_tokens++, doc_num);
 
     // Process outgoing links to update their incoming link counts and anchor text
-    auto &curr_link = parsed_object.data.link;
     for (const auto &outgoing_link : parsed_object.links) {
         if (!addAnchorText(outgoing_link, curr_link)) {
             num_links_to_page[outgoing_link.URL]++;
@@ -71,9 +77,6 @@ bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object) {
     // move the title and description vectors
     entry.title = std::move(parsed_object.titleWords);
     entry.description = std::move(parsed_object.description);
-
-    // add this link to the list of indexed links
-    indexed_links.pushBack(curr_link);
 
     return true;
 }
@@ -97,16 +100,6 @@ void IndexChunkWriter::write(const Self::string &folder) {
     // NOTE: write anchor before links, links is committing and changes internal state
     writeLinks(folder);
 }
-
-// void IndexChunkWriter::reset() {
-//     num_tokens = 0;
-//     doc_ends.reset();
-//     indexed_links.clear();
-//     accumulated_data.clear();
-//     anchor_text_check.clear();
-//     num_links_to_page.clear();
-//     inverted_word_index.clear();
-// }
 
 void IndexChunkWriter::writeLinks(const Self::string &folder) {
     const auto filepath = folder + "/" + links_filename;

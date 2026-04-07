@@ -97,37 +97,50 @@ template <PostConcept PostType, typename Derived>
 class PostingListBase {
   public:
     size_t bytesRequired() const {
-        // Clear and recompute skip nodes
-        index.skip_nodes.clear();
-
         assert(index.skip_nodes.size() == 0);
 
         cached_post_bytes = 0;
-        uint32_t word_location = 0;
 
         for (size_t i = 0; i < posts.size(); ++i) {
-            if (i > 0 && i % SKIP_NODE_INTERVAL == 0) {
-                index.skip_nodes.pushBack(
-                    {word_location, static_cast<uint32_t>(cached_post_bytes)});
-            }
-            word_location += posts[i].delta;
             cached_post_bytes += posts[i].bytesUTF8();
         }
 
+        uint32_t num_skip_nodes = (posts.size() > 0) ? (posts.size() - 1) / SKIP_NODE_INTERVAL : 0;
+
         auto header = static_cast<const Derived *>(this)->makeHeader();
+        header.num_skip_nodes = num_skip_nodes;
         size_t total = sizeof(header);
-        total += index.skip_nodes.size() * sizeof(Index::SkipNode);
+        total += num_skip_nodes * sizeof(Index::SkipNode);
         total += cached_post_bytes;
         return total;
     }
 
+    void populateSkipNodes() const {
+        // index.skip_nodes.clear();
+
+        assert(index.skip_nodes.size() == 0);
+
+        uint32_t word_location = 0;
+        uint32_t running_post_bytes = 0;
+
+        for (size_t i = 0; i < posts.size(); ++i) {
+            if (i > 0 && i % SKIP_NODE_INTERVAL == 0) {
+                index.skip_nodes.pushBack({word_location, running_post_bytes});
+            }
+            word_location += posts[i].delta;
+            running_post_bytes += posts[i].bytesUTF8();
+        }
+    }
+
     char *write(char *buffer, char *end) const {
+        populateSkipNodes();
         auto header = static_cast<const Derived *>(this)->makeHeader();
+        header.num_skip_nodes = static_cast<uint32_t>(index.skip_nodes.size());
+
         // copy the header into buffer
         std::memcpy(buffer, &header, sizeof(header));
         buffer += sizeof(header);
 
-        // copy skip nodes (populated by bytesRequired())
         size_t skip_bytes = index.skip_nodes.size() * sizeof(Index::SkipNode);
         if (skip_bytes > 0) {
             memcpy(buffer, index.skip_nodes.data(), skip_bytes);
@@ -144,7 +157,10 @@ class PostingListBase {
     }
 
     void writeTo(FILE *f) const {
+        populateSkipNodes();
         auto header = static_cast<const Derived *>(this)->makeHeader();
+        header.num_skip_nodes = static_cast<uint32_t>(index.skip_nodes.size());
+
         fwrite(&header, sizeof(header), 1, f);
         if (!index.skip_nodes.empty()) {
             fwrite(index.skip_nodes.data(), sizeof(Index::SkipNode), index.skip_nodes.size(), f);
@@ -157,12 +173,6 @@ class PostingListBase {
             Utf8 *end = post.writeUTF8(buf, buf + sizeof(buf));
             fwrite(buf, 1, static_cast<size_t>(end - buf), f);
         }
-    }
-
-    void reset() {
-        index.skip_nodes.clear();
-        posts.clear();
-        cached_post_bytes = 0;
     }
 
     const Self::vector<PostType> &getPosts() const { return posts; }
@@ -197,13 +207,6 @@ class PostingList : public PostingListBase<Post, PostingList> {
      * EFFECT: add a new post and track newly seen docs
      */
     void insertPost(WordPosition pos, DocumentNumber curr_doc);
-
-    void reset() {
-        PostingListBase::reset();
-        num_doc_occurrences = 0;
-        prev_doc = 0;
-        cached_posting_list_size = 0;
-    }
 
     /**
      * EFFECT: Reconstructs a PostingList from a serialized buffer

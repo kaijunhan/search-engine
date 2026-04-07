@@ -1,5 +1,6 @@
 #include "parsed_html_data.h"
 #include "parsers/HtmlParser.h"
+#include "spdlog/spdlog.h"
 #include "types.h"
 #include <cstdint>
 #include <cstring>
@@ -160,54 +161,50 @@ uint32_t ParsedHTMLData::encodingSize() const {
 uint32_t ParsedHTMLData::write(char *out, const char *end) const {
     char *start = out;
 
-    try {
-        // Write DiscoveredLink size
-        uint16_t discovered_link_size = data.encodingSize();
-        if (out + sizeof(uint16_t) > end) {
-            throw std::runtime_error(
-                "write out of bounds error in ParsedHTMLData::write (link size prefix)");
-        }
-        std::memcpy(out, &discovered_link_size, sizeof(uint16_t));
-        out += sizeof(uint16_t);
-
-        // Write DiscoveredLink data
-        uint16_t written = data.write(out, end);
-        if (written == 0) {
-            throw std::runtime_error(
-                "write out of bounds error in ParsedHTMLData::write (IndexedLinkData)");
-        }
-
-        out += written;
-
-        // num title words
-        writeVectorSize<uint8_t>(parsed_html_owned.titleWords, out, end);
-        for (uint8_t i = 0; i < parsed_html_owned.titleWords.size(); ++i) {
-            writeString(parsed_html_owned.titleWords[i], out, end);
-        }
-
-        // num description words
-        writeVectorSize<uint8_t>(parsed_html_owned.description, out, end);
-        for (uint8_t i = 0; i < parsed_html_owned.description.size(); ++i) {
-            writeString(parsed_html_owned.description[i], out, end);
-        }
-
-        // num links
-        writeVectorSize<uint16_t>(parsed_html_owned.links, out, end);
-        for (uint16_t i = 0; i < parsed_html_owned.links.size(); ++i) {
-            writeLink(parsed_html_owned.links[i], out, end);
-        }
-
-        // num words
-        writeVectorSize<uint32_t>(parsed_html_owned.words, out, end);
-        for (uint32_t i = 0; i < parsed_html_owned.words.size(); ++i) {
-            writeString(parsed_html_owned.words[i], out, end);
-        }
-
-        // write base TODO: use uint16_t for links
-        writeBase(parsed_html_owned.base, out, end);
-    } catch (const std::exception &e) {
-        std::cerr << "Fatal error: " << e.what() << "\n";
+    // Write DiscoveredLink size
+    uint16_t discovered_link_size = data.encodingSize();
+    if (out + sizeof(uint16_t) > end) {
+        throw std::runtime_error(
+            "write out of bounds error in ParsedHTMLData::write (link size prefix)");
     }
+    std::memcpy(out, &discovered_link_size, sizeof(uint16_t));
+    out += sizeof(uint16_t);
+
+    // Write DiscoveredLink data
+    uint16_t written = data.write(out, end);
+    if (written == 0) {
+        throw std::runtime_error(
+            "write out of bounds error in ParsedHTMLData::write (IndexedLinkData)");
+    }
+    assert(discovered_link_size == written);
+    out += written;
+
+    // num title words
+    writeVectorSize<uint8_t>(parsed_html_owned.titleWords, out, end);
+    for (uint8_t i = 0; i < parsed_html_owned.titleWords.size(); ++i) {
+        writeString(parsed_html_owned.titleWords[i], out, end);
+    }
+
+    // num description words
+    writeVectorSize<uint8_t>(parsed_html_owned.description, out, end);
+    for (uint8_t i = 0; i < parsed_html_owned.description.size(); ++i) {
+        writeString(parsed_html_owned.description[i], out, end);
+    }
+
+    // num links
+    writeVectorSize<uint16_t>(parsed_html_owned.links, out, end);
+    for (uint16_t i = 0; i < parsed_html_owned.links.size(); ++i) {
+        writeLink(parsed_html_owned.links[i], out, end);
+    }
+
+    // num words
+    writeVectorSize<uint32_t>(parsed_html_owned.words, out, end);
+    for (uint32_t i = 0; i < parsed_html_owned.words.size(); ++i) {
+        // SPDLOG_DEBUG("[ParsedHTMLData]: words - {}", parsed_html_owned.words[i].cstr());
+        writeString(parsed_html_owned.words[i], out, end);
+    }
+
+    writeBase(parsed_html_owned.base, out, end);
 
     return static_cast<uint32_t>(out - start);
 }

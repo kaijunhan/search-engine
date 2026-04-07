@@ -37,7 +37,9 @@ void DocEndPostingList::insertDocEnd(WordPosition pos, DocumentNumber curr_doc) 
 }
 
 void AnchorTextPostingList::insertPost(WordPosition pos, uint8_t freq) {
-    posts.pushBack({pos, freq});
+    const auto prev = posts.empty() ? 0 : posts.back().delta;
+    assert(pos - prev <= UINT32_MAX);
+    posts.pushBack({static_cast<uint32_t>(pos - prev), freq});
 }
 
 PostingList PostingList::ReadPostingList(const char *buffer) {
