@@ -196,8 +196,7 @@ uint32_t PageObject::calculate_static_score() const { return get_link_data().sco
 
 uint32_t PageObject::calculate_score(const Self::string &query) const {
 
-    return STATIC_WEIGHT * calculate_static_score() +
-           DYNAMIC_WEIGHT * calculate_dynamic_score(query);
+    return calculate_static_score();
 }
 
 IndexedLinkView PageObject::get_link_data() const { return index->getLinksView().getUrl(doc_id); }

@@ -85,23 +85,7 @@ namespace LinkUtils {
         if (link.size() > MAX_URL_LENGTH_ALLOWED) {
             return 0;
         }
-        // move to first ':'
         int index = 0;
-        for (; index < link.size() && link[index] != ':'; ++index) {
-        }
-        if (index >= link.size()) {
-            return 0;
-        }
-        // must have "://"
-        if (index + 2 >= link.size() || link[index + 1] != '/' || link[index + 2] != '/') {
-            return 0;
-        }
-        index += 3;
-        // if there are any more slashes immediately after, reject as malformed
-        if (index < link.size() && link[index] == '/') {
-            return 0;
-        }
-
         // more nesting = worse, measured by seeing how many '/' are in the resource path
         uint8_t resource_nest_measure = 0;
         // more special chars = worse, measured by going through the url and matching against

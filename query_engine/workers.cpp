@@ -29,14 +29,14 @@ LocalRankedResults execute_local_query(const Self::string &query) {
         pthread_join(threads[i], nullptr);
     }
 
-    SPDLOG_INFO("[main] local workers joined, sleeping for {} seconds to let ranker finish up",
+    SPDLOG_INFO("[execute_local_query] local workers joined, sleeping for {} seconds to let ranker finish up",
                 TIMELIMIT);
     sleep(TIMELIMIT);
 
     local.total_matches = request_state.total_matches;
     local.ranked_results = request_state.ranker->get_results();
 
-    SPDLOG_INFO("[main] local query done successful tasks={} total_matches={} ranked_results={}",
+    SPDLOG_INFO("[execute_local_query] local query done successful tasks={} total_matches={} ranked_results={}",
                 request_state.successful_tasks, request_state.total_matches,
                 local.ranked_results.size());
 
@@ -46,14 +46,23 @@ LocalRankedResults execute_local_query(const Self::string &query) {
 Self::vector<RemoteRankedResult>
 convert_local_ranked_results(Self::vector<Self::UniquePtr<RankedDocument>> &ranked_results) {
     Self::vector<RemoteRankedResult> results;
-    results.reserve(ranked_results.size());
-    while (!ranked_results.empty()) {
-        auto ranked = std::move(ranked_results.popBack());
-        RemoteRankedResult item;
-        item.url = Self::string(ranked->url.data());
-        item.score = ranked->score;
-        results.pushBack(std::move(item));
+    results.resize(ranked_results.size());
+
+    for(size_t i = 0; i < ranked_results.size(); ++i) {
+        results[i] = {ranked_results[i]->url, ranked_results[i]->score};
     }
+
+    // while (!ranked_results.empty()) {
+    //     auto ranked = ranked_results.popBack();
+    //     RemoteRankedResult item;
+    //     item.url = Self::string(ranked->url.data());
+    //     item.score = ranked->score;
+    //     SPDLOG_INFO("[convert_local_ranked_results] item url = {}, item score = {}", item.url.cstr(), item.score);
+    //     results.emplaceBack(item);
+    //     SPDLOG_INFO("[convert_local_ranked_results] finished pushing into globally ranked results");
+    // }
+
+    SPDLOG_INFO("[convert_local_ranked_results] finished");
 
     std::sort(
         results.begin(), results.end(),
@@ -204,19 +213,19 @@ void *handle_request_thread(void *arg) {
     const int talk_socket = *socket_ptr;
     delete socket_ptr;
 
-    SPDLOG_INFO("[main] accepted socket={}", talk_socket);
+    SPDLOG_INFO("[handle_request_thread] accepted socket={}", talk_socket);
 
     Self::string request_line;
     if (!read_request_line(talk_socket, request_line)) {
-        SPDLOG_WARN("[main] failed reading request line socket={}", talk_socket);
+        SPDLOG_WARN("[handle_request_thread] failed reading request line socket={}", talk_socket);
         close(talk_socket);
         return nullptr;
     }
-    SPDLOG_INFO("[main] request line='{}'", request_line.cstr());
+    SPDLOG_INFO("[handle_request_thread] request line='{}'", request_line.cstr());
 
     const auto first_space = request_line.find(" ");
     if (first_space == Self::string::npos) {
-        SPDLOG_WARN("[main] malformed request line");
+        SPDLOG_WARN("[handle_request_thread] malformed request line");
         close(talk_socket);
         return nullptr;
     }
@@ -230,11 +239,11 @@ void *handle_request_thread(void *arg) {
     const auto search_query =
         query_pos == Self::string::npos ? Self::string() : remaining.substr(query_pos + 1);
 
-    SPDLOG_INFO("[main] parsed action={} path={} raw_query='{}'", action.cstr(), path.cstr(),
+    SPDLOG_INFO("[handle_request_thread] parsed action={} path={} raw_query='{}'", action.cstr(), path.cstr(),
                 search_query.cstr());
 
     if (action != "GET" || !SafePath(path.cstr())) {
-        SPDLOG_INFO("[main] rejected request action/path");
+        SPDLOG_INFO("[handle_request_thread] rejected request action/path");
         close(talk_socket);
         return nullptr;
     }
@@ -242,14 +251,14 @@ void *handle_request_thread(void *arg) {
     const auto query_items = parse_query_items(search_query);
     const auto maybe_query = decode_query_value(query_items, "q");
     if (!maybe_query.has_value()) {
-        SPDLOG_INFO("[main] GET request did not include 'q' parameter");
+        SPDLOG_INFO("[handle_request_thread] GET request did not include 'q' parameter");
         send_http_error_response(talk_socket, 400, "Bad Request", "Missing q parameter\n");
         close(talk_socket);
         return nullptr;
     }
 
     const auto query = maybe_query.value();
-    SPDLOG_INFO("[main] decoded query='{}'", query.cstr());
+    SPDLOG_INFO("[handle_request_thread] decoded query='{}'", query.cstr());
 
     bool is_internal_request = (path == "/_internal/search");
     size_t requested_k = MAX_RESULTS;
@@ -316,6 +325,8 @@ void *handle_request_thread(void *arg) {
         Self::vector<RemoteRankedResult> flattened =
             convert_local_ranked_results(local.ranked_results);
 
+        SPDLOG_INFO("[handle_request_thread] back in workers");
+
         const Self::string body =
             is_internal_request
                 ? build_internal_response_body(local.total_matches, flattened, requested_k)
@@ -324,6 +335,6 @@ void *handle_request_thread(void *arg) {
     }
 
     close(talk_socket);
-    SPDLOG_INFO("[main] closed socket={}", talk_socket);
+    SPDLOG_INFO("[handle_request_thread] closed socket={}", talk_socket);
     return nullptr;
 }

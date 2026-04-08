@@ -18,14 +18,18 @@
     </div>
 
     <div class="action-row">
-      <button type="button" onclick="doSearch()">Search</button>
+      <button id="search-btn" type="button" onclick="doSearch()">Search</button>
     </div>
+
+    <p id="query-time" class="query-time" aria-live="polite"></p>
+
+    <div id="loader" class="loader" aria-hidden="true"></div>
 
     <pre id="results">Results will appear here</pre>
   </main>
 
   <script>
-    const SERVER = "http://127.0.0.1:8080"; // match your port
+    const SERVER = "http://127.0.0.1:5500"; // match your port
 
     function normalizeHref(rawUrl) {
       if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) {
@@ -63,15 +67,36 @@
       }
     }
 
+    function setLoading(isLoading) {
+      const loader = document.getElementById("loader");
+      const button = document.getElementById("search-btn");
+
+      loader.classList.toggle("is-visible", isLoading);
+      loader.setAttribute("aria-hidden", String(!isLoading));
+      button.disabled = isLoading;
+    }
+
+    function setQueryTime(text) {
+      document.getElementById("query-time").textContent = text;
+    }
+
     async function doSearch() {
       const q = document.getElementById("q").value;
       const url = `${SERVER}/search?q=${encodeURIComponent(q)}`;
+      const start = performance.now();
+
+      setQueryTime("Searching...");
+      setLoading(true);
       try {
         const res = await fetch(url);
         const text = await res.text();
         renderResultsWithLinks(text);
       } catch (e) {
         document.getElementById("results").textContent = "Error: " + e;
+      } finally {
+        const elapsedSeconds = ((performance.now() - start) / 1000).toFixed(3);
+        setQueryTime(`Finished in ${elapsedSeconds} s`);
+        setLoading(false);
       }
     }
 

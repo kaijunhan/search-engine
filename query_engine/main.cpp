@@ -54,11 +54,11 @@ int main(int argc, char **argv) {
     spdlog::set_level(spdlog::level::debug);
 
     cxxopts::Options options("QueryEngine", "Serves search queries over HTTP");
-    options.add_options()("h,help", "Print help")("p,port", "Port to listen on",
-                                                  cxxopts::value<int>())(
-        "r,rootdirectory", "root directory", cxxopts::value<std::string>()->default_value("."))(
-        "s,shards", "List of machines (host:port,...) to distribute searches across",
-        cxxopts::value<std::string>()->default_value(""));
+    options.add_options()
+    ("h,help", "Print help")
+    ("p,port", "Port to listen on", cxxopts::value<int>())
+    ("s,shards", "List of machines (host:port,...) to distribute searches across",cxxopts::value<std::string>()->default_value(""))
+    ("i,indexlocation", "Index Location", cxxopts::value<std::string>());
 
     auto result = options.parse(argc, argv);
     if (result["help"].as<bool>()) {
@@ -67,17 +67,19 @@ int main(int argc, char **argv) {
     }
 
     const auto port = result["port"].as<int>();
-    auto root_directory = Self::string(result["rootdirectory"].as<std::string>().c_str());
-    if (!root_directory.empty() && root_directory[root_directory.size() - 1] == '/') {
-        root_directory.popBack();
+
+    auto index_location_path = Self::string(result["indexlocation"].as<std::string>().c_str());
+    if(index_location_path.empty()) {
+        throw std::runtime_error("Index Location needed\n");
     }
 
-    index_locations = get_index_chunk_files(root_directory);
+    // TODO: Change get_index_chunk_files() implementation to take input from cxxopts
+    index_locations = get_index_chunk_files(index_location_path);
     shard_endpoints =
         parse_shard_endpoints(Self::string(result["shards"].as<std::string>().c_str()));
     distributed_query_mode = !shard_endpoints.empty();
     SPDLOG_INFO("[main] startup configuration port={} rootdirectory={} chunks={}", port,
-                root_directory.cstr(), index_locations.size());
+                index_location_path.cstr(), index_locations.size());
     SPDLOG_INFO("[main] distributed_query_mode={} shard_count={}", distributed_query_mode,
                 shard_endpoints.size());
 
