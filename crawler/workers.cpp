@@ -139,6 +139,9 @@ void *workerThread(void *arg) {
             if (!parser.valid) [[unlikely]] {
                 continue;
             }
+            mut.lock();
+            std::cout << parser << "\n\n";
+            mut.unlock();
 
             SPDLOG_INFO("[thread {}] parsed {} links from html [{}]", tid, parser.links.size(),
                         curr.link.link.cstr());

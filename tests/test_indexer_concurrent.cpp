@@ -343,7 +343,7 @@ class Test {
                 }
 
                 auto &link_data = accumulated_data[current_link];
-                link_data.static_ranking.precrawl_data.set_dist_from_seed(
+                link_data.static_ranking.packed.set_dist_from_seed(
                     parsed_html.data.data->dist_from_seed());
                 link_data.title.reserve(parsed_html.titleWords.size());
                 for (const auto &title_word : parsed_html.titleWords) {
@@ -635,13 +635,11 @@ class Test {
 
     void assertStaticRankingEqual(const StaticRankingData &actual,
                                   const StaticRankingData &expected) {
-        assert(actual.precrawl_data.dist_from_seed() == expected.precrawl_data.dist_from_seed());
-        assert(actual.precrawl_data.has_robots_file() == expected.precrawl_data.has_robots_file());
-        assert(actual.precrawl_data.has_sitemap_file() ==
-               expected.precrawl_data.has_sitemap_file());
+        assert(actual.packed.dist_from_seed() == expected.packed.dist_from_seed());
+        assert(actual.packed.has_robots_file() == expected.packed.has_robots_file());
+        assert(actual.packed.has_sitemap_file() == expected.packed.has_sitemap_file());
         assert(actual.desc_length == expected.desc_length);
         assert(actual.title_length == expected.title_length);
-        assert(actual.has_base_tag == expected.has_base_tag);
         assert(actual.num_incoming_links == expected.num_incoming_links);
         assert(actual.num_outgoing_links == expected.num_outgoing_links);
         assert(actual.HTML_to_words_ratio == expected.HTML_to_words_ratio);
@@ -678,7 +676,9 @@ class Test {
     void verifyBloomFile(const BucketChunkTestCase &test_case,
                          const ExpectedChunkState &expected_state) {
         const auto filepath = testGetBloomFilePath(config.write_folder, test_case.tier_name, 0);
-        Bloomfilter bloom(filepath);
+        Bloomfilter bloom(
+            filepath, expected_state.bloom_links.size()); // TODO: verify this num_obj here, idk
+                                                          // where it even writes out in the test
         assert(bloom.count() == expected_state.bloom_links.size());
         for (const auto &link : expected_state.bloom_links) {
             assert(bloom.contains(link));

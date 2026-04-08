@@ -1,12 +1,15 @@
 #pragma once
 
+#include "Common.h"
 #include "HtmlTags.h"
 #include "StringLib.h"
 #include "VectorLib.h"
 #include "parser_types.h"
 #include "spdlog/spdlog.h"
 #include "types.h"
+#include <cctype>
 #include <cstdint>
+#include <limits>
 
 class HtmlParser {
 
@@ -20,6 +23,9 @@ class HtmlParser {
     Self::vector<Self::string> description; // TODO: parse this
     Self::string base;
 
+    static constexpr auto num_random_samples = 200;
+    static constexpr auto shingle_size = 7;
+
     HtmlParser() : valid(false), min_shingles_hash(0) {}
 
     // NOTE: we only parse if:
@@ -27,16 +33,39 @@ class HtmlParser {
     // - title length is < UINT8_MAX
     // - all words < UINT8_MAX
     HtmlParser(const Self::string &buffer)
-        : valid(false), original_html_size(buffer.size()), valid_base(false), min_shingles_hash(0) {
+        : valid(false), original_html_size(buffer.size()), valid_base(false),
+          min_shingles_hash(std::numeric_limits<size_t>::max()) {
         words.reserve(buffer.size() / 8);
         titleWords.reserve(32);
         // NOTE: we must init all the vectors before we can call parse
         valid = parse(buffer.data(), buffer.size()) && (words.size() > 0 || titleWords.size() > 0);
+        if (!valid) {
+            min_shingles_hash = 0;
+        }
+        for (auto &word : titleWords) {
+            std::transform(word.begin(), word.end(), word.begin(),
+                           [](unsigned char c) { return std::tolower(c); });
+        }
+        for (auto &word : words) {
+            std::transform(word.begin(), word.end(), word.begin(),
+                           [](unsigned char c) { return std::tolower(c); });
+        }
+        for (auto &link : links) {
+            for (auto &word : link.anchorText) {
+                std::transform(word.begin(), word.end(), word.begin(),
+                               [](unsigned char c) { return std::tolower(c); });
+            }
+        }
     }
 
   private:
     bool parse(const char *buffer, size_t length) {
         if (length == 0) {
+            return false;
+        }
+        // compute every % shingle_compute_points
+        int shingle_compute_points = length / num_random_samples;
+        if (shingle_compute_points == 0) { // page is too short to be worth
             return false;
         }
 
@@ -101,6 +130,18 @@ class HtmlParser {
         for (;;) {
             prev_char = *p++;
             returnPtrIfEnd(p);
+            if ((end - p) % shingle_compute_points == 0) {
+                if (words.size() > shingle_size) {
+                    auto start =
+                        rand() % (words.size() - shingle_size); // we don't consider the last word
+                                                                // since it may still be added to
+                    uint64_t shingle_hash = 0;
+                    for (auto i = start; i < start + shingle_size; ++i) {
+                        hash_combine(shingle_hash, strHash(words[i]));
+                    }
+                    min_shingles_hash = std::min(min_shingles_hash, shingle_hash);
+                }
+            }
             if (prev_char == '>' && in_tag) {
                 in_tag = false;
                 if (*(p - 2) == '/' &&
@@ -323,6 +364,7 @@ class HtmlParser {
         }
         os << "]\n  base: '" << p.base << "'\n";
         os << "  valid_base: " << p.valid_base << "\n";
+        os << "  min_shingles_hash: " << p.min_shingles_hash << "\n";
         os << "}";
         return os;
     }
