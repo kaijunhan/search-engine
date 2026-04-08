@@ -720,7 +720,7 @@ int main(int argc, char *argv[]) {
     cxxopts::Options options("TestIndexer", "Tests the indexer with one thread per tier - no concurrency");
     // clang-format off
     options.add_options()
-        ("h,help", "Print help"),
+        ("h,help", "Print help")
         ("n,number", "Number of links per index chunk", cxxopts::value<uint32_t>())
     ;
     // clang-format on

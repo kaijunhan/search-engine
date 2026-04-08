@@ -4,7 +4,7 @@ set -e
 
 READ_PATH="../storage/test/crawler"
 WRITE_PATH="../storage/test"
-LINKS_PER_CHUNK=2
+LINKS_PER_CHUNK=100
 NUM_CHUNKS=15
 
 usage() {
