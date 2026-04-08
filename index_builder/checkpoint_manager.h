@@ -43,6 +43,9 @@ struct alignas(L1CacheSize) ChunkWriters {
     uint16_t curr_chunk_num;     // curr index chunk number to write out
     uint32_t num_links_in_chunk; // number of links indexed for the chunk so far
 
+    uint32_t num_links_prev_run = 0;
+    uint16_t prev_run_chunks_num = 0;
+
     Self::Mutex mutex; // for synchronizing access to chunk writer
     Self::string tier_name;
 
@@ -127,8 +130,6 @@ struct CheckpointManager {
 
 
   private:
-    
-
     bool force_saved; // used by printStats() only
     alignas(L1CacheSize) std::atomic<uint32_t> num_chunks_written;
     alignas(L1CacheSize) std::atomic<uint32_t> num_pages_indexed;

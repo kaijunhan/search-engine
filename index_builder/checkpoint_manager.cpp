@@ -103,6 +103,7 @@ CheckpointManager::CheckpointManager(const IndexConfig &cfg)
 
         initTier(tier_folders[i], writers[i]);
 
+        // if we did not restart then just continue 
         if(writers[i].curr_chunk_num == 0) {
             continue; 
         }
@@ -145,6 +146,40 @@ CheckpointManager::CheckpointManager(const IndexConfig &cfg)
             }
             // if file num is larger then ignore
         }
+
+        const auto links_path = chunk_folder + "/" + IndexChunkWriter::links_filename;
+
+        FILE *f = fopen(links_path.cstr(), "rb");
+        if (!f) {
+            throw std::runtime_error(("Failed to open links file: " + links_path).cstr());
+        }
+
+        // this should not throw since we already checked it buti just include it for sanity check
+        // anyway
+
+        uint32_t magic = 0;
+        uint32_t last_chunk_num_links = 0;
+        if (fread(&magic, sizeof(uint32_t), 1, f) != 1 ||
+            fread(&last_chunk_num_links, sizeof(uint32_t), 1, f) != 1) {
+            fclose(f);
+            throw std::runtime_error(("Failed to read links header: " + links_path).cstr());
+        }
+        fclose(f);
+
+        if (magic != IndexChunkWriter::MAGIC_NUM) {
+            throw std::runtime_error(("Invalid links magic in: " + links_path).cstr());
+        }
+        
+        // if last chunk force saved
+        if (last_chunk_num_links < config.num_links_per_chunk) {
+            writers[i].num_links_prev_run =
+                (restart_chunk_num * config.num_links_per_chunk) + last_chunk_num_links;
+        } else {
+            writers[i].num_links_prev_run =
+                (writers[i].curr_chunk_num * config.num_links_per_chunk);
+        }
+
+        writers[i].prev_run_chunks_num = writers[i].curr_chunk_num;
     }
 
     if (restored_any_checkpoint) {
@@ -280,6 +315,7 @@ void CheckpointManager::forceSave(double threshold) {
         save_chunk_metadata(chunk_folder, writer.tier_name, writer.curr_bloom,
                             writer.checkpoint_indices);
         writer.index.write(chunk_folder);
+        writer.curr_chunk_num++;
         writer.was_force_saved = true;
         force_saved = true;
         num_chunks_written++;
@@ -302,35 +338,30 @@ void CheckpointManager::printStats() {
     for (int i = 0; i < static_cast<int>(LinkTierList::Valid_Count); ++i) {
         const auto &writer = writers[i];
 
-        // curr_chunk_num is past the last written chunk
-        // if force saved, the last chunk was partial so subtract 1
-        const uint32_t full_chunks_all_time =
-            writer.was_force_saved ? (writer.curr_chunk_num - 1) : writer.curr_chunk_num;
+        const uint32_t full_chunks_this_run =
+            writer.curr_chunk_num - writer.prev_run_chunks_num - (writer.was_force_saved ? 1u : 0u);
 
-        // buffered = links in the partial chunk (or current in-memory buffer if not force
-        // saved)
-        const uint32_t buffered = writer.was_force_saved ? writer.num_links_in_chunk : 0;
+        // buffered = links in the partial chunk (or current in-memory
+        // buffer if not force saved)
+        const uint32_t buffered =
+            writer.was_force_saved ? writer.num_links_in_chunk : 0;
 
-        // const uint32_t tier_this_run = full_chunks_this_run * config.num_links_per_chunk +
-        // buffered;
-        const uint32_t tier_all_time = full_chunks_all_time * config.num_links_per_chunk + buffered;
+        const uint32_t tier_this_run = full_chunks_this_run * config.num_links_per_chunk + buffered;
 
+        const uint32_t tier_all_time = writer.num_links_prev_run + tier_this_run;
+
+        total_links_this_run += tier_this_run;
         total_links_all_time += tier_all_time;
 
         SPDLOG_INFO("  [{}] chunks flushed: {:>3} (total){}  buffered: {:>6}  "
-                    "links: {:>8} (total)",
+                    "total_links_this_run: {} total_links_in_tier: {:>8} (total)",
                     tier_folders[i].cstr(), writer.curr_chunk_num,
-                    writer.was_force_saved ? " (last partial)" : "              ", buffered,
+                    writer.was_force_saved ? " (last partial)" : "              ", buffered, tier_this_run,
                     tier_all_time);
     }
 
-    SPDLOG_INFO("  --- Bloom filters ---");
-    for (int i = 0; i < static_cast<int>(LinkTierList::Valid_Count); ++i) {
-        SPDLOG_INFO("  [{}] curr bloom — est. occupancy: {}", tier_folders[i].cstr(),
-                    writers[i].curr_bloom.count());
-    }
-
     SPDLOG_INFO("  --- Totals ---");
+    SPDLOG_INFO("  Total links indexed this run: {}", total_links_this_run);
     SPDLOG_INFO("  Total links indexed all time: {}", total_links_all_time);
     SPDLOG_INFO("===============================");
 }
