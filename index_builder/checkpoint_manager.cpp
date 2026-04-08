@@ -91,40 +91,109 @@ CheckpointManager::CheckpointManager(const IndexConfig &cfg)
     };
 
     for (int j = 0; j < num_disc_buckets; ++j) {
-        read_indices[j].file_num = 0;
-        read_indices[j].file_index = 0;
+        read_indices[j].file_num = UINT16_MAX;
+        read_indices[j].file_index = UINT32_MAX;
     }
+
+    bool restored_any_checkpoint = false;
 
     for (int i = 0; i < static_cast<int>(LinkTierList::Valid_Count); ++i) {
         writers.emplaceBack(config.num_links_per_chunk, bloom_size, bloom_fp_rate, 0,
                             config.write_folder, tier_folders[i]);
 
         initTier(tier_folders[i], writers[i]);
-        if (writers[i].curr_chunk_num != 0) {
-            auto restart_chunk_num = writers[i].curr_chunk_num - 1;
 
-            // we are restarting from saved state after a crash so we need to restore
-            const auto &chunk_folder =
-                writers[i].getChunkFolderPath(config.write_folder, restart_chunk_num);
+        // if we did not restart then just continue
+        if (writers[i].curr_chunk_num == 0) {
+            continue;
+        }
 
-            // restore the bloom filter for this ChunkWriter
-            writers[i].restoreBloomFilter(chunk_folder);
-            auto *checkpoint_indices =
-                writers[i].restoreCheckPointIndices(chunk_folder, restart_chunk_num);
+        restored_any_checkpoint = true;
 
-            // get the checkpointed read_indices from the writer threads and then do
-            for (int j = 0; j < num_disc_buckets; ++j) {
-                // check file num first
-                if (checkpoint_indices[j].file_num < read_indices[j].file_num) {
-                    // replace both file num and index
-                    read_indices[j].file_num = checkpoint_indices[j].file_num;
-                    read_indices[j].file_index = checkpoint_indices[j].file_index;
-                } else if (checkpoint_indices[j].file_num == read_indices[j].file_num) {
-                    // only replace index
-                    read_indices[j].file_index = checkpoint_indices[j].file_index;
-                }
-                // if file num is larger then ignore
+        // combine bloom filters from all valid, non-deleted chunks for this tier.
+        // initTier() guarantees surviving chunk folders are contiguous: 0..curr_chunk_num-1.
+        for (uint16_t chunk_num = 0; chunk_num < writers[i].curr_chunk_num; ++chunk_num) {
+            const auto chunk_folder = writers[i].getChunkFolderPath(config.write_folder, chunk_num);
+            const auto bloom_path = getBfCheckpointPath(chunk_folder);
+
+            Bloomfilter chunk_bloom(bloom_size, bloom_fp_rate);
+            if (!chunk_bloom.load(bloom_path)) {
+                throw std::runtime_error(
+                    ("Failed to load bloom filter from: " + bloom_path).cstr());
             }
+            writers[i].curr_bloom.combine(chunk_bloom);
+        }
+
+        const uint16_t restart_chunk_num = writers[i].curr_chunk_num - 1;
+
+        // we are restarting from saved state after a crash so we need to restore
+        const auto &chunk_folder =
+            writers[i].getChunkFolderPath(config.write_folder, restart_chunk_num);
+
+        auto *checkpoint_indices =
+            writers[i].restoreCheckPointIndices(chunk_folder, restart_chunk_num);
+
+        // get the checkpointed read_indices from the writer threads and then do
+        for (int j = 0; j < num_disc_buckets; ++j) {
+            // check file num first
+            if (checkpoint_indices[j].file_num < read_indices[j].file_num) {
+                // replace both file num and index
+                read_indices[j].file_num = checkpoint_indices[j].file_num;
+                read_indices[j].file_index = checkpoint_indices[j].file_index;
+            } else if (checkpoint_indices[j].file_num == read_indices[j].file_num) {
+                // only replace index
+                read_indices[j].file_index = checkpoint_indices[j].file_index;
+            }
+            // if file num is larger then ignore
+        }
+
+        const auto links_path = chunk_folder + "/" + IndexChunkWriter::links_filename;
+
+        FILE *f = fopen(links_path.cstr(), "rb");
+        if (!f) {
+            throw std::runtime_error(("Failed to open links file: " + links_path).cstr());
+        }
+
+        // this should not throw since we already checked it buti just include it for sanity check
+        // anyway
+
+        uint32_t magic = 0;
+        uint32_t last_chunk_num_links = 0;
+        if (fread(&magic, sizeof(uint32_t), 1, f) != 1 ||
+            fread(&last_chunk_num_links, sizeof(uint32_t), 1, f) != 1) {
+            fclose(f);
+            throw std::runtime_error(("Failed to read links header: " + links_path).cstr());
+        }
+        fclose(f);
+
+        if (magic != IndexChunkWriter::MAGIC_NUM) {
+            throw std::runtime_error(("Invalid links magic in: " + links_path).cstr());
+        }
+
+        // if last chunk force saved
+        if (last_chunk_num_links < config.num_links_per_chunk) {
+            writers[i].num_links_prev_run =
+                (restart_chunk_num * config.num_links_per_chunk) + last_chunk_num_links;
+        } else {
+            writers[i].num_links_prev_run =
+                (writers[i].curr_chunk_num * config.num_links_per_chunk);
+        }
+
+        writers[i].prev_run_chunks_num = writers[i].curr_chunk_num;
+    }
+
+    if (restored_any_checkpoint) {
+        for (int j = 0; j < num_disc_buckets; ++j) {
+            if (read_indices[j].file_num == UINT16_MAX ||
+                read_indices[j].file_index == UINT32_MAX) {
+                throw std::runtime_error("checkpoint restore left invalid sentinel (UINT16_MAX or "
+                                         "UINT32_MAX) in read_indices");
+            }
+        }
+    } else {
+        for (int j = 0; j < num_disc_buckets; ++j) {
+            read_indices[j].file_num = 0;
+            read_indices[j].file_index = 0;
         }
     }
 }
@@ -177,8 +246,8 @@ void ChunkWriters::restoreBloomFilter(const Self::string &chunk_folder) {
     const auto bloom_path = getBfCheckpointPath(chunk_folder);
 
     // assert that the bloom filter file exists
-    SPDLOG_INFO("[checkpoint manager] chunk writer for tier {} is restoring it's bloom filter for "
-                "chunk {} at filepath: {} ",
+    SPDLOG_INFO("[checkpoint manager] chunk writer for tier {} is restoring it's bloom filter "
+                "at filepath: {} ",
                 tier_name.cstr(), bloom_path.cstr());
 
     assert(std::filesystem::exists(bloom_path.cstr()));
@@ -232,21 +301,27 @@ void CheckpointManager::forceSave(double threshold) {
     SPDLOG_INFO("[checkpoint_manager] force saving {} tiers",
                 static_cast<int>(LinkTierList::Valid_Count));
     for (int i = 0; i < static_cast<int>(LinkTierList::Valid_Count); ++i) {
+        if (num_chunks_written.load() >= config.num_chunks) {
+            return;
+        }
         auto &writer = writers[i];
         if (writer.num_links_in_chunk < threshold * config.num_links_per_chunk) {
             continue;
         }
         const auto chunk_num = writer.curr_chunk_num;
         const auto chunk_folder = writer.getChunkFolderPath(config.write_folder, chunk_num);
+        checkAndCreateFolder(chunk_folder);
         SPDLOG_INFO("[checkpoint manager is force saving now...");
         save_chunk_metadata(chunk_folder, writer.tier_name, writer.curr_bloom,
                             writer.checkpoint_indices);
         writer.index.write(chunk_folder);
+        writer.curr_chunk_num++;
         writer.was_force_saved = true;
+        force_saved = true;
+        num_chunks_written++;
         SPDLOG_INFO("[checkpoint_manager] tier [{}] chunk {} force saved", tier_folders[i].cstr(),
                     chunk_num);
     }
-    force_saved = true;
     SPDLOG_INFO("[checkpoint_manager] force save complete");
 }
 
@@ -263,38 +338,43 @@ void CheckpointManager::printStats() {
     for (int i = 0; i < static_cast<int>(LinkTierList::Valid_Count); ++i) {
         const auto &writer = writers[i];
 
-        // curr_chunk_num is past the last written chunk
-        // if force saved, the last chunk was partial so subtract 1
-        const uint32_t full_chunks_all_time =
-            writer.was_force_saved ? (writer.curr_chunk_num - 1) : writer.curr_chunk_num;
+        const uint32_t full_chunks_this_run =
+            writer.curr_chunk_num - writer.prev_run_chunks_num - (writer.was_force_saved ? 1u : 0u);
 
-        // buffered = links in the partial chunk (or current in-memory buffer if not force
-        // saved)
+        // buffered = links in the partial chunk (or current in-memory
+        // buffer if not force saved)
         const uint32_t buffered = writer.was_force_saved ? writer.num_links_in_chunk : 0;
 
-        // const uint32_t tier_this_run = full_chunks_this_run * config.num_links_per_chunk +
-        // buffered;
-        const uint32_t tier_all_time = full_chunks_all_time * config.num_links_per_chunk + buffered;
+        const uint32_t tier_this_run = full_chunks_this_run * config.num_links_per_chunk + buffered;
 
+        const uint32_t tier_all_time = writer.num_links_prev_run + tier_this_run;
+
+        total_links_this_run += tier_this_run;
         total_links_all_time += tier_all_time;
 
-        SPDLOG_INFO("  [{}] chunks flushed: {:>3} (total){}  buffered: {:>6}  "
-                    "links: {:>8} (total)",
-                    tier_folders[i].cstr(), writer.curr_chunk_num,
-                    writer.was_force_saved ? " (last partial)" : "              ", buffered,
-                    tier_all_time);
+        SPDLOG_INFO(
+            "  [{}] chunks flushed: {:>3} (total){}  buffered: {:>6}  "
+            "   total_links_this_run: {:>8} (this run)     total_links_in_tier: {:>8} (all time)",
+            tier_folders[i].cstr(), writer.curr_chunk_num,
+            writer.was_force_saved ? " (last partial)" : "               ", buffered, tier_this_run,
+            tier_all_time);
     }
 
-    // SPDLOG_INFO("  --- Bloom filters ---");
-    // for (int i = 0; i < static_cast<int>(LinkTierList::Valid_Count); ++i) {
-    //     SPDLOG_INFO("  [{}] curr bloom — est. occupancy: {}", tier_folders[i].cstr(),
-    //                 writers[i].curr_bloom.count());
-    // }
-
     SPDLOG_INFO("  --- Totals ---");
-    // SPDLOG_INFO("  Total links indexed this run: {}", total_links_this_run);
+    SPDLOG_INFO("  Total links indexed this run: {}", total_links_this_run);
     SPDLOG_INFO("  Total links indexed all time: {}", total_links_all_time);
     SPDLOG_INFO("===============================");
+}
+
+void CheckpointManager::checkAndCreateFolder(const Self::string &folder) {
+    struct stat st;
+    if (stat(folder.cstr(), &st) == 0) {
+        throw std::runtime_error(
+            ("Chunk folder already exists, cleanup from previous run failed: " + folder).cstr());
+    }
+    if (mkdir(folder.cstr(), 0755) != 0) {
+        throw std::runtime_error(("Failed to create chunk folder: " + folder).cstr());
+    }
 }
 
 /**

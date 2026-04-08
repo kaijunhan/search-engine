@@ -18,6 +18,7 @@ struct ParsedHTMLDataView {
     Self::vector<LinkView> links;
     Self::vector<Self::string_view> words;
     Self::string_view base;
+    uint64_t min_shingles_hash = 0;
 
     static ParsedHTMLDataView read(const char *start, const char *end);
 
@@ -65,6 +66,7 @@ struct ParsedHTMLData {
     --- DiskLayout ---
     [uint16_t size] <- link.encodingSize() this is the size of the IndexedLink
     IndexedLink link // uses its own serialization
+    [uint64_t size] min_shingles_hash
     [uint8_t num_title_words]
         [uint8_t word_len][char[word_len]]
         ... x num_title_words times

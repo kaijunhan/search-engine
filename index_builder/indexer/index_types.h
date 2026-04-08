@@ -231,6 +231,9 @@ class PostingList : public PostingListBase<Post, PostingList> {
     mutable uint32_t cached_posting_list_size = 0;
     uint32_t num_doc_occurrences;
     DocumentNumber prev_doc; // only needed for counting, don't write to memory
+
+    WordPosition prev_pos = 0;
+    bool has_prev = false;
 };
 
 inline const Self::ValueSerializer<PostingList>
@@ -277,6 +280,9 @@ class AnchorTextPostingList : public PostingListBase<AnchorTextPost, AnchorTextP
   private:
     friend PostingListBase;
     DocEndDiskHeader makeHeader() const { return {static_cast<uint32_t>(index.skip_nodes.size())}; }
+
+    WordPosition prev_pos = 0;
+    bool has_prev = false;
 };
 
 inline const Self::ValueSerializer<AnchorTextPostingList>

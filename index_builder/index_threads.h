@@ -27,5 +27,3 @@ const Self::string getBucketPath(const Self::string &curr_folder, uint8_t bucket
                                  uint16_t file_num);
 
 size_t findTierIdx(ParsedHTMLDataView &view);
-
-void checkAndCreateFolder(const Self::string &folder);

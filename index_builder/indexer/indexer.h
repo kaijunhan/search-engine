@@ -39,8 +39,6 @@ class IndexChunkWriter {
      */
     void write(const Self::string &folder);
 
-    // void reset();
-
   private:
     struct AccumulatedLinkData {
         static inline const uint32_t expected_anchor_phrases_per_link = 16;
@@ -64,7 +62,7 @@ class IndexChunkWriter {
     Self::vector<Self::string>
         indexed_links; // TODO: string_view will go out of scope if not careful
 
-    // stores <all links> -> accumulated data 
+    // stores <all links> -> accumulated data
     Self::HashTable<Self::string, AccumulatedLinkData> accumulated_data;
 
     // stores the hash of the concatenated "<to>\0<from>" of any anchor text inserted -> prevent
@@ -72,7 +70,8 @@ class IndexChunkWriter {
     Self::HashSet<uint64_t> anchor_text_check;
 
     // stores <Link> : <num_incoming_links aka number of times we've seen this link being referred
-    // to in a document> this Link is not the same as indexed_links - we may or may not have indexed them in this chunk 
+    // to in a document> this Link is not the same as indexed_links - we may or may not have indexed
+    // them in this chunk
     Self::HashTable<Self::string, uint32_t> num_links_to_page;
 
     // stores <word> : vector<Post>

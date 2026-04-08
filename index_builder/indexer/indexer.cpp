@@ -31,10 +31,9 @@ IndexChunkWriter::IndexChunkWriter(uint32_t expected_num_links_per_chunk)
 IndexChunkWriter::~IndexChunkWriter() {}
 
 bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object) {
-    // add this link to the list of indexed links
-    auto &curr_link = parsed_object.data.link;
-
-    indexed_links.pushBack(curr_link);
+    // creates a copy of link and pushes it into indexed_links vector
+    indexed_links.pushBack(parsed_object.data.getLink());
+    const auto &curr_link = indexed_links.back();
 
     // get the number of words
     const auto num_words = parsed_object.titleWords.size() + parsed_object.words.size();
@@ -60,6 +59,7 @@ bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object) {
     doc_ends.insertDocEnd(num_tokens++, doc_num);
 
     // Process outgoing links to update their incoming link counts and anchor text
+
     for (const auto &outgoing_link : parsed_object.links) {
         if (!addAnchorText(outgoing_link, curr_link)) {
             num_links_to_page[outgoing_link.URL]++;

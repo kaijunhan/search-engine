@@ -14,7 +14,7 @@
 using namespace std;
 using namespace Self;
 
-// ./index -r "../storage/test/crawler" -w "../storage/test" -n 2 -c 15
+// ./index -r "../storage/working/crawler" -w "../storage/working" -n 100 -c 15
 
 /**
  * REQUIRES: read folder path and write folder path are specified and these folder paths do not have
@@ -119,45 +119,3 @@ int main(int argc, char *argv[]) {
 
     return 0;
 }
-
-/**
-read_folder
-    num buckets x folders
-        file1
-        file2 - represents a collection of n pages
-        file3
-        ...
-
-write_folder
-    S_tier/
-        - metadata
-            - bloom0x.dat
-            - read_indices0x.dat
-            - bloom0x+1.dat
-            -read_indices0x+1.dat
-        0/
-            - anchor_text.dat
-            - dict.dat
-            - links.dat
-        1/
-        2/
-        3/
-    A_tier/
-
-data.getTier();
-reader thread - reading from a bucket - this is a mix of tiers - sending a parsedHtmlDataView
-8 readers -> send to respective tier queue -> 5 writers
-                ^ go to correct tier
-
-[S] <- ParsedHtmlDataView Object?
-[A] <-
-[B]
-[C]
-[D]
-
-mmap is thread-safe but theres races
-
-checkpoint manager is receiving this view
-you will have to send the link to its appropriate tier -
-writer thread
- */

@@ -50,7 +50,8 @@ typedef uint16_t Utf16;
 //   U-00010000 - U-001FFFFF:   11110xxx 10xxxxxx 10xxxxxx 10xxxxxx 21 bits
 //   U-00200000 - U-03FFFFFF:   111110xx 10xxxxxx 10xxxxxx 10xxxxxx 10xxxxxx 26 bits
 //   U-04000000 - U-7FFFFFFF:   1111110x 10xxxxxx 10xxxxxx 10xxxxxx 10xxxxxx 10xxxxxx 31 bits
-//
+//   U-80000000 - U-FFFFFFFF:   11111110 100000xx 10xxxxxx 10xxxxxx 10xxxxxx 10xxxxxx 10xxxxxx 32
+//   bits
 //
 // Invalid, overlong UTF-8 Sequences that use more bytes than required
 // should never be accepted because of the security risk.
@@ -63,9 +64,9 @@ typedef uint16_t Utf16;
 //                              bits when only 26 needed
 //
 //
-// Overlong forms of characters (e.g., encoding a / character as 0xC0 0xAF
-// instead of its correct 0x2F one-byte form) have been used to bypass security
-// filters that only check for the standard byte sequence of a character.
+// Overlong forms of characters (e.g., encoding a / character as 0xC0 0xAF 11000000 10101111 =>
+// 00000101111 instead of its correct 0x2F one-byte form) have been used to bypass security filters
+// that only check for the standard byte sequence of a character.
 //
 // Code points U+D800 to U+DFFF (UTF-16 surrogates), "noncharacters" U+FDD0
 // to U+FDEF reserved for internal use, and U+FFFE and U+FFFF must not occur in
@@ -173,6 +174,8 @@ size_t IndicatedLength(const Utf8 *p);
 
 Unicode ReadUtf8(const Utf8 **p, const Utf8 *bound = nullptr);
 
+Unicode ReadUtf8Integer(const Utf8 **p, const Utf8 *bound = nullptr);
+
 // Scan backward for the first PREVIOUS byte which could
 // be the start of a UTF-8 character.  If bound != null,
 // bound points to the first (leftmost) valid byte.
@@ -215,6 +218,7 @@ Utf16 *WriteUtf16(Utf16 *p, Unicode c, Utf16 *bound = nullptr);
 // Wrappers that read the character but don't advance the pointer.
 
 Unicode GetUtf8(const Utf8 *p, const Utf8 *bound = nullptr);
+Unicode GetUtf8Integer(const Utf8 *p, const Utf8 *bound = nullptr);
 Unicode GetUtf16(const Utf16 *p, const Utf16 *bound = nullptr);
 
 // Wrappers that advance the pointer but throw away the value.

@@ -130,6 +130,8 @@ uint32_t ParsedHTMLData::encodingSize() const {
     total += sizeof(uint16_t);    // this represents the size
     total += data.encodingSize(); // this represents the actual DiscoveredLink struct
 
+    total += sizeof(uint64_t); // this represents min_shingles_hash
+
     total += sizeof(uint8_t); // size of title words vector
     for (auto &title_word : parsed_html_owned.titleWords) {
         total += stringEncodingSize(title_word);
@@ -178,6 +180,13 @@ uint32_t ParsedHTMLData::write(char *out, const char *end) const {
     }
     assert(discovered_link_size == written);
     out += written;
+
+    // Write uint64_t min_shingles_hash
+    if (out + sizeof(uint64_t) > end) {
+        throw std::runtime_error("write out of bounds error in ParsedHTMLData::write (uint64_t)");
+    }
+    std::memcpy(out, &parsed_html_owned.min_shingles_hash, sizeof(uint64_t));
+    out += sizeof(uint64_t);
 
     // num title words
     writeVectorSize<uint8_t>(parsed_html_owned.titleWords, out, end);
@@ -283,6 +292,10 @@ ParsedHTMLDataView ParsedHTMLDataView::read(const char *start, const char *end) 
     start += link_size;
 
     ParsedHTMLDataView res{data_view};
+
+    // min shingles hash
+    res.min_shingles_hash = reinterpret_cast<uint64_t>(start);
+    start += sizeof(uint64_t);
 
     // title words
     uint8_t num_title_words = readVectorSize<uint8_t>(start);

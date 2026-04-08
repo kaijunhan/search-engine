@@ -55,23 +55,21 @@ void *CheckpointManager::indexThread(void *arg) {
             if (!entry.has_value()) {
                 break;
             }
-            // std::cout << entry.value() << "\n\n";
-            if (cm.num_chunks_written.load() >= cm.config.num_chunks){
+            cm.read_indices[tid].file_index++; // increment the logical file offset
+
+            const WriteResult result = cm.write(tid, entry.value());
+
+            if (result == WriteResult::Stop) {
                 shared.active_threads--;
                 shared.active_threads.notify_all();
                 return nullptr;
-            } 
-            if (cm.write(tid, entry.value())) {
-                SPDLOG_INFO("[index thread {}] successfully wrote out a chunk", tid);
-                if (cm.num_chunks_written.fetch_add(1) >= cm.config.num_chunks-1)
-                    [[unlikely]] {
-                    // exit thread
-                    shared.active_threads--;
-                    shared.active_threads.notify_all();
-                    return nullptr;
-                }
             }
-            
+
+            if (result == WriteResult::Flushed) {
+                SPDLOG_INFO("[index thread {}] successfully wrote out a chunk", tid);
+            }
+
+            // WriteResult::NoFlush means can continue
         }
         cm.read_indices[tid].file_num++;     // increment file_num
         cm.read_indices[tid].file_index = 0; // reset the file offset
@@ -99,12 +97,20 @@ void *CheckpointManager::indexThread(void *arg) {
                 └── dict.dat file
 */
 
-bool CheckpointManager::write(uint8_t tid, ParsedHTMLDataView &view) {
+WriteResult CheckpointManager::write(uint8_t tid, ParsedHTMLDataView &view) {
 
     // TODO Kai: handle links that are considered discarded
     // TODO: create a IndexedLink first (use HTMLParsedDataView + DiscoveredLink)
     // note that we want to use the static scoring of IndexedLink since more info for that
-    size_t tier_idx = static_cast<size_t>(view.data.getLinkTier());
+    assert(tid < num_index_threads); // TODO: just for testing comment out when actually running
+                                     // indexer in prod
+
+    // size_t tier_idx = static_cast<size_t>(view.data.getLinkTier());
+    // size_t tier_idx = tid; // TODO: comment out when running in prod obviously we will use
+    // getLinkTier for this
+    size_t tier_idx =
+        0; // TODO: comment out when running in prod this is used when testing concurrent writing
+
     auto &chunk_writer = writers[tier_idx];
 
     // acquire mutex on chunk_writer
@@ -122,13 +128,14 @@ bool CheckpointManager::write(uint8_t tid, ParsedHTMLDataView &view) {
     // check against bloom to see if there's a corresponding link
     auto &link = view.data.link;
     if (writer_bloom.contains(view.data.link)) {
-        return false; //* already in bloom, no need to write out
+        return WriteResult::NoFlush; //* already in bloom, no need to write out
     }
 
     // not found in bloom -> so insert
     writer_bloom.insert(view.data.link);
 
     // index writer insert
+    // std::cout << view << std::endl;
     auto success = index_writer.insert(std::move(view));
     if (!success) [[unlikely]] {
         SPDLOG_ERROR("[index_threads - IndexChunkWriter]: failed to index [{}]",
@@ -141,10 +148,18 @@ bool CheckpointManager::write(uint8_t tid, ParsedHTMLDataView &view) {
 
     // if not full we just exit
     if (chunk_writer.num_links_in_chunk != config.num_links_per_chunk) [[likely]] {
-        return false; // no need to write out chunk to disk
+        return WriteResult::NoFlush; // no need to write out chunk to disk
     }
 
     assert(chunk_writer.num_links_in_chunk <= config.num_links_per_chunk);
+
+    // get the original value of the num_chunks_written
+    const uint32_t slot = num_chunks_written.fetch_add(1, std::memory_order_acq_rel);
+    // if chunk_limit hit then just subtract and stop
+    if (slot >= config.num_chunks) {
+        num_chunks_written.fetch_sub(1, std::memory_order_acq_rel);
+        return WriteResult::Stop;
+    }
 
     // chunk is full
     const auto chunk_num = chunk_writer.curr_chunk_num;
@@ -178,7 +193,7 @@ bool CheckpointManager::write(uint8_t tid, ParsedHTMLDataView &view) {
     SPDLOG_INFO("[index_threads] thread {} has written chunk {} for tier [{}] to {}", tid,
                 chunk_num, tier_name.cstr(), curr_folder.cstr());
 
-    return true;
+    return WriteResult::Flushed;
 }
 
 const Self::string getBucketPath(const Self::string &curr_folder, uint8_t bucket_id,
@@ -186,15 +201,4 @@ const Self::string getBucketPath(const Self::string &curr_folder, uint8_t bucket
     char buf[32];
     snprintf(buf, sizeof(buf), "%u/pages/chunk_%06u.dat", bucket_id, file_num);
     return curr_folder + "/bucket_" + buf;
-}
-
-void checkAndCreateFolder(const Self::string &folder) {
-    struct stat st;
-    if (stat(folder.cstr(), &st) == 0) {
-        throw std::runtime_error(
-            ("Chunk folder already exists, cleanup from previous run failed: " + folder).cstr());
-    }
-    if (mkdir(folder.cstr(), 0755) != 0) {
-        throw std::runtime_error(("Failed to create chunk folder: " + folder).cstr());
-    }
 }
