@@ -1,8 +1,8 @@
 #pragma once
 
 #include "StringLib.h"
+#include "link_data.h"
 #include "parsers/HtmlParser.h"
-#include "types.h"
 #include <cstdint>
 #include <sstream>
 
@@ -12,7 +12,7 @@ struct LinkView {
 };
 
 struct ParsedHTMLDataView {
-    DiscoveredLinkView data; // TODO: need a DiscoveredLinkView
+    StoredLinkView data; // TODO: need a DiscoveredLinkView
     Self::vector<Self::string_view> titleWords;
     Self::vector<Self::string_view> description;
     Self::vector<LinkView> links;
@@ -57,7 +57,7 @@ struct ParsedHTMLDataView {
 };
 
 struct ParsedHTMLData {
-    DiscoveredLink data;
+    StoredLink data;
     HtmlParser parsed_html_owned; // this is initialized in the constructor and used when writing
 
     /**

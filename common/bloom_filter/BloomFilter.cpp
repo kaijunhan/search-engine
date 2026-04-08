@@ -1,11 +1,15 @@
 #include "BloomFilter.h"
+#include "StringLib.h"
+#include <stdexcept>
 
 Bloomfilter::Bloomfilter(int num_objects, double false_positive_rate)
     : _num_bits(size_est(num_objects, false_positive_rate)),
-      num_hash_func((_num_bits * log(2)) / num_objects), num_entries(0),
+      num_hash_func((_num_bits * log(2)) / num_objects), num_entries(0), num_obj(num_objects),
       data((_num_bits + 63) / 64) {}
 
-Bloomfilter::Bloomfilter(const Self::string &filepath) { load(filepath); }
+Bloomfilter::Bloomfilter(const Self::string &filepath, int num_objects) : num_obj(num_objects) {
+    load(filepath);
+}
 
 bool Bloomfilter::load(const Self::string &filepath) {
     FILE *f = fopen(filepath.cstr(), "rb");
@@ -18,6 +22,14 @@ bool Bloomfilter::load(const Self::string &filepath) {
     if (magic != MAGIC_NUM) {
         fclose(f);
         throw std::runtime_error(("Invalid or incomplete bloom filter file: " + filepath).cstr());
+    }
+    int _num_obj;
+    fread(&_num_obj, sizeof(int), 1, f);
+    if (_num_obj != num_obj) {
+        fclose(f);
+        throw std::runtime_error(("Incompatible bloom sizes, disk=" + Self::to_string(_num_obj) +
+                                  ", curr=" + Self::to_string(num_obj) + " filepath: " + filepath)
+                                     .cstr());
     }
     fread(&num_hash_func, sizeof(uint32_t), 1, f);
     fread(&_num_bits, sizeof(size_t), 1, f);
@@ -69,6 +81,7 @@ void Bloomfilter::write(const Self::string &filepath) {
 
     uint32_t placeholder = 0;
     fwrite(&placeholder, sizeof(uint32_t), 1, f);
+    fwrite(&num_obj, sizeof(int), 1, f);
     fwrite(&num_hash_func, sizeof(uint32_t), 1, f);
     fwrite(&_num_bits, sizeof(size_t), 1, f);
     fwrite(&num_entries, sizeof(uint32_t), 1, f);

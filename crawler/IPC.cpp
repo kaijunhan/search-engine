@@ -471,7 +471,7 @@ void IPCWorker::readIncomingLinks(int fd) {
                                                  connection.buffer + connection.current_size);
                 SPDLOG_DEBUG("[IPCWorker] read link [{}] from fd={}", link.link.data(), fd);
                 if (link.getLinkTier() != LinkTierList::Discard) {
-                    frontier_store.insert(link, link.getLinkTier());
+                    frontier_store.insert(link);
                 }
                 connection.bytes_read = 0;
                 connection.read_state = ReadState::ReadingSize;

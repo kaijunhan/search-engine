@@ -2,6 +2,8 @@
 #include "LinuxGet.h"
 #include "XMLParser.h"
 #include "epoll_crawler.h"
+#include "link_data.h"
+#include "link_payload.h"
 #include "lock.h"
 #include "parsers/HtmlParser.h"
 #include "robots_cache.h"
@@ -72,21 +74,10 @@ void *workerThread(void *arg) {
                 int bloom_hits = 0;
                 int remote_links = 0;
                 int discarded = 0;
+                int dropped = 0;
                 for (const auto &link_to_explore : links) {
-                    bool has_robots = false;
-                    bool has_sitemaps = false;
-                    {
-                        Self::LockGuard guard(robots_cache.mutex);
-                        const auto entry = robots_cache.find(link_to_explore.URL);
-                        if (entry != nullptr) {
-                            has_robots = true;
-                            has_sitemaps = entry->robots->sitemap.size() > 0;
-                        }
-                        // otherwise assume no robots
-                    }
-                    auto link_data = DiscoveredLink{
-                        {static_cast<uint8_t>(dist_from_seed + 1), has_robots, has_sitemaps},
-                        link_to_explore.URL};
+                    auto link_data = DiscoveredLink{{static_cast<uint8_t>(dist_from_seed + 1)},
+                                                    link_to_explore.URL};
                     const auto hostname = link_data.getHostname();
                     if (shared.banned_domain_list.contains(hostname)) {
                         SPDLOG_DEBUG("[thread {}] banned domain: [{}]", tid, link_data.link.cstr());
@@ -99,12 +90,20 @@ void *workerThread(void *arg) {
                         discarded++;
                         continue;
                     }
-                    SPDLOG_DEBUG("[thread {}] [{}]: tier={} score={}", tid, link_data.link.cstr(),
-                                 toString(tier).cstr(), link_data.score());
                     if (!shared.selection_queues.isLocal(hostname)) {
                         shared.selection_queues.insertRemote(std::move(link_data));
                         remote_links++;
                         continue;
+                    }
+                    { // check if overwhelemd by links first, ensures we start dropping a specific
+                      // domain until more domains have been explored
+                        Self::LockGuard guard(shared.host_cache.mutex);
+                        if (!shared.host_cache.insertAndCheckAllowed(hostname)) {
+                            SPDLOG_DEBUG("[thread {}] dropping link [{}] for now", tid,
+                                         link_data.link.cstr());
+                            dropped++;
+                            continue;
+                        }
                     }
                     {
                         Self::LockGuard guard(shared.frontier_bloom_mutex);
@@ -117,9 +116,9 @@ void *workerThread(void *arg) {
                     shared.frontier_store.insert(link_data, tier);
                     new_links++;
                 }
-                SPDLOG_INFO(
-                    "[thread {}] potential new_links={} discarded={} bloom_hits={} remote={}", tid,
-                    new_links, discarded, bloom_hits, remote_links);
+                SPDLOG_INFO("[thread {}] potential new_links={} discarded={} dropped={} "
+                            "bloom_hits={} remote={}",
+                            tid, new_links, discarded, dropped, bloom_hits, remote_links);
             };
 
             if (curr.con_type == ContentType::XML) {
@@ -130,7 +129,7 @@ void *workerThread(void *arg) {
                 if (curr.link.link.find("site")) {
                     processLinksToFrontier(parser.links, 0);
                 } else {
-                    processLinksToFrontier(parser.links, curr.link.data.dist_from_seed());
+                    processLinksToFrontier(parser.links, curr.link.data.dist_from_seed);
                 }
                 continue;
             }
@@ -143,11 +142,22 @@ void *workerThread(void *arg) {
 
             SPDLOG_INFO("[thread {}] parsed {} links from html [{}]", tid, parser.links.size(),
                         curr.link.link.cstr());
-
-            processLinksToFrontier(parser.links, curr.link.data.dist_from_seed());
-
-            auto action =
-                shared.checkpoint_manager.addParsedPage(std::move(parser), std::move(curr.link));
+            processLinksToFrontier(parser.links, curr.link.data.dist_from_seed);
+            bool has_robots = false;
+            bool has_sitemaps = false;
+            {
+                Self::LockGuard guard(robots_cache.mutex);
+                const auto entry = robots_cache.find(curr.link.getHostname());
+                if (entry != nullptr) {
+                    has_robots = entry->robots != nullptr;
+                    has_sitemaps = has_robots ? entry->robots->sitemap.size() > 0 : false;
+                }
+                // otherwise assume no robots
+            }
+            auto action = shared.checkpoint_manager.addParsedPage(
+                std::move(parser),
+                StoredLink{PostCrawlData{curr.link.data.dist_from_seed, has_robots, has_sitemaps},
+                           std::move(curr.link.link)});
             bool should_exit = false;
             switch (action) {
             case WorkerAction::ExitAndSignal: {

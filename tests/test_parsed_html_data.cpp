@@ -1,4 +1,5 @@
 #include "HtmlParser.h"
+#include "link_data.h"
 #include "parsed_html_data.h"
 #include "types.h"
 #include <cassert>
@@ -24,7 +25,7 @@ makeParsedHTMLData(const Self::string &url, const Self::vector<Self::string> &ti
     // one and overwrite the fields after.
     const Self::string dummy("<html><head><title>x</title></head><body>y</body></html>");
     ParsedHTMLData co{
-        .data = DiscoveredLink{{1, false, false}, url},
+        .data = StoredLink{{1, false, false}, url},
         .parsed_html_owned = HtmlParser(dummy),
     };
 

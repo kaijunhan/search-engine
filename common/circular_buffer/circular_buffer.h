@@ -8,14 +8,12 @@
 template <class T>
 class CircularBuffer {
   public:
-    static constexpr auto START_CAPACITY = 32;
-
-    CircularBuffer(uint32_t initial_capacity)
-        : front(0), back(0), capacity(initial_capacity), _size(0) {
-        buffer = static_cast<T *>(operator new[](capacity * sizeof(T)));
+    CircularBuffer(uint32_t initial_capacity = 0)
+        : front(0), back(0), capacity(initial_capacity), _size(0), buffer(nullptr) {
+        if (initial_capacity > 0) {
+            buffer = static_cast<T *>(operator new[](capacity * sizeof(T)));
+        }
     }
-
-    CircularBuffer() : CircularBuffer(START_CAPACITY) {}
 
     CircularBuffer(const CircularBuffer &) = delete;
     CircularBuffer &operator=(const CircularBuffer &) = delete;
@@ -66,6 +64,12 @@ class CircularBuffer {
     T &operator[](uint32_t index) {
         assert(index < _size);
         return buffer[(front + index) % capacity];
+    }
+
+    void reserve(uint32_t new_capacity) {
+        if (new_capacity > capacity) {
+            reallocate(new_capacity);
+        }
     }
 
     void resize(uint32_t new_size) {
@@ -140,7 +144,7 @@ class CircularBuffer {
         reallocate(new_capacity);
     }
 
-    void doubleBufferCapacity() { reallocate(capacity * 2); }
+    void doubleBufferCapacity() { growCapacity(capacity * 2); }
 
     void reallocate(uint32_t new_capacity) {
         T *new_buffer = static_cast<T *>(operator new[](new_capacity * sizeof(T)));

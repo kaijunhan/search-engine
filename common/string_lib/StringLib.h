@@ -1,6 +1,6 @@
 #pragma once
 
-#include <VectorLib.h>
+#include "../vector_lib/VectorLib.h"
 #include <cassert>
 #include <cstddef>  // for size_t
 #include <cstring>  // for memcpy
@@ -622,13 +622,16 @@ namespace Self {
         }
 
         size_t rfind(char c, size_t pos = npos) const {
-            for (size_t i = std::min(_size - 1, pos); i != npos; --i) {
+            if (_size == 0) {
+                return npos;
+            }
+            size_t i = pos >= _size ? _size - 1 : pos;
+            for (; i > 0; --i) {
                 if (_data[i] == c) {
                     return i;
                 }
             }
-
-            return npos;
+            return _data[0] == c ? 0 : npos;
         }
 
         bool startsWith(string_view other) const {

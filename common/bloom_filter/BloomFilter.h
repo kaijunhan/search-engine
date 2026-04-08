@@ -12,7 +12,7 @@ class Bloomfilter {
 
     Bloomfilter(int num_objects, double false_positive_rate);
 
-    Bloomfilter(const Self::string &filepath);
+    Bloomfilter(const Self::string &filepath, int num_objects);
 
     bool load(const Self::string &filepath);
 
@@ -29,8 +29,10 @@ class Bloomfilter {
     /**
      * Disk layout:
      * uint32_t MAGIC_NUM
+     * int intended objs
      * uint32_t num_hash_func
      * size_t _num_bits
+     * size_t num_entries
      * all the bits of data, packed into uint64_t
      */
     void write(const Self::string &filepath);
@@ -39,6 +41,7 @@ class Bloomfilter {
     size_t _num_bits;
     uint32_t num_hash_func;
     uint32_t num_entries;
+    int num_obj;
     // we pack data into uint64_t and provide get/set functions
     // each entry in data holds 64 entries
     // provides more control and easier to read/write to disk

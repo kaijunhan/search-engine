@@ -4,6 +4,7 @@
 #include "base_types.h"
 #include "index_types.h"
 #include "leaf_ISR.h"
+#include "link_data.h"
 #include "smart_ptr.h"
 #include "types.h"
 #include <cstddef>
@@ -48,7 +49,7 @@ class LinksView {
 
   private:
     char *file_start; // we keep file_start ptr and not link start since offsets are from
-                               // the start of the file
+                      // the start of the file
     uint32_t num_links;
     const Fileoffset *offsets;
 

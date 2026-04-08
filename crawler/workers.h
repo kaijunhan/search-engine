@@ -1,15 +1,50 @@
 #pragma once
 
 #include "BloomFilter.h"
-#include "HashTable.h"
 #include "checkpoint_manager.h"
-#include "epoll_crawler.h"
+#include "connection_cache.h"
+#include "dns_cache.h"
 #include "frontier/frontier_store.h"
+#include "hostnames_cache.h"
 #include "robots_cache.h"
 #include "selection_queues.h"
 #include "types.h"
 #include <netdb.h>
 #include <sys/poll.h>
+
+/**
+Represents shared state between epoll crawlers
+*/
+struct SharedEpollState {
+    alignas(L1CacheSize) ConnectionCache connection_cache; // to cache reusable sockets
+    alignas(L1CacheSize) DNSCache dns_cache;               // to cache lookups
+    alignas(L1CacheSize) RobotsCache robots_cache;         // to cache robots lookups
+};
+
+enum class EncodingType {
+    None,
+    Chunked,
+    Gzip,
+    ChunkedGzip,
+};
+
+struct EPollCrawlResult {
+    EncodingType enc_type;
+    ContentType con_type;
+    DiscoveredLink link;
+    Self::string content;
+};
+
+struct alignas(L1CacheSize) EPollCrawlResultQueue {
+    Self::Mutex mutex;
+    Self::CV cv;
+    CircularBuffer<EPollCrawlResult> results;
+    bool stopped;
+};
+
+struct EPollCrawlResultQueues {
+    EPollCrawlResultQueue queues[num_worker_threads];
+};
 
 /**
 Represents all shared state between threads
@@ -29,6 +64,8 @@ struct SharedState {
     alignas(L1CacheSize) EPollCrawlResultQueues result_queues;
 
     alignas(L1CacheSize) Self::HashSet<uint64_t> shingles;
+
+    alignas(L1CacheSize) HostnameCache host_cache;
 
     const Self::HashSet<Self::string> banned_domain_list;
 };

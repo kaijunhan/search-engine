@@ -4,6 +4,7 @@
 #include "StringLib.h"
 #include "config.h"
 #include "disk_queue.h"
+#include "link_data.h"
 #include "lock.h"
 #include "parsed_html_data.h"
 #include "parsers/HtmlParser.h"
@@ -42,7 +43,7 @@ struct CheckpointManager {
     /**
      * @RETURNS: Action worker thread needs to take -> continue crawling, done, or done+signal
      */
-    WorkerAction addParsedPage(HtmlParser &&parser, DiscoveredLink &&discovered_link);
+    WorkerAction addParsedPage(HtmlParser &&parser, StoredLink &&discovered_link);
 
     void save();
 

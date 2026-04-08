@@ -33,7 +33,7 @@ IndexChunkWriter::~IndexChunkWriter() {}
 bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object) {
     // add this link to the list of indexed links
     auto &curr_link = parsed_object.data.link;
-    
+
     indexed_links.pushBack(curr_link);
 
     // get the number of words
@@ -68,11 +68,12 @@ bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object) {
     auto &entry = accumulated_data[curr_link];
 
     // Update StaticRankingData
-    entry.static_ranking.precrawl_data.set_dist_from_seed(
-        parsed_object.data.data->dist_from_seed());
+    entry.static_ranking.packed.set_dist_from_seed(parsed_object.data.data->dist_from_seed());
     // TODO: make sure to update other static ranking data member variables.
 
-    // copy the title and description vectors - we cannot move because titlewords and description are string views and disk queue viewer will be destructed thereby rendering the string view invalid
+    // copy the title and description vectors - we cannot move because titlewords and description
+    // are string views and disk queue viewer will be destructed thereby rendering the string view
+    // invalid
     entry.title.reserve(parsed_object.titleWords.size());
     for (const auto &sv : parsed_object.titleWords) {
         entry.title.pushBack(Self::string(sv));

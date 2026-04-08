@@ -1,24 +1,30 @@
 #pragma once
 
 #include "Robots.h"
+#include "circular_buffer.h"
+#include "link_data.h"
 #include "lock.h"
 #include "lru_cache.h"
 #include "smart_ptr.h"
+#include "types.h"
 
 class RobotsCache {
   public:
     struct Entry {
         Self::string host;
+        CircularBuffer<DiscoveredLink> pending_robots;
         Self::UniquePtr<RobotsTxt> robots;
         bool allow_all;
         bool reject_all;
 
-        Entry(Self::string &&h)
-            : host(std::move(h)), robots(), allow_all(false), reject_all(false) {};
-        Entry(Self::string h, Self::UniquePtr<RobotsTxt> &&robots_entry, bool allow = false,
-              bool reject = false)
-            : host(std::move(h)), robots(std::move(robots_entry)), allow_all(allow),
-              reject_all(reject) {}
+        // NOTE: we h take by value here or we face dangling ptrs with the cache
+        Entry(Self::string &&h, int queue_size)
+            : host(std::move(h)), pending_robots(queue_size), robots(), allow_all(false),
+              reject_all(false) {};
+        Entry(Self::string &&h, int queue_size, Self::UniquePtr<RobotsTxt> &&robots_entry,
+              bool allow = false, bool reject = false)
+            : host(std::move(h)), pending_robots(queue_size), robots(std::move(robots_entry)),
+              allow_all(allow), reject_all(reject) {}
 
         bool isPending() const { return !robots && !reject_all && !allow_all; }
         bool isFetched() const { return robots || reject_all || allow_all; }

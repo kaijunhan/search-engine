@@ -16,10 +16,14 @@ constexpr std::size_t num_per_batch = 8192;
 constexpr double bloom_filter_fp_rate = 0.025;
 constexpr int max_refill_retries = 3;
 constexpr int retry_delay_ms = 5000;
-constexpr double bloom_filter_checkpoint_percentage = 0.05; // 5% incr saves
+constexpr double bloom_filter_checkpoint_percentage = 0.05 / num_disc_buckets; // 5% incr saves
 constexpr double expected_link_rejection_rate =
     0.8; // if p is rejection rate, total_stored_links = (1-p) * total -> we allocate
          // total_stored_links/(1-p) for blooms
+constexpr auto max_selection_queue_size = 2048;
+constexpr auto max_remote_selection_queue_size = 16384;
+constexpr auto max_pending_robots_queue = 32;
+constexpr auto max_links_per_host_per_entry = 128;
 
 struct Config {
     const int machine_id;

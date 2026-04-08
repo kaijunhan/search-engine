@@ -2,6 +2,7 @@
 #include "Common.h"
 #include "circular_buffer.h"
 #include "config.h"
+#include "frontier_store.h"
 #include "lock.h"
 #include "types.h"
 #include <cstdint>
@@ -14,12 +15,20 @@ hit a domain
 */
 class SelectionQueues {
   public:
-    SelectionQueues(uint32_t machine_id, uint32_t total_num_machines)
+    SelectionQueues(uint32_t machine_id, uint32_t total_num_machines, FrontierStore &s)
         : machine_id(machine_id), total_num_machines(total_num_machines),
-          num_global_queues(num_selection_queues * total_num_machines), index(0), remote_buckets() {
+          num_global_queues(num_selection_queues * total_num_machines), index(0), buckets(),
+          remote_buckets(), store(s) {
+        buckets.reserve(num_selection_queues);
+        for (uint32_t i = 0; i < num_selection_queues; ++i) {
+            buckets.emplaceBack(max_selection_queue_size);
+        }
         // NOTE: we have 1 extra space here since this machine itself has a "remote bucket", but we
         // keep it for easier indexing
-        remote_buckets.resize(total_num_machines);
+        remote_buckets.reserve(total_num_machines);
+        for (uint32_t i = 0; i < total_num_machines; ++i) {
+            remote_buckets.emplaceBack(max_remote_selection_queue_size);
+        }
     }
 
     // Insert to local buckets if hash falls in range, otherwise insert to remote buckets
@@ -33,9 +42,18 @@ class SelectionQueues {
         if (target == machine_id) {
             const uint32_t local_q = global_q % num_selection_queues;
             Self::LockGuard guard(buckets[local_q].mut);
+            if (buckets[local_q].queue.size() >= max_selection_queue_size) {
+                // keep track of these links
+                store.insert(link);
+                return;
+            }
             buckets[local_q].queue.push(std::move(link));
         } else {
             Self::LockGuard guard(remote_buckets[target].mut);
+            if (remote_buckets[target].queue.size() >= max_remote_selection_queue_size) {
+                // discard links that don't belong to us
+                return;
+            }
             remote_buckets[target].queue.push(std::move(link));
         }
     }
@@ -47,6 +65,11 @@ class SelectionQueues {
         }
         const uint32_t local_q = strHash(link.getHostname()) % num_selection_queues;
         Self::LockGuard guard(buckets[local_q].mut);
+        if (buckets[local_q].queue.size() >= max_selection_queue_size) {
+            // keep track of these links
+            store.insert(link);
+            return;
+        }
         buckets[local_q].queue.push(std::move(link));
     }
 
@@ -63,6 +86,10 @@ class SelectionQueues {
         const uint32_t global_q = strHash(link.getHostname()) % num_global_queues;
         const uint32_t target = static_cast<uint32_t>(global_q / num_selection_queues);
         Self::LockGuard guard(remote_buckets[target].mut);
+        if (remote_buckets[target].queue.size() >= max_remote_selection_queue_size) {
+            // discard links that don't belong to us
+            return;
+        }
         remote_buckets[target].queue.push(std::move(link));
     }
 
@@ -105,10 +132,12 @@ class SelectionQueues {
     struct alignas(L1CacheSize) QueueBucket {
         Self::Mutex mut;
         CircularBuffer<DiscoveredLink> queue;
+        QueueBucket(size_t max_size) : mut(), queue(max_size) {}
     };
 
-    QueueBucket buckets[num_selection_queues];
+    Self::vector<QueueBucket> buckets;
     Self::vector<QueueBucket> remote_buckets;
+    FrontierStore &store;
 
     static constexpr int thread_range = num_selection_queues / num_worker_threads;
 

@@ -6,6 +6,7 @@
 #include "circular_buffer.h"
 #include "config.h"
 #include "epoll.h"
+#include "frontier_store.h"
 #include "lock.h"
 #include "robots_cache.h"
 #include "smart_ptr.h"
@@ -16,12 +17,11 @@
 #include <stdexcept>
 #include <sys/epoll.h>
 
-EpollCrawler::EpollCrawler(SelectionQueues &q, EPollCrawlResultQueues &res_q,
-                           SharedEpollState &state, int refill_fd, int shutdown_fd,
-                           int max_inflight)
-    : EpollLoop(max_inflight), selection_queues(q), result_queues(res_q), shared(state),
-      refill_requested(false), wait_trigger(-1), max_inflight(max_inflight), refill_fd(refill_fd),
-      shutdown_fd(shutdown_fd),
+EpollCrawler::EpollCrawler(SharedState &state, SharedEpollState &epoll_state, int refill_fd,
+                           std::atomic<bool> &refill_flag, int shutdown_fd, int max_inflight)
+    : EpollLoop(max_inflight), shared_state(state), epoll_state(epoll_state),
+      refill_requested(refill_flag), wait_trigger(-1), max_inflight(max_inflight),
+      refill_fd(refill_fd), shutdown_fd(shutdown_fd),
       connections([](const int a, const int b) { return a == b; },
                   [](const int key) { return static_cast<uint64_t>(std::hash<int>{}(key)); },
                   max_inflight * 2),
@@ -145,7 +145,7 @@ void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int r
     if (discovered_link.getLinkTier() == LinkTierList::Discard) {
         return;
     }
-    if (discovered_link.data.dist_from_seed() > max_seed_dist_depth) {
+    if (discovered_link.data.dist_from_seed > max_seed_dist_depth) {
         return;
     }
     bool is_ssl = discovered_link.link[4] == 's';
@@ -156,22 +156,23 @@ void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int r
 
     // check for robots
     {
-        Self::LockGuard guard(shared.robots_cache.mutex);
-        auto entry = shared.robots_cache.find(URL.host);
+        Self::LockGuard guard(epoll_state.robots_cache.mutex);
+        auto entry = epoll_state.robots_cache.find(URL.host);
         if (entry == nullptr) {
-            shared.robots_cache.insert(RobotsCache::Entry(URL.host));
-            guard.unlock();
             // no robots, make one
-            {
-                Self::LockGuard guard(shared.mutex);
-                shared.pending_robots[URL.host].push(discovered_link);
-            }
+            RobotsCache::Entry new_entry(URL.host, max_pending_robots_queue);
+            new_entry.pending_robots.push(discovered_link);
+            epoll_state.robots_cache.insert(std::move(new_entry));
+            guard.unlock(); // need this to prevent deadlock
             createRobotsRequest(std::move(URL), std::move(discovered_link), is_ssl, redirect_count);
             return;
         }
         if (entry->isPending()) {
-            Self::LockGuard guard(shared.mutex);
-            shared.pending_robots[URL.host].push(std::move(discovered_link));
+            if (entry->pending_robots.size() >= max_pending_robots_queue) {
+                shared_state.frontier_store.insert(discovered_link);
+                return;
+            }
+            entry->pending_robots.push(std::move(discovered_link));
             return;
         }
         if (entry->reject_all) {
@@ -189,8 +190,8 @@ void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int r
     ConnectionCache::Entry pooled_entry;
 
     {
-        Self::LockGuard guard(shared.connection_cache.mutex);
-        if (shared.connection_cache.take(cache_key, pooled_entry) && pooled_entry.socket) {
+        Self::LockGuard guard(epoll_state.connection_cache.mutex);
+        if (epoll_state.connection_cache.take(cache_key, pooled_entry) && pooled_entry.socket) {
             guard.unlock();
             int fd = pooled_entry.socket->fd;
             Self::string request = buildGetHTTPReq(URL);
@@ -216,8 +217,8 @@ void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int r
     bool connected = false;
     uint32_t cached = 0;
     {
-        Self::LockGuard guard(shared.dns_cache.mutex);
-        cached = shared.dns_cache.find(URL.host);
+        Self::LockGuard guard(epoll_state.dns_cache.mutex);
+        cached = epoll_state.dns_cache.find(URL.host);
     }
     fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK);
 
@@ -245,8 +246,8 @@ void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int r
                 connected = true;
                 auto *ipv4 = reinterpret_cast<sockaddr_in *>(curr->ai_addr);
                 {
-                    Self::LockGuard guard(shared.dns_cache.mutex);
-                    shared.dns_cache.insert(URL.host, ipv4->sin_addr.s_addr);
+                    Self::LockGuard guard(epoll_state.dns_cache.mutex);
+                    epoll_state.dns_cache.insert(URL.host, ipv4->sin_addr.s_addr);
                 }
                 break;
             }
@@ -366,17 +367,21 @@ void EpollCrawler::parseHeader(int fd, InFlightRequest &req, int body_offset) {
     if (req.is_robot) {
         if (req.parsed_header->status_code == HttpResponseCode::NOT_FOUND ||
             req.parsed_header->status_code == HttpResponseCode::GONE) {
+            CircularBuffer<DiscoveredLink> to_requeue;
             {
-                Self::LockGuard guard(shared.robots_cache.mutex);
-                auto entry = shared.robots_cache.find(req.url.host);
+                Self::LockGuard guard(epoll_state.robots_cache.mutex);
+                auto entry = epoll_state.robots_cache.find(req.url.host);
                 if (entry == nullptr) [[unlikely]] {
-                    shared.robots_cache.insert(
-                        RobotsCache::Entry{req.url.host, Self::UniquePtr<RobotsTxt>(), true});
+                    epoll_state.robots_cache.insert(
+                        RobotsCache::Entry{req.url.host, 0, Self::UniquePtr<RobotsTxt>(), true});
                 } else {
+                    to_requeue = std::move(entry->pending_robots);
                     entry->allow_all = true;
                 }
             }
-            drainPendingRobots(req.url.host);
+            while (to_requeue.size() > 0) {
+                shared_state.selection_queues.insert(to_requeue.pull());
+            }
             drop(fd);
             return;
         }
@@ -646,24 +651,45 @@ void EpollCrawler::queueResults(int fd, InFlightRequest &req, EncodingType enc_t
             if (sm[0] == '/') [[unlikely]] {
                 // assume relative link
                 const auto sm_link = req.url.service + '/' + req.url.host + sm;
-                selection_queues.insert(DiscoveredLink{{0, true, true}, sm_link});
+                {
+                    // add to store so we don't parse again next time
+                    Self::LockGuard guard(shared_state.frontier_bloom_mutex);
+                    if (shared_state.frontier_bloom_filter.contains(sm_link)) {
+                        break;
+                    }
+                    shared_state.frontier_bloom_filter.insert(sm_link);
+                }
+                shared_state.selection_queues.insert(DiscoveredLink{{0}, sm_link});
             } else {
-                selection_queues.insert(DiscoveredLink{{0, true, true}, sm});
+                {
+                    Self::LockGuard guard(shared_state.frontier_bloom_mutex);
+                    if (shared_state.frontier_bloom_filter.contains(sm)) {
+                        break;
+                    }
+                    shared_state.frontier_bloom_filter.insert(sm);
+                }
+                shared_state.selection_queues.insert(DiscoveredLink{{0}, sm});
             }
         }
+        CircularBuffer<DiscoveredLink> to_requeue;
         {
-            Self::LockGuard guard(shared.robots_cache.mutex);
-            auto entry = shared.robots_cache.find(req.url.host);
+            Self::LockGuard guard(epoll_state.robots_cache.mutex);
+            auto entry = epoll_state.robots_cache.find(req.url.host);
             if (entry == nullptr) [[unlikely]] {
-                shared.robots_cache.insert(RobotsCache::Entry{req.url.host, std::move(robots)});
+                epoll_state.robots_cache.insert(
+                    RobotsCache::Entry{req.url.host, std::move(robots)});
             } else {
+                // move in robots, move out pending
                 entry->robots = std::move(robots);
+                to_requeue = std::move(entry->pending_robots);
             }
         }
-        drainPendingRobots(req.url.host);
+        while (to_requeue.size() > 0) {
+            shared_state.selection_queues.insert(to_requeue.pull());
+        }
     } else {
         const auto index = strHash(req.link.link) % num_worker_threads;
-        auto &q = result_queues.queues[index];
+        auto &q = shared_state.result_queues.queues[index];
         Self::LockGuard guard(q.mutex);
         q.results.push(EPollCrawlResult{enc_type, req.parsed_header->content_type,
                                         std::move(req.link), std::move(req.response_body)});
@@ -680,8 +706,8 @@ void EpollCrawler::queueResults(int fd, InFlightRequest &req, EncodingType enc_t
     auto origin_key =
         makeConnectionCacheKey(req.socket_wrapper->is_ssl, req.url.host, req.url.port);
     {
-        Self::LockGuard guard(shared.connection_cache.mutex);
-        shared.connection_cache.insert(origin_key, std::move(req.socket_wrapper));
+        Self::LockGuard guard(epoll_state.connection_cache.mutex);
+        epoll_state.connection_cache.insert(origin_key, std::move(req.socket_wrapper));
     }
     remove(fd);
     connections.erase(fd);
@@ -691,21 +717,18 @@ void EpollCrawler::spawnPending() {
     // pull from selection queue and create InFlightRequests
     // may need to request from main to refill
     for (size_t i = connections.size(); i < static_cast<size_t>(max_inflight); ++i) {
-        auto next = selection_queues.getNext();
+        auto next = shared_state.selection_queues.getNext();
         if (!next.has_value()) {
-            if (!refill_requested.load(std::memory_order_acquire)) {
+            if (!refill_requested.exchange(true, std::memory_order_acq_rel)) {
                 SPDLOG_DEBUG("[EpollCrawler] selection queues empty, requesting refill");
                 uint64_t val = 1;
                 write(refill_fd, &val, sizeof(val));
-                refill_requested.store(true, std::memory_order_release);
             }
             break;
         }
         createInFlightRequest(std::move(next.value()), 0);
     }
 }
-
-void EpollCrawler::refillDone() { refill_requested.store(false, std::memory_order_release); }
 
 void EpollCrawler::run() {
     EpollLoop::run();
@@ -722,8 +745,8 @@ void EpollCrawler::createRobotsRequest(ParsedUrl &&URL, DiscoveredLink &&discove
 
     uint32_t cached_ip = 0;
     {
-        Self::LockGuard guard(shared.dns_cache.mutex);
-        cached_ip = shared.dns_cache.find(URL.host);
+        Self::LockGuard guard(epoll_state.dns_cache.mutex);
+        cached_ip = epoll_state.dns_cache.find(URL.host);
     }
 
     Self::UniquePtr<SocketWrapper> socket_wrapper(new SocketWrapper(is_ssl));
@@ -749,8 +772,8 @@ void EpollCrawler::createRobotsRequest(ParsedUrl &&URL, DiscoveredLink &&discove
                     connected = true;
                     auto *ipv4 = reinterpret_cast<sockaddr_in *>(curr->ai_addr);
                     {
-                        Self::LockGuard guard(shared.dns_cache.mutex);
-                        shared.dns_cache.insert(URL.host, ipv4->sin_addr.s_addr);
+                        Self::LockGuard guard(epoll_state.dns_cache.mutex);
+                        epoll_state.dns_cache.insert(URL.host, ipv4->sin_addr.s_addr);
                     }
                     break;
                 }
@@ -779,33 +802,14 @@ void EpollCrawler::createRobotsRequest(ParsedUrl &&URL, DiscoveredLink &&discove
 
 void EpollCrawler::invalidateRobots(const Self::string_view &host) {
     {
-        Self::LockGuard guard(shared.robots_cache.mutex);
-        auto entry = shared.robots_cache.find(host);
+        Self::LockGuard guard(epoll_state.robots_cache.mutex);
+        auto entry = epoll_state.robots_cache.find(host);
         if (entry == nullptr) [[unlikely]] {
-            shared.robots_cache.insert(
-                RobotsCache::Entry{host, Self::UniquePtr<RobotsTxt>(), false, true});
+            epoll_state.robots_cache.insert(
+                RobotsCache::Entry{host, 0, Self::UniquePtr<RobotsTxt>(), false, true});
         } else {
+            auto to_del = std::move(entry->pending_robots);
             entry->reject_all = true;
         }
-    }
-    {
-        Self::LockGuard guard(shared.mutex);
-        shared.pending_robots.erase(host);
-    }
-}
-
-void EpollCrawler::drainPendingRobots(const Self::string_view &host) {
-    CircularBuffer<DiscoveredLink> to_requeue;
-    {
-        Self::LockGuard guard(shared.mutex);
-        auto *pending = shared.pending_robots.Find(host);
-        if (!pending) {
-            return;
-        }
-        to_requeue = std::move(pending->value);
-        shared.pending_robots.erase(host);
-    }
-    while (to_requeue.size() > 0) {
-        selection_queues.insert(to_requeue.pull());
     }
 }

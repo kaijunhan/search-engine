@@ -2,6 +2,7 @@
 #include "Common.h"
 #include "HashTable.h"
 #include "disk_queue.h"
+#include "link_data.h"
 #include "lock.h"
 #include "smart_ptr/smart_ptr.h"
 #include "types.h"
@@ -49,8 +50,15 @@ FrontierStore::FrontierStore(const Self::string &path) : _size(0), folder(path) 
     }
 }
 
-void FrontierStore::insert(const DiscoveredLink &data, const LinkTierList tier) {
+void FrontierStore::insert(const DiscoveredLink &data, LinkTierList tier) {
     const auto index = static_cast<int>(tier);
+    Self::LockGuard guard(mutexes[index]);
+    queues[index]->push(data);
+    _size++;
+}
+
+void FrontierStore::insert(const DiscoveredLink &data) {
+    const auto index = static_cast<int>(data.getLinkTier());
     Self::LockGuard guard(mutexes[index]);
     queues[index]->push(data);
     _size++;

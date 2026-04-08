@@ -4,6 +4,7 @@
 #include "config.h"
 #include "disk_queue.h"
 #include "disk_queue_viewer.h"
+#include "link_data.h"
 #include "lock.h"
 #include "parsed_html_data.h"
 #include "types.h"
@@ -251,8 +252,7 @@ CheckpointManager::CheckpointManager(const Self::string &folder, const Config &c
     }
 }
 
-WorkerAction CheckpointManager::addParsedPage(HtmlParser &&parser,
-                                              DiscoveredLink &&discovered_link) {
+WorkerAction CheckpointManager::addParsedPage(HtmlParser &&parser, StoredLink &&discovered_link) {
     if (num_links_crawled.load(std::memory_order_acquire) >= config.total_num_links) {
         return WorkerAction::Exit; // no need to signal here
     }

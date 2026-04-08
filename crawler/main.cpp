@@ -10,6 +10,7 @@
 #include "epoll_crawler.h"
 #include "frontier/frontier_store.h"
 #include "helpers.h"
+#include "hostnames_cache.h"
 #include "lock.h"
 #include "robots_cache.h"
 #include "selection_queues.h"
@@ -18,6 +19,7 @@
 #include "types.h"
 #include "workers.h"
 #include <arpa/inet.h>
+#include <atomic>
 #include <csignal>
 #include <cstdint>
 #include <cstdlib>
@@ -89,21 +91,25 @@ int main(int argc, char *argv[]) {
     Config config(machine_id, total_num_machines, total_num_links, working_folder);
     spdlog::set_pattern("[%H:%M:%S.%e] [%^%l%$] %v");
     spdlog::set_level(spdlog::level::debug);
+    SPDLOG_DEBUG("MAX_LINKDATA_SCORE={}", MAX_LINKDATA_SCORE);
+    SPDLOG_DEBUG("MAX_PRECRAWL_SCORE={}", MAX_PRECRAWL_SCORE);
+    SPDLOG_DEBUG("MAX_POSTCRAWL_SCORE={}", MAX_POSTCRAWL_SCORE);
 
     config.print();
 
     // Handle rare case when we want a small index to test, we might create too many otherwise
     const auto num_threads = std::min(num_worker_threads, config.total_num_links);
-
+    auto &store = FrontierStore::make(config.frontier_folder);
     SharedState state = {
-        .frontier_store = FrontierStore::make(config.frontier_folder),
-        .selection_queues = SelectionQueues(machine_id, total_num_machines),
+        .frontier_store = store,
+        .selection_queues = SelectionQueues(machine_id, total_num_machines, store),
         .frontier_bloom_mutex = {},
         .frontier_bloom_filter = Bloomfilter(
             config.total_num_links / (1 - expected_link_rejection_rate), bloom_filter_fp_rate),
         .checkpoint_manager = {config.working_folder, config},
         .result_queues = EPollCrawlResultQueues(),
         .shingles = getEmptyShingles(config.total_num_links),
+        .host_cache = HostnameCache(),
         .banned_domain_list = parseBanListFile(banned_list),
     };
 
@@ -111,11 +117,6 @@ int main(int argc, char *argv[]) {
         .connection_cache = ConnectionCache(),
         .dns_cache = DNSCache(),
         .robots_cache = RobotsCache(),
-        .mutex = {},
-        .pending_robots = Self::HashTable<Self::string, CircularBuffer<DiscoveredLink>>(
-            [](const Self::string &a, const Self::string &b) { return a == b; },
-            [](const Self::string &key) { return strHash(key); },
-            num_epoll_threads * max_in_flight_epoll * 1.5),
     };
 
     if (!seed_list.empty() && fileExists(seed_list.c_str())) {
@@ -161,6 +162,8 @@ int main(int argc, char *argv[]) {
                 auto data = state.frontier_store.get(static_cast<LinkTierList>(i));
                 assert(data.has_value());
                 assert(data->getLinkTier() != LinkTierList::Discard);
+                SPDLOG_DEBUG("[main] [{}]: tier={} score={}", data.value().link.cstr(),
+                             toString(data.value().getLinkTier()).cstr(), data.value().score());
                 state.selection_queues.insert(std::move(data.value()));
             }
         }
@@ -172,11 +175,12 @@ int main(int argc, char *argv[]) {
 
     int refill_fd = eventfd(0, EFD_CLOEXEC);
     int shutdown_fd = eventfd(0, EFD_CLOEXEC);
+    alignas(L1CacheSize) std::atomic<bool> refill_flag(false);
 
     Self::UniquePtr<EpollCrawler> crawlers[num_epoll_threads];
     for (int i = 0; i < num_epoll_threads; ++i) {
-        crawlers[i] = Self::UniquePtr<EpollCrawler>::make(
-            state.selection_queues, state.result_queues, epoll_state, refill_fd, shutdown_fd);
+        crawlers[i] = Self::UniquePtr<EpollCrawler>::make(state, epoll_state, refill_fd,
+                                                          refill_flag, shutdown_fd);
     }
 
     // spawn epoll threads
@@ -286,8 +290,8 @@ int main(int argc, char *argv[]) {
                 write(shutdown_fd, &val, sizeof(val));
                 break;
             }
+            refill_flag.store(false, std::memory_order_release);
             for (int i = 0; i < num_epoll_threads; ++i) {
-                crawlers[i]->refillDone();
                 crawlers[i]->wake();
             }
         }

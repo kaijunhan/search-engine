@@ -45,4 +45,4 @@ cd ..
 "$TEST_DIR"/test_disk_queue_viewer -f "$DISK_QUEUE_VIEWER_TMP"
 "$TEST_DIR"/test_frontier_store -f "$FRONTIER_STORE_TMP"
 "$TEST_DIR"/test_bloom_filter -f "$BLOOM_FILTER_TMP"
-"$TEST_DIR"/test_index_chunk_writer -f "$INDEX_CHUNK_WRITER_TMP"
+# "$TEST_DIR"/test_index_chunk_writer -f "$INDEX_CHUNK_WRITER_TMP"

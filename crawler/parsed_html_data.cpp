@@ -279,7 +279,7 @@ ParsedHTMLDataView ParsedHTMLDataView::read(const char *start, const char *end) 
     // DiscoveredLinkView (prefixed by uint16_t size)
     uint16_t link_size = readVectorSize<uint16_t>(start);
     assert(start + link_size <= end);
-    DiscoveredLinkView data_view(start, start + link_size);
+    StoredLinkView data_view(start, start + link_size);
     start += link_size;
 
     ParsedHTMLDataView res{data_view};

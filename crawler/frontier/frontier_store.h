@@ -1,5 +1,6 @@
 #pragma once
 #include "disk_queue.h"
+#include "link_data.h"
 #include "lock.h"
 #include "smart_ptr.h"
 #include "types.h"
@@ -18,10 +19,11 @@ class FrontierStore {
     static FrontierStore &make(const Self::string &folder);
 
     /**
-     * Insert DiscoveredLink into tier
+     * Insert DiscoveredLink into its tier
      * REQUIRES: tier is valid
      */
-    void insert(const DiscoveredLink &data, const LinkTierList tier);
+    void insert(const DiscoveredLink &data);
+    void insert(const DiscoveredLink &data, LinkTierList tier);
 
     /**
      * Returns a DiscoveredLink if present, else nullopt

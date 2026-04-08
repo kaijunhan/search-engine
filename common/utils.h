@@ -1,0 +1,130 @@
+#pragma once
+
+#include "types.h"
+#include "weights.h"
+#include <cstdint>
+
+constexpr float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier,
+                                    uint8_t resource_nest_measure, uint8_t non_ascii_chars,
+                                    uint8_t non_alphanum_chars, uint8_t query_size,
+                                    uint8_t bad_percent_encoded) {
+    if (resource_nest_measure > MAX_NESTING_ALLOWED) {
+        return 0.0f;
+    }
+    return URL_LENGTH_WEIGHT * (MAX_URL_LENGTH_ALLOWED - url_length) +
+           TLD_TIER_WEIGHT *
+               (static_cast<float>(LinkTierList::Valid_Count) - static_cast<float>(tld_tier)) +
+           RESOURCE_NEST_WEIGHT * (MAX_NESTING_ALLOWED - resource_nest_measure) +
+           NON_ALPHANUM_WEIGHT * non_alphanum_chars + NON_ASCII_WEIGHT * non_ascii_chars +
+           QUERY_SIZE_WEIGHT * query_size + BAD_PERCENT_ENCODING_WEIGHT * bad_percent_encoded;
+}
+
+// TODO: MAKE THIS FUNCTION CORRECT IN REGARDS TO WHETHER A VALUE BEING HIGHER IS WORSE/BETTER
+constexpr float calc_static_ranking_score(uint8_t dist_from_seed, bool has_robots, bool has_sitemap,
+                                          float HTML_to_words, float unique_to_total,
+                                          uint16_t num_incoming, uint16_t num_outgoing,
+                                          float relevance, uint8_t title_length,
+                                          uint8_t desc_length) {
+    return (INDEXED_SEEDLIST_WEIGHT * ((MAX_DIST_ALLOWED - dist_from_seed)) +
+            ROBOTS_WEIGHT * has_robots + SITEMAP_WEIGHT * has_sitemap +
+            HTML_WORDS_WEIGHT * HTML_to_words + UNIQUE_TOTAL_WEIGHT * unique_to_total +
+            NUM_INCOMING_WEIGHT * num_incoming + NUM_OUTGOING_WEIGHT * num_outgoing +
+            RELEVANCE_WEIGHT * relevance + TITLE_LENGTH_WEIGHT * title_length +
+            DESC_TAG_WEIGHT * desc_length);
+}
+
+constexpr float MAX_PRECRAWL_SCORE = PRE_SEEDLIST_WEIGHT * MAX_DIST_ALLOWED;
+constexpr float MAX_POSTCRAWL_SCORE = MAX_PRECRAWL_SCORE + ROBOTS_WEIGHT + SITEMAP_WEIGHT;
+
+// TODO: fix the magic numbers according to constants that are reflective of real world scenario
+constexpr float MAX_STATIC_RANKING_SCORE =
+    calc_static_ranking_score(0, true, true, 0, 1, UINT16_MAX, UINT16_MAX, 10000, 0, 255);
+
+// a good link is smtg like "https://science.nasa.gov/earth/"
+constexpr float MAX_LINKDATA_SCORE = calc_linkdata_score(31, LinkTierList::S_tier, 2, 0, 0, 0, 0);
+
+inline LinkTierList generatePrecrawlTier(uint32_t score) {
+    static constexpr auto max_score = MAX_LINKDATA_SCORE + MAX_PRECRAWL_SCORE;
+    if (score < static_cast<uint32_t>(0.05f * max_score)) {
+        return LinkTierList::Discard;
+    }
+    if (score < static_cast<uint32_t>(0.30f * max_score)) {
+        return LinkTierList::D_tier;
+    }
+    if (score < static_cast<uint32_t>(0.55f * max_score)) {
+        return LinkTierList::C_tier;
+    }
+    if (score < static_cast<uint32_t>(0.70f * max_score)) {
+        return LinkTierList::B_tier;
+    }
+    if (score < static_cast<uint32_t>(0.75f * max_score)) {
+        return LinkTierList::A_tier;
+    }
+    return LinkTierList::S_tier;
+}
+
+inline LinkTierList generatePostCrawlTier(uint32_t score) {
+    static constexpr auto max_score = MAX_LINKDATA_SCORE + MAX_POSTCRAWL_SCORE;
+    if (score < static_cast<uint32_t>(0.05f * max_score)) {
+        return LinkTierList::Discard;
+    }
+    if (score < static_cast<uint32_t>(0.40f * max_score)) {
+        return LinkTierList::D_tier;
+    }
+    if (score < static_cast<uint32_t>(0.60f * max_score)) {
+        return LinkTierList::C_tier;
+    }
+    if (score < static_cast<uint32_t>(0.75f * max_score)) {
+        return LinkTierList::B_tier;
+    }
+    if (score < static_cast<uint32_t>(0.90f * max_score)) {
+        return LinkTierList::A_tier;
+    }
+    return LinkTierList::S_tier;
+}
+
+inline LinkTierList generateStaticIndexTier(uint32_t score) {
+    static constexpr auto max_score = MAX_LINKDATA_SCORE + MAX_STATIC_RANKING_SCORE;
+    if (score < static_cast<uint32_t>(0.05f * max_score)) {
+        return LinkTierList::Discard;
+    }
+    if (score < static_cast<uint32_t>(0.35f * max_score)) {
+        return LinkTierList::D_tier;
+    }
+    if (score < static_cast<uint32_t>(0.50f * max_score)) {
+        return LinkTierList::C_tier;
+    }
+    if (score < static_cast<uint32_t>(0.70f * max_score)) {
+        return LinkTierList::B_tier;
+    }
+    if (score < static_cast<uint32_t>(0.90f * max_score)) {
+        return LinkTierList::A_tier;
+    }
+    return LinkTierList::S_tier;
+}
+
+inline Self::string toString(const LinkTierList &tier) {
+    switch (tier) {
+    case LinkTierList::S_tier:
+        return "S_tier";
+    case LinkTierList::A_tier:
+        return "A_tier";
+    case LinkTierList::B_tier:
+        return "B_tier";
+    case LinkTierList::C_tier:
+        return "C_tier";
+    case LinkTierList::D_tier:
+        return "D_tier";
+    case LinkTierList::Valid_Count:
+        return "ValidCount";
+    case LinkTierList::Discard:
+        return "Discard";
+    default:
+        return "Unknown";
+    }
+}
+
+inline std::ostream &operator<<(std::ostream &os, const LinkTierList &tier) {
+    os << toString(tier);
+    return os;
+}
