@@ -324,14 +324,13 @@ void CheckpointManager::printStats() {
                     tier_all_time);
     }
 
-    // SPDLOG_INFO("  --- Bloom filters ---");
-    // for (int i = 0; i < static_cast<int>(LinkTierList::Valid_Count); ++i) {
-    //     SPDLOG_INFO("  [{}] curr bloom — est. occupancy: {}", tier_folders[i].cstr(),
-    //                 writers[i].curr_bloom.count());
-    // }
+    SPDLOG_INFO("  --- Bloom filters ---");
+    for (int i = 0; i < static_cast<int>(LinkTierList::Valid_Count); ++i) {
+        SPDLOG_INFO("  [{}] curr bloom — est. occupancy: {}", tier_folders[i].cstr(),
+                    writers[i].curr_bloom.count());
+    }
 
     SPDLOG_INFO("  --- Totals ---");
-    // SPDLOG_INFO("  Total links indexed this run: {}", total_links_this_run);
     SPDLOG_INFO("  Total links indexed all time: {}", total_links_all_time);
     SPDLOG_INFO("===============================");
 }
