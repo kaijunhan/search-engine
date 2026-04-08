@@ -185,12 +185,18 @@ class ParsedUrl {
     // we use this instead of 5 strings for single allocation (new/delete) speed
     ParsedUrl(const Self::string &url)
         : valid(false), buf(Self::UniquePtr<char[]>::make(url.size() + 1)) {
+        if (url.size() < HTTPS_LEN) {
+            return;
+        }
         memcpy(buf.get(), url.cstr(), url.size() + 1);
         valid = parse(url.size());
     }
 
     ParsedUrl(const Utf8 *url, size_t len)
         : valid(false), buf(Self::UniquePtr<char[]>::make(len + 1)) {
+        if (len < HTTPS_LEN) {
+            return;
+        }
         memcpy(buf.get(), url, len);
         buf[len] = '\0';
         valid = parse(len);

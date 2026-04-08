@@ -148,11 +148,13 @@ void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int r
     if (discovered_link.data.dist_from_seed > max_seed_dist_depth) {
         return;
     }
-    bool is_ssl = discovered_link.link[4] == 's';
+
     ParsedUrl URL(discovered_link.link);
     if (!URL.valid || isBanned(URL)) {
         return;
     }
+
+    bool is_ssl = discovered_link.link[4] == 's';
 
     // check for robots
     {

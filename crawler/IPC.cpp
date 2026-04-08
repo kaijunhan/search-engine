@@ -498,7 +498,7 @@ bool IPCWorker::finishConnect(int fd, int peer_index) {
         drop(fd);
         return false;
     }
-
+    SPDLOG_INFO("[IPCWorker] connected to peer {}", peer_index);
     peer_connections[peer_index].state = PeerState::Connected;
     return true;
 }
