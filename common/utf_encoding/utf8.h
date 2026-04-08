@@ -50,7 +50,7 @@ typedef uint16_t Utf16;
 //   U-00010000 - U-001FFFFF:   11110xxx 10xxxxxx 10xxxxxx 10xxxxxx 21 bits
 //   U-00200000 - U-03FFFFFF:   111110xx 10xxxxxx 10xxxxxx 10xxxxxx 10xxxxxx 26 bits
 //   U-04000000 - U-7FFFFFFF:   1111110x 10xxxxxx 10xxxxxx 10xxxxxx 10xxxxxx 10xxxxxx 31 bits
-//
+//   U-80000000 - U-FFFFFFFF:   11111110 100000xx 10xxxxxx 10xxxxxx 10xxxxxx 10xxxxxx 10xxxxxx 32 bits
 //
 // Invalid, overlong UTF-8 Sequences that use more bytes than required
 // should never be accepted because of the security risk.
@@ -63,7 +63,7 @@ typedef uint16_t Utf16;
 //                              bits when only 26 needed
 //
 //
-// Overlong forms of characters (e.g., encoding a / character as 0xC0 0xAF
+// Overlong forms of characters (e.g., encoding a / character as 0xC0 0xAF 11000000 10101111 => 00000101111
 // instead of its correct 0x2F one-byte form) have been used to bypass security
 // filters that only check for the standard byte sequence of a character.
 //

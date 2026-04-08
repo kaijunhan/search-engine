@@ -27,6 +27,10 @@
 #define type6_lower_bound 0b11111100
 #define type6_mask 0b11111110
 
+// U+08000000 – U+FFFFFFFF : 11111110 10xxxxxx 10xxxxxx 10xxxxxx 10xxxxxx 10xxxxxx 10xxxxxx (36 bits)
+#define type7_lower_bound 0b11111110
+#define type7_mask 0b11111111
+
 // Body byte: 10xxxxxx
 #define body_lower_bound 0b10000000
 #define body_mask 0b11000000
@@ -98,10 +102,13 @@ size_t IndicatedLength(const Utf8 *p) {
     if ((curr & type6_mask) == type6_lower_bound) {
         return 6;
     }
+    if (curr == type7_lower_bound) {
+        return 7;
+    }
     return 1;
 }
 
-Unicode ReadUtf8(const Utf8 **p, const Utf8 *bound) {
+inline Unicode ReadUtf8Helper(const Utf8 **p, const Utf8 *bound, bool is_integer) {
     const Utf8 *&ptr = *p;
     if (bound && ptr >= bound) {
         return 0;
@@ -133,6 +140,9 @@ Unicode ReadUtf8(const Utf8 **p, const Utf8 *bound) {
         checkAndReplace(1);
         c = first & 0b00011111; // Getting header byte
         addAndIncr();
+        if (is_integer) {
+            return c;
+        }
         return c <= 0x7F ? ReplacementCharacter : c;
     }
     if ((first & type3_mask) == type3_lower_bound) {
@@ -140,8 +150,8 @@ Unicode ReadUtf8(const Utf8 **p, const Utf8 *bound) {
         c = first & 0b00001111;
         addAndIncr();
         addAndIncr();
-        if (c <= 0x7FF || (0xD800 <= c && c <= 0xDFFF) || (0xFDD0 <= c && c <= 0xFDEF) ||
-            c == 0xFFFE || c == 0xFFFF) {
+        if (!is_integer && (c <= 0x7FF || (0xD800 <= c && c <= 0xDFFF) || (0xFDD0 <= c && c <= 0xFDEF) ||
+            c == 0xFFFE || c == 0xFFFF)) {
             return ReplacementCharacter;
         }
         return c;
@@ -152,6 +162,9 @@ Unicode ReadUtf8(const Utf8 **p, const Utf8 *bound) {
         addAndIncr();
         addAndIncr();
         addAndIncr();
+        if (is_integer) {
+            return c;
+        }
         return c <= 0xFFFF ? ReplacementCharacter : c;
     }
     if ((first & type5_mask) == type5_lower_bound) {
@@ -161,6 +174,9 @@ Unicode ReadUtf8(const Utf8 **p, const Utf8 *bound) {
         addAndIncr();
         addAndIncr();
         addAndIncr();
+        if (is_integer) {
+            return c;
+        }
         return c <= 0x1FFFFF ? ReplacementCharacter : c;
     }
     if ((first & type6_mask) == type6_lower_bound) {
@@ -171,9 +187,35 @@ Unicode ReadUtf8(const Utf8 **p, const Utf8 *bound) {
         addAndIncr();
         addAndIncr();
         addAndIncr();
+        if (is_integer) {
+            return c;
+        }
         return c <= 0x3FFFFFF ? ReplacementCharacter : c;
     }
+    if (first == type7_lower_bound) {
+        checkAndReplace(6);
+        c = first & 0b00000000;
+        addAndIncr();
+        addAndIncr();
+        addAndIncr();
+        addAndIncr();
+        addAndIncr();
+        addAndIncr();
+        if (is_integer) {
+            return c;
+        }
+        return c <= 0x7FFFFFF ? ReplacementCharacter : c;
+    }
     return ReplacementCharacter;
+}
+
+
+Unicode ReadUtf8(const Utf8 **p, const Utf8 *bound) {
+    return ReadUtf8Helper(p, bound, false);
+}
+
+Unicode ReadUtf8Integer(const Utf8 **p, const Utf8 *bound) {
+    return ReadUtf8Helper(p, bound, true);
 }
 
 const Utf8 *PreviousUtf8(const Utf8 *p, const Utf8 *bound) {
@@ -240,14 +282,25 @@ Utf8 *WriteUtf8(Utf8 *p, Unicode c, Utf8 *bound) {
         *p = (c >> 24) | 0b11111000;
         return p + 5;
     }
-    checkBounds(6);
-    p[5] = body_lower_bound | (body_inv_mask & c);
-    p[4] = body_lower_bound | (body_inv_mask & (c >> 6));
-    p[3] = body_lower_bound | (body_inv_mask & (c >> 12));
-    p[2] = body_lower_bound | (body_inv_mask & (c >> 18));
-    p[1] = body_lower_bound | (body_inv_mask & (c >> 24));
-    *p = (c >> 30) | 0b11111100;
-    return p + 6;
+    if (c <= 0x7FFFFFFF) {
+        checkBounds(6);
+        p[5] = body_lower_bound | (body_inv_mask & c);
+        p[4] = body_lower_bound | (body_inv_mask & (c >> 6));
+        p[3] = body_lower_bound | (body_inv_mask & (c >> 12));
+        p[2] = body_lower_bound | (body_inv_mask & (c >> 18));
+        p[1] = body_lower_bound | (body_inv_mask & (c >> 24));
+        *p = (c >> 30) | 0b11111100;
+        return p + 6;
+    }
+    checkBounds(7);
+    p[6] = body_lower_bound | (body_inv_mask & c);
+    p[5] = body_lower_bound | (body_inv_mask & (c >> 6));
+    p[4] = body_lower_bound | (body_inv_mask & (c >> 12));
+    p[3] = body_lower_bound | (body_inv_mask & (c >> 18));
+    p[2] = body_lower_bound | (body_inv_mask & (c >> 24));
+    p[1] = body_lower_bound | (body_inv_mask & (c >> 30));
+    *p = (c >> 36) | 0b11111110;
+    return p + 7;
 }
 
 Unicode ReadUtf16(const Utf16 **p, const Utf16 *bound) {
@@ -294,7 +347,7 @@ Utf16 *WriteUtf16(Utf16 *p, Unicode c, Utf16 *bound) {
     return p + 2;
 }
 
-Unicode GetUtf8(const Utf8 *p, const Utf8 *bound) {
+inline Unicode GetUtf8Helper(const Utf8 *p, const Utf8 *bound, bool is_integer) {
     const Utf8 *ptr = p;
     if (bound && ptr >= bound) {
         return 0;
@@ -324,6 +377,9 @@ Unicode GetUtf8(const Utf8 *p, const Utf8 *bound) {
         checkAndReplaceG(2);
         c = first & 0b00011111; // Getting header byte
         addAndIncrG();
+        if (is_integer) {
+            return c;
+        }
         return c <= 0x7F ? ReplacementCharacter : c;
     }
     if ((first & type3_mask) == type3_lower_bound) {
@@ -331,8 +387,8 @@ Unicode GetUtf8(const Utf8 *p, const Utf8 *bound) {
         c = first & 0b00001111;
         addAndIncrG();
         addAndIncrG();
-        if (c <= 0x7FF || (0xD800 <= c && c <= 0xDFFF) || (0xFDD0 <= c && c <= 0xFDEF) ||
-            c == 0xFFFE || c == 0xFFFF) {
+        if (!is_integer && (c <= 0x7FF || (0xD800 <= c && c <= 0xDFFF) || (0xFDD0 <= c && c <= 0xFDEF) ||
+            c == 0xFFFE || c == 0xFFFF)) {
             return ReplacementCharacter;
         }
         return c;
@@ -343,6 +399,9 @@ Unicode GetUtf8(const Utf8 *p, const Utf8 *bound) {
         addAndIncrG();
         addAndIncrG();
         addAndIncrG();
+        if (is_integer) {
+            return c;
+        }
         return c <= 0xFFFF ? ReplacementCharacter : c;
     }
     if ((first & type5_mask) == type5_lower_bound) {
@@ -352,6 +411,9 @@ Unicode GetUtf8(const Utf8 *p, const Utf8 *bound) {
         addAndIncrG();
         addAndIncrG();
         addAndIncrG();
+        if (is_integer) {
+            return c;
+        }
         return c <= 0x1FFFFF ? ReplacementCharacter : c;
     }
     if ((first & type6_mask) == type6_lower_bound) {
@@ -362,9 +424,34 @@ Unicode GetUtf8(const Utf8 *p, const Utf8 *bound) {
         addAndIncrG();
         addAndIncrG();
         addAndIncrG();
+        if (is_integer) {
+            return c;
+        }
         return c <= 0x3FFFFFF ? ReplacementCharacter : c;
     }
+    if ((first & type7_mask) == type7_lower_bound) {
+        checkAndReplaceG(7);
+        c = first & 0b00000000;
+        addAndIncrG();
+        addAndIncrG();
+        addAndIncrG();
+        addAndIncrG();
+        addAndIncrG();
+        addAndIncrG();
+        if (is_integer) {
+            return c;
+        }
+        return c <= 0x7FFFFFFFF ? ReplacementCharacter : c;
+    }
     return ReplacementCharacter;
+}
+
+Unicode GetUtf8(const Utf8 *p, const Utf8 *bound) {
+    return GetUtf8Helper(p, bound, false);
+}
+
+Unicode GetUtf8Integer(const Utf8 *p, const Utf8 *bound) {
+    return GetUtf8Helper(p, bound, true);
 }
 
 Unicode GetUtf16(const Utf16 *p, const Utf16 *bound) {
