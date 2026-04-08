@@ -7,7 +7,6 @@
 #include "parser_types.h"
 #include "spdlog/spdlog.h"
 #include "types.h"
-#include <cctype>
 #include <cstdint>
 #include <limits>
 
@@ -41,20 +40,6 @@ class HtmlParser {
         valid = parse(buffer.data(), buffer.size()) && (words.size() > 0 || titleWords.size() > 0);
         if (!valid) {
             min_shingles_hash = 0;
-        }
-        for (auto &word : titleWords) {
-            std::transform(word.begin(), word.end(), word.begin(),
-                           [](unsigned char c) { return std::tolower(c); });
-        }
-        for (auto &word : words) {
-            std::transform(word.begin(), word.end(), word.begin(),
-                           [](unsigned char c) { return std::tolower(c); });
-        }
-        for (auto &link : links) {
-            for (auto &word : link.anchorText) {
-                std::transform(word.begin(), word.end(), word.begin(),
-                               [](unsigned char c) { return std::tolower(c); });
-            }
         }
     }
 
