@@ -14,7 +14,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="$SCRIPT_DIR/build"
 PORT="${1:-8080}"
-ROOT_DIR="${2:-$SCRIPT_DIR}"
+INDEX_LOC="../storage/working/index/"
 OUTPUT_FILE="${3:-$SCRIPT_DIR/query_output.txt}"
 
 mkdir -p "$BUILD_DIR"
@@ -23,4 +23,4 @@ cd "$BUILD_DIR"
 cmake ..
 make query -j4
 
-"$BUILD_DIR/query" --port "$PORT" --rootdirectory "$ROOT_DIR" > "$OUTPUT_FILE" 2>&1
+"$BUILD_DIR/query" --port "$PORT" --indexlocation "$INDEX_LOC" > "$OUTPUT_FILE" 2>&1

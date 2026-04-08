@@ -89,7 +89,7 @@ bool read_request_line(int talk_socket, Self::string &request_line) {
 
 // This is mostly just a temporary solution so I can test
 // TODO: should probably make this more robust
-Self::vector<Self::string> get_index_chunk_files(const Self::string &root_directory) {
+Self::vector<Self::string> get_index_chunk_files(const Self::string &index_location_path) {
     Self::vector<Self::string> paths;
     Self::vector<Self::string> tiers({"S_tier", "A_tier", "B_tier", "C_tier", "D_tier"});
 
@@ -97,7 +97,7 @@ Self::vector<Self::string> get_index_chunk_files(const Self::string &root_direct
         for (size_t num = 0;; num++) {
             // I'm guessing we're not supposed to use std::to_string but who knows
             Self::string dir_path =
-                root_directory + "/storage/test/index/" + tier + "/" + std::to_string(num) + "/";
+                index_location_path + tier + "/" + std::to_string(num) + "/";
             SPDLOG_INFO("[main] scanning index directory={} for chunk files", dir_path.cstr());
             DIR *dir = opendir(dir_path.cstr());
             if (!dir) {

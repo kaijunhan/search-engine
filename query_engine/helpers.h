@@ -21,7 +21,7 @@ std::optional<Self::string> decode_query_value(const Self::vector<SearchQuery> &
 Self::string build_response_body(const size_t total_matches,
                                  Self::vector<Self::UniquePtr<RankedDocument>> &&results);
 
-Self::vector<Self::string> get_index_chunk_files(const Self::string &root_directory);
+Self::vector<Self::string> get_index_chunk_files(const Self::string &index_location_path);
 
 int HexLiteralCharacter(char c);
 
