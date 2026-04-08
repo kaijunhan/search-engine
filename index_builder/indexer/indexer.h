@@ -39,7 +39,6 @@ class IndexChunkWriter {
      */
     void write(const Self::string &folder);
 
-    // void reset();
 
   private:
     struct AccumulatedLinkData {

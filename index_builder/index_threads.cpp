@@ -105,7 +105,8 @@ WriteResult CheckpointManager::write(uint8_t tid, ParsedHTMLDataView &view) {
     assert(tid < num_index_threads); // TODO: just for testing comment out when actually running indexer in prod
 
     // size_t tier_idx = static_cast<size_t>(view.data.getLinkTier());
-    size_t tier_idx = tid; // TODO: comment out when running in prof obviously we will use getLinkTier for this 
+    // size_t tier_idx = tid; // TODO: comment out when running in prod obviously we will use getLinkTier for this 
+    size_t tier_idx = 0; // TODO: comment out when running in prod this is used when testing concurrent writing 
 
     auto &chunk_writer = writers[tier_idx];
 

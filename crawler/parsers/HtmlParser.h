@@ -12,22 +12,22 @@ class HtmlParser {
 
   public:
     bool valid;
+    bool valid_base;
+    uint64_t min_shingles_hash;
     size_t original_html_size;
     Self::vector<Self::string> words, titleWords;
     Self::vector<Link> links;
     Self::vector<Self::string> description; // TODO: parse this
     Self::string base;
-    // uint64_t min_shingles_hash;
-    bool valid_base;
 
-    HtmlParser() : valid(false) {}
+    HtmlParser() : valid(false), min_shingles_hash(0) {}
 
     // NOTE: we only parse if:
     // - its a valid title (ASCII only words)
     // - title length is < UINT8_MAX
     // - all words < UINT8_MAX
     HtmlParser(const Self::string &buffer)
-        : valid(false), original_html_size(buffer.size()), valid_base(false) {
+        : valid(false), original_html_size(buffer.size()), valid_base(false), min_shingles_hash(0) {
         words.reserve(buffer.size() / 8);
         titleWords.reserve(32);
         // NOTE: we must init all the vectors before we can call parse
