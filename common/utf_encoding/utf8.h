@@ -173,6 +173,8 @@ size_t IndicatedLength(const Utf8 *p);
 
 Unicode ReadUtf8(const Utf8 **p, const Utf8 *bound = nullptr);
 
+Unicode ReadUtf8Integer(const Utf8 **p, const Utf8 *bound = nullptr);
+
 // Scan backward for the first PREVIOUS byte which could
 // be the start of a UTF-8 character.  If bound != null,
 // bound points to the first (leftmost) valid byte.
@@ -215,6 +217,7 @@ Utf16 *WriteUtf16(Utf16 *p, Unicode c, Utf16 *bound = nullptr);
 // Wrappers that read the character but don't advance the pointer.
 
 Unicode GetUtf8(const Utf8 *p, const Utf8 *bound = nullptr);
+Unicode GetUtf8Integer(const Utf8 *p, const Utf8 *bound = nullptr);
 Unicode GetUtf16(const Utf16 *p, const Utf16 *bound = nullptr);
 
 // Wrappers that advance the pointer but throw away the value.
