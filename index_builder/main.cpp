@@ -44,13 +44,17 @@ int main(int argc, char *argv[]) {
     }
 
     const auto read_folder = result["read"].as<std::string>();
-    const auto write_arg = result["write"].as<std::string>();
+    const auto write_folder = result["write"].as<std::string>();
 
     // assert that the read and write folders do not have trailing '/'
     assert(!read_folder.empty() && read_folder.back() != '/');
-    assert(!write_arg.empty() && write_arg.back() != '/');
+    assert(!write_folder.empty() && write_folder.back() != '/');
+    assert(read_folder != write_folder);
 
-    const auto write_folder = write_arg + index_subfolder;
+    if (read_folder == write_folder) {
+        throw std::runtime_error("[main] read_folder filepath cannot be the same as write_folder. try again.");
+    }
+
     const auto num_links_per_chunk = result["number"].as<uint32_t>();
     const auto num_chunks = result["chunks"].as<uint16_t>();
 

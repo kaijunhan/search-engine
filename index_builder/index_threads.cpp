@@ -106,10 +106,9 @@ WriteResult CheckpointManager::write(uint8_t tid, ParsedHTMLDataView &view) {
                                      // indexer in prod
 
     // size_t tier_idx = static_cast<size_t>(view.data.getLinkTier());
-    // size_t tier_idx = tid; // TODO: comment out when running in prod obviously we will use
+    size_t tier_idx = tid; // TODO: comment out when running in prod obviously we will use
     // getLinkTier for this
-    size_t tier_idx =
-        0; // TODO: comment out when running in prod this is used when testing concurrent writing
+    // size_t tier_idx = /0; // TODO: comment out when running in prod this is used when testig concurrent writing
 
     auto &chunk_writer = writers[tier_idx];
 

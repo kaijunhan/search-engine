@@ -12,7 +12,6 @@ constexpr double force_save_percentage =
     0.5;                             // chunk must be at least half full in order to force save
 constexpr auto bloom_size = 1280000; // TODO: not fixed constant -> some scalar of num_indexed
 constexpr auto bloom_fp_rate = 0.025;
-inline const std::string index_subfolder = "/index";
 
 struct IndexConfig {
     const uint32_t num_links_per_chunk;
