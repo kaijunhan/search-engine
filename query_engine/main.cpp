@@ -72,6 +72,7 @@ int main(int argc, char **argv) {
         root_directory.popBack();
     }
 
+    //TODO: Change get_index_chunk_files() implementation to take input from cxxopts
     index_locations = get_index_chunk_files(root_directory);
     shard_endpoints =
         parse_shard_endpoints(Self::string(result["shards"].as<std::string>().c_str()));
