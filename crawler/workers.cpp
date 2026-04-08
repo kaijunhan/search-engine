@@ -1,7 +1,6 @@
 #include "workers.h"
 #include "LinuxGet.h"
 #include "XMLParser.h"
-#include "epoll_crawler.h"
 #include "link_data.h"
 #include "link_payload.h"
 #include "lock.h"
@@ -15,8 +14,6 @@
 #include <spdlog/spdlog.h>
 #include <sys/socket.h>
 #include <unistd.h>
-
-Self::Mutex mut;
 
 void *workerThread(void *arg) {
     auto *state = reinterpret_cast<ThreadArgs *>(arg);
@@ -139,9 +136,6 @@ void *workerThread(void *arg) {
             if (!parser.valid) [[unlikely]] {
                 continue;
             }
-            mut.lock();
-            std::cout << parser << "\n\n";
-            mut.unlock();
 
             SPDLOG_INFO("[thread {}] parsed {} links from html [{}]", tid, parser.links.size(),
                         curr.link.link.cstr());
