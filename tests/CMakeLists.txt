@@ -17,6 +17,7 @@ add_executable(test_robots test_robots.cpp)
 add_executable(test_hashset test_hashset.cpp)
 add_executable(test_indexer test_indexer.cpp)
 add_executable(test_indexer_concurrent test_indexer_concurrent.cpp)
+add_executable(test_utf8 test_utf8.cpp)
 
 target_link_libraries(test_disk_queue PRIVATE common disk_queue)
 target_link_libraries(test_disk_queue_recovery PRIVATE common disk_queue)
@@ -35,6 +36,7 @@ target_link_libraries(test_robots PRIVATE common crawler_lib)
 target_link_libraries(test_hashset PRIVATE common hashing_structures)
 target_link_libraries(test_indexer PRIVATE common index_lib)
 target_link_libraries(test_indexer_concurrent PRIVATE common index_lib)
+target_link_libraries(test_utf8 PRIVATE common)
 
 
 foreach(target ${TEST_TARGETS})

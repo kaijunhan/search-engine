@@ -17,6 +17,7 @@ class HtmlParser {
     Self::vector<Link> links;
     Self::vector<Self::string> description; // TODO: parse this
     Self::string base;
+    // uint64_t min_shingles_hash;
     bool valid_base;
 
     HtmlParser() : valid(false) {}

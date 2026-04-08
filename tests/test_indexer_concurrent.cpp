@@ -95,9 +95,9 @@ class Test {
         /*
         TODO: we know that all threads are pushing into a single tier (10 chunk limit with 3 links per chunk)
 
-        therefore to test we will save 30 parsedhtmldata objects from each bucket into a std::unordered_map 
+        therefore to test we will save 30 parsedhtmldata objects from each bucket into a std::unordered_map (so total 30 * num_tiers ParsedHTMLData Objects)
 
-        and then as we parse through each of the 
+        now read each chunk from disk, making sure that the links.dat, anchor_text.dat and dict.dat match the ParsedHTMLData object for that link 
         */
 
         std::cout << kAnsiGreen << "!!! ALL TESTS PASSED!!!" << kAnsiReset << std::endl;

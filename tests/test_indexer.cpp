@@ -169,18 +169,18 @@ class Test {
         config.printTestConfig();
         ExpectedChunkState expected_state;
         buildExpectedChunkState(expected_state);
-
-        verifyDictionaryFile(test_case, expected_state.dictionary);
-        std::cout << "[testOneBucketOneChunk] verified dict.dat!" << std::endl;
-        verifyAnchorDictionaryFile(
-                         test_case, expected_state);
-        std::cout << "[testOneBucketOneChunk] verified anchor_text.dat!" << std::endl;
+        
         verifyLinksFile(test_case, expected_state);
         std::cout << "[testOneBucketOneChunk] verified links.dat!" << std::endl;
         verifyBloomFile(test_case, expected_state);
         std::cout << "[testOneBucketOneChunk] verified bloom.dat!" << std::endl;
         verifyReadIndicesFile(test_case, expected_state);
         std::cout << "[testOneBucketOneChunk] verified read_indices.dat!" << std::endl;
+        verifyDictionaryFile(test_case, expected_state.dictionary);
+        std::cout << "[testOneBucketOneChunk] verified dict.dat!" << std::endl;
+        verifyAnchorDictionaryFile(
+                         test_case, expected_state);
+        std::cout << "[testOneBucketOneChunk] verified anchor_text.dat!" << std::endl;
 
         std::cout << kAnsiGreen << "testOneBucketOneChunk passed for bucket id: "
                   << std::to_string(test_case.bucket_id) << "!" << kAnsiReset << std::endl << std::endl;

@@ -81,7 +81,7 @@ const Unicode ReplacementCharacter = 0xfffd;
 // NOT PART OF THIS ASSIGNMENT
 //
 // To use Utf8 encoding for arbitrary 32-bit numbers, not text, extend the format
-// to 7 bytes (36 bits) and skip the checks for characters that present security risks.
+// to 7 bytes (36 bits) and skip the checks for characters that present security risks.  
 
 //
 // UTF-16 Format
