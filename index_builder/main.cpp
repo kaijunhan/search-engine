@@ -14,7 +14,7 @@
 using namespace std;
 using namespace Self;
 
-// ./index -r "../storage/test/crawler" -w "../storage/test" -n 2 -c 15
+// ./index -r "../storage/working/crawler" -w "../storage/working" -n 100 -c 15
 
 /**
  * REQUIRES: read folder path and write folder path are specified and these folder paths do not have

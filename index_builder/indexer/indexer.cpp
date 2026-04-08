@@ -59,6 +59,7 @@ bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object) {
     doc_ends.insertDocEnd(num_tokens++, doc_num);
 
     // Process outgoing links to update their incoming link counts and anchor text
+    
     for (const auto &outgoing_link : parsed_object.links) {
         if (!addAnchorText(outgoing_link, curr_link)) {
             num_links_to_page[outgoing_link.URL]++;

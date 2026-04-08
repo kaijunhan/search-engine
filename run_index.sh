@@ -2,8 +2,8 @@
 
 set -e
 
-READ_PATH="../storage/test/crawler"
-WRITE_PATH="../storage/test"
+READ_PATH="../storage/working/crawler"
+WRITE_PATH="../storage/working"
 LINKS_PER_CHUNK=100
 NUM_CHUNKS=15
 
@@ -47,4 +47,4 @@ while [[ $# -gt 0 ]]; do
 done
 
 cd "$(dirname "$0")/build"
-./index_builder/index -r "$READ_PATH" -w "$WRITE_PATH" -n "$LINKS_PER_CHUNK" -c "$NUM_CHUNKS"
+./index -r "$READ_PATH" -w "$WRITE_PATH" -n "$LINKS_PER_CHUNK" -c "$NUM_CHUNKS" 

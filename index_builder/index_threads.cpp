@@ -132,6 +132,7 @@ WriteResult CheckpointManager::write(uint8_t tid, ParsedHTMLDataView &view) {
     writer_bloom.insert(view.data.link);
 
     // index writer insert
+    // std::cout << view << std::endl;
     auto success = index_writer.insert(std::move(view));
     if (!success) [[unlikely]] {
         SPDLOG_ERROR("[index_threads - IndexChunkWriter]: failed to index [{}]",
