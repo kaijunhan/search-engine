@@ -30,3 +30,16 @@ constexpr float RELEVANCE_WEIGHT = 0.4;
 // shared
 constexpr float ROBOTS_WEIGHT = 50;
 constexpr float SITEMAP_WEIGHT = 100;
+
+// weights for BM25 scoring
+constexpr float k = 1.5;
+constexpr float b = 0.75;
+
+// weights for dynamic ranking
+constexpr float DISTANCE_SCORE_WEIGHT = 0.4;
+constexpr float EXACT_PHRASE_WEIGHT = 25;
+constexpr float IN_ORDER_WEIGHT = 15;
+
+// weights for total scoring
+constexpr float STATIC_WEIGHT = 0.3;
+constexpr float DYNAMIC_WEIGHT = 0.9;
