@@ -10,6 +10,11 @@
 
 constexpr uint32_t MAX_RESULTS = 100;
 
+struct SearchQuery {
+	Self::string key;
+	Self::string value;
+};
+
 struct SharedState {
     const Self::string *query = nullptr;
     const Self::vector<Self::string> *chunk_paths = nullptr;
@@ -30,10 +35,31 @@ struct RequestThreadArgs {
     const Self::vector<Self::string> *chunk_paths;
 };
 
+struct RemoteRankedResult {
+    Self::string url;
+    uint32_t score = 0;
+};
+
+struct LocalRankedResults {
+    size_t total_matches = 0;
+    Self::vector<Self::UniquePtr<RankedDocument>> ranked_results;
+};
+
+struct ShardTask {
+    Self::string endpoint;
+    Self::string query;
+    size_t top_k = MAX_RESULTS;
+    bool ok = false;
+    size_t total_matches = 0;
+    Self::vector<RemoteRankedResult> results;
+};
+
 void *worker_thread(void *arg);
 
 extern Self::vector<Self::string> index_locations;
+extern Self::vector<Self::string> shard_endpoints;
+extern bool distributed_query_mode;
 
 Self::vector<Self::string> get_index_chunk_files(const Self::string &root_directory);
 
-void *handle_request(void *arg);
+void *handle_request_thread(void *arg);

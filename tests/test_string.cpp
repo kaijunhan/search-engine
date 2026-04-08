@@ -298,6 +298,54 @@ void testFindFirstOfNotFound() {
     std::cout << "testFindFirstOfNotFound passed\n";
 }
 
+void testFindFirstNotOfStringBasic() {
+    Self::string s("aaab");
+    Self::string chars("a");
+    assert(s.find_first_not_of(chars) == 3);
+    std::cout << "testFindFirstNotOfStringBasic passed\n";
+}
+
+void testFindFirstNotOfCStringBasic() {
+    Self::string s("   hello");
+    assert(s.find_first_not_of(" ") == 3);
+    std::cout << "testFindFirstNotOfCStringBasic passed\n";
+}
+
+void testFindFirstNotOfAllMatch() {
+    Self::string s("aaaa");
+    assert(s.find_first_not_of("a") == Self::string::npos);
+    std::cout << "testFindFirstNotOfAllMatch passed\n";
+}
+
+void testFindFirstNotOfEmptyCharset() {
+    Self::string s("abc");
+    Self::string empty;
+    assert(s.find_first_not_of(empty) == 0);
+    assert(s.find_first_not_of("") == 0);
+    std::cout << "testFindFirstNotOfEmptyCharset passed\n";
+}
+
+void testFindFirstNotOfWithPos() {
+    Self::string s("aaab");
+    assert(s.find_first_not_of("a", 2) == 3);
+    assert(s.find_first_not_of("ab", 2) == Self::string::npos);
+    std::cout << "testFindFirstNotOfWithPos passed\n";
+}
+
+void testFindFirstNotOfOnEmptyString() {
+    Self::string s;
+    assert(s.find_first_not_of("a") == Self::string::npos);
+    assert(s.find_first_not_of("") == Self::string::npos);
+    std::cout << "testFindFirstNotOfOnEmptyString passed\n";
+}
+
+void testFindFirstNotOfPosOutOfRange() {
+    Self::string s("abc");
+    assert(s.find_first_not_of("a", s.size()) == Self::string::npos);
+    assert(s.find_first_not_of("a", s.size() + 5) == Self::string::npos);
+    std::cout << "testFindFirstNotOfPosOutOfRange passed\n";
+}
+
 // -----------------------------------------------------------------------
 // RFind Tests
 // -----------------------------------------------------------------------
@@ -567,6 +615,13 @@ int main() {
     testFindFirstOf();
     testFindFirstOfCString();
     testFindFirstOfNotFound();
+    testFindFirstNotOfStringBasic();
+    testFindFirstNotOfCStringBasic();
+    testFindFirstNotOfAllMatch();
+    testFindFirstNotOfEmptyCharset();
+    testFindFirstNotOfWithPos();
+    testFindFirstNotOfOnEmptyString();
+    testFindFirstNotOfPosOutOfRange();
 
     // RFind
     testReverseFindString();

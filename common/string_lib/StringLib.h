@@ -273,6 +273,41 @@ namespace Self {
         // EFFECTS: Returns whether *this is lexigraphically less or equal to other
         bool operator>=(const string &other) const { return (other < *this || other == *this); }
 
+        size_t find_first_not_of(const string &str, size_t pos = 0) const {
+            for (size_t i = pos; i < _size; ++i) {
+                bool found = false;
+                for (size_t j = 0; j < str._size; ++j) {
+                    if (arr[i] == str.arr[j]) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    return i;
+                }
+            }
+
+            return npos;
+        }
+
+        size_t find_first_not_of(const char *s, size_t pos = 0) const {
+            assert(s);
+            for (size_t i = pos; i < _size; ++i) {
+                bool found = false;
+                for (size_t curr = 0; s[curr] != '\0'; ++curr) {
+                    if (arr[i] == s[curr]) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    return i;
+                }
+            }
+
+            return npos;
+        }
+
       private:
         size_t find(const char *s, size_t len, size_t pos) const {
             if (pos > _size || len > _size - pos) {
@@ -445,6 +480,8 @@ namespace Self {
         }
 
         bool empty() { return _size == 0; }
+
+        bool empty() const { return _size == 0; }
 
         void reserve(size_t new_capacity) {
             if (new_capacity > _capacity) {
