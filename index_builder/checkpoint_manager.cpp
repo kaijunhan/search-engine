@@ -353,11 +353,12 @@ void CheckpointManager::printStats() {
         total_links_this_run += tier_this_run;
         total_links_all_time += tier_all_time;
 
-        SPDLOG_INFO("  [{}] chunks flushed: {:>3} (total){}  buffered: {:>6}  "
-                    "total_links_this_run: {} total_links_in_tier: {:>8} (total)",
-                    tier_folders[i].cstr(), writer.curr_chunk_num,
-                    writer.was_force_saved ? " (last partial)" : "              ", buffered, tier_this_run,
-                    tier_all_time);
+        SPDLOG_INFO(
+            "  [{}] chunks flushed: {:>3} (total){}  buffered: {:>6}  "
+            "   total_links_this_run: {:>8} (this run)     total_links_in_tier: {:>8} (all time)",
+            tier_folders[i].cstr(), writer.curr_chunk_num,
+            writer.was_force_saved ? " (last partial)" : "               ", buffered, tier_this_run,
+            tier_all_time);
     }
 
     SPDLOG_INFO("  --- Totals ---");

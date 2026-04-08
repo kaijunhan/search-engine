@@ -18,10 +18,13 @@ char *PostingList::WritePostingList(char *buffer, char *bufferEnd, const Posting
 }
 
 void PostingList::insertPost(WordPosition pos, DocumentNumber curr_doc) {
-    const auto prev = posts.empty() ? 0 : posts.back().delta;
-    assert(pos - prev <= UINT32_MAX);
     bool first_post = posts.empty();
-    posts.pushBack(Post{static_cast<uint32_t>(pos - prev)});
+    const WordPosition delta = has_prev ? (pos - prev_pos) : pos;
+    assert(delta <= UINT32_MAX);
+    posts.pushBack(Post{delta});
+    prev_pos = pos;
+    has_prev = true;
+
     if (first_post || prev_doc < curr_doc) {
         num_doc_occurrences++;
         prev_doc = curr_doc;
@@ -37,9 +40,11 @@ void DocEndPostingList::insertDocEnd(WordPosition pos, DocumentNumber curr_doc) 
 }
 
 void AnchorTextPostingList::insertPost(WordPosition pos, uint8_t freq) {
-    const auto prev = posts.empty() ? 0 : posts.back().delta;
-    assert(pos - prev <= UINT32_MAX);
-    posts.pushBack({static_cast<uint32_t>(pos - prev), freq});
+    const WordPosition delta = has_prev ? (pos - prev_pos) : pos;
+    assert(delta <= UINT32_MAX);
+    posts.emplaceBack(delta, freq);
+    prev_pos = pos;
+    has_prev = true;
 }
 
 PostingList PostingList::ReadPostingList(const char *buffer) {

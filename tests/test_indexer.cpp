@@ -109,11 +109,14 @@ class Test {
         std::unordered_map<std::string, Self::vector<uint32_t>> posting_list;
         std::unordered_map<std::string, uint32_t> doc_occurrences;
         std::unordered_map<std::string, uint32_t> last_doc_seen;
+        std::unordered_map<std::string, uint32_t> last_pos_seen;
     };
 
     struct ExpectedAnchorPostingState {
         Self::vector<uint32_t> deltas;
         Self::vector<uint8_t> log_counts;
+        uint32_t last_pos_seen = 0;
+        bool has_last_pos_seen = false;
     };
 
     struct ExpectedLinkEntry {
@@ -228,9 +231,11 @@ class Test {
     void testInsertPost(ExpectedDictionaryState &expected_state, uint32_t pos, uint32_t doc_num,
                         const std::string &word) {
         auto &posts = expected_state.posting_list[word];
-        const auto prev = posts.empty() ? 0 : posts.back();
-        assert(pos - prev <= UINT32_MAX);
-        posts.pushBack((pos - prev));
+        auto [pos_it, inserted_pos] = expected_state.last_pos_seen.emplace(word, pos);
+        const uint32_t delta = inserted_pos ? pos : (pos - pos_it->second);
+        assert(delta <= UINT32_MAX);
+        posts.pushBack(delta);
+        pos_it->second = pos;
 
         auto [it, inserted] = expected_state.last_doc_seen.emplace(word, doc_num);
         if (inserted || it->second != doc_num) {
@@ -242,10 +247,12 @@ class Test {
     void testInsertAnchorPost(ExpectedChunkState &expected_state, uint32_t pos, uint8_t log_count,
                               const std::string &word) {
         auto &posts = expected_state.anchor_posting_list[word];
-        const auto prev = posts.deltas.empty() ? 0 : posts.deltas.back();
-        assert(pos - prev <= UINT32_MAX);
-        posts.deltas.pushBack(pos - prev);
+        const uint32_t delta = posts.has_last_pos_seen ? (pos - posts.last_pos_seen) : pos;
+        assert(delta <= UINT32_MAX);
+        posts.deltas.pushBack(delta);
         posts.log_counts.pushBack(log_count);
+        posts.last_pos_seen = pos;
+        posts.has_last_pos_seen = true;
     }
 
     void testInsertDocEnd(Self::vector<DocEndPost> &doc_ends, uint32_t pos, uint32_t doc_num,
