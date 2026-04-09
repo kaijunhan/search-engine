@@ -1,8 +1,6 @@
 #pragma once
 
-#include "../crawler/config.h"
 #include "StringLib.h"
-#include "types.h"
 #include <cstdint>
 #include <spdlog/spdlog.h>
 #include <sys/stat.h>

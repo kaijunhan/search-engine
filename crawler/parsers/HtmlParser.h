@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../config.h"
 #include "Common.h"
 #include "HtmlTags.h"
 #include "StringLib.h"
@@ -15,8 +16,9 @@ class HtmlParser {
   public:
     bool valid;
     bool valid_base;
+    uint32_t num_header_tags;
     uint64_t min_shingles_hash;
-    size_t original_html_size;
+    uint64_t original_html_size;
     Self::vector<Self::string> words, titleWords;
     Self::vector<Link> links;
     Self::vector<Self::string> description; // TODO: parse this
@@ -25,19 +27,24 @@ class HtmlParser {
     static constexpr auto num_random_samples = 200;
     static constexpr auto shingle_size = 7;
 
-    HtmlParser() : valid(false), min_shingles_hash(0) {}
+    HtmlParser()
+        : valid(false), valid_base(false), num_header_tags(0), min_shingles_hash(0),
+          original_html_size(0) {}
 
     // NOTE: we only parse if:
     // - its a valid title (ASCII only words)
     // - title length is < UINT8_MAX
     // - all words < UINT8_MAX
-    HtmlParser(const Self::string &buffer)
-        : valid(false), original_html_size(buffer.size()), valid_base(false),
-          min_shingles_hash(std::numeric_limits<size_t>::max()) {
+    // ALSO: links > MAX_URL_LENGTH_ALLOWED are not considered
+    HtmlParser(const Self::string &buffer, size_t min_words_for_valid = min_number_words_in_html)
+        : valid(false), valid_base(false), num_header_tags(0),
+          min_shingles_hash(std::numeric_limits<size_t>::max()), original_html_size(buffer.size()) {
         words.reserve(buffer.size() / 8);
         titleWords.reserve(32);
         // NOTE: we must init all the vectors before we can call parse
-        valid = parse(buffer.data(), buffer.size()) && (words.size() > 0 || titleWords.size() > 0);
+        valid = parse(buffer.data(), buffer.size()) &&
+                (words.size() > 0 || titleWords.size() > 0) &&
+                (titleWords.size() + words.size() >= min_words_for_valid);
         if (!valid) {
             min_shingles_hash = 0;
         }
@@ -91,14 +98,22 @@ class HtmlParser {
             auto &curr_vec = in_title ? titleWords : words;
             if (prev_word_token == start - 1 && !curr_vec.empty()) {
                 curr_vec.back().append(start, end - start);
-                if (in_link && url_detected)
+                if (curr_vec.back().size() > UINT8_MAX) {
+                    return false;
+                }
+                if (in_link && url_detected) {
                     links.back().anchorText.back().append(start, end - start);
+                    if (links.back().anchorText.back().size() > UINT8_MAX) {
+                        return false;
+                    }
+                }
             } else {
                 curr_vec.emplaceBack(start, end - start);
                 if (in_link && url_detected)
                     links.back().anchorText.emplaceBack(start, end - start);
             }
             prev_word_token = end - 1;
+            return true;
         };
 
 #define returnPtrIfEnd(c)                                                                          \
@@ -107,7 +122,7 @@ class HtmlParser {
 
 #define checkWordLen(start, end)                                                                   \
     {                                                                                              \
-        if (end - start >= UINT8_MAX) [[unlikely]] {                                               \
+        if (end - start > UINT8_MAX) [[unlikely]] {                                                \
             return false;                                                                          \
         }                                                                                          \
     }
@@ -169,6 +184,9 @@ class HtmlParser {
                     case DesiredAction::Title:
                         in_title = true;
                         break;
+                    case DesiredAction::Header:
+                        num_header_tags++;
+                        [[fallthrough]]; // discard rest of header token
                     case DesiredAction::Discard:
                         while (p < end && *p != '>') {
                             ++p;
@@ -183,7 +201,9 @@ class HtmlParser {
                         --start;
                         advToWordEnd(p);
                         checkWordLen(start, p);
-                        handlePreviousWord(start, p);
+                        if (!handlePreviousWord(start, p)) {
+                            return false;
+                        }
                         break;
                     }
                 } else { // closing tag
@@ -214,7 +234,9 @@ class HtmlParser {
                         start -= 2;
                         advToWordEnd(p);
                         checkWordLen(start, p);
-                        handlePreviousWord(start, p);
+                        if (!handlePreviousWord(start, p)) {
+                            return false;
+                        }
                         break;
                     default:
                         break;
@@ -266,6 +288,7 @@ class HtmlParser {
                         base = Self::string(url_start, url_end - url_start);
                         ParsedUrl b(base);
                         if (b.valid) {
+                            assert(base.startsWith("https://"));
                             valid_base = true;
                             if (base[base.size() - 1] != '/') {
                                 base.pushBack('/');
@@ -273,19 +296,22 @@ class HtmlParser {
                         }
                     } else {
                         if (hasService(url_start, url_end)) {
-                            if (isPredictedHttps(url_start, url_end)) {
+                            if ((url_end - url_start) <= MAX_URL_LENGTH_ALLOWED &&
+                                isPredictedHttps(url_start, url_end)) {
                                 url_detected = true;
                                 links.emplaceBack(Self::string(url_start, url_end - url_start));
                             }
                         } else if (valid_base && !base.empty()) {
-                            url_detected = true;
                             if (*url_start == '/') {
                                 ++url_start;
                             }
-                            SPDLOG_DEBUG(
-                                "Relative link: [{}]",
-                                (base + Self::string(url_start, url_end - url_start)).cstr());
-                            links.emplaceBack(base + Self::string(url_start, url_end - url_start));
+                            Self::string full = base + Self::string(url_start, url_end - url_start);
+                            if (full.size() > MAX_URL_LENGTH_ALLOWED) {
+                                continue;
+                            }
+                            url_detected = true;
+                            SPDLOG_DEBUG("Relative link: [{}]", full.cstr());
+                            links.emplaceBack(std::move(full));
                         }
                     }
                 } else {
@@ -293,7 +319,7 @@ class HtmlParser {
                 }
             } else {
                 if (in_title) {
-                    if (!advToWordEndValid(p) || p - token_start >= UINT8_MAX) [[unlikely]] {
+                    if (!advToWordEndValid(p) || p - token_start > UINT8_MAX) [[unlikely]] {
                         return false;
                     }
 
@@ -306,8 +332,10 @@ class HtmlParser {
                     checkWordLen(token_start, p);
                     words.emplaceBack(token_start, p - token_start);
                 }
-                if (in_link && url_detected)
+                if (in_link && url_detected) {
+                    checkWordLen(token_start, p);
                     links.back().anchorText.emplaceBack(token_start, p - token_start);
+                }
                 prev_word_token = p - 1;
             }
         }

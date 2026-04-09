@@ -261,7 +261,9 @@ WorkerAction CheckpointManager::addParsedPage(HtmlParser &&parser, StoredLink &&
     if (num_words == 0) {
         return WorkerAction::Continue;
     }
-    const auto index = strHash(discovered_link.link) % num_disc_buckets;
+
+    // we have bucket index by min_shingles -> easier to keep track on indexing side later on
+    const auto index = parser.min_shingles_hash % num_disc_buckets;
 
     ParsedHTMLData disk_output = {
         .data = std::move(discovered_link),

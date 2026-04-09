@@ -17,7 +17,7 @@
 /*
 Handles reading & writing to disk in ascending chunks
 */
-template <typename T, typename SizeType = uint16_t>
+template <typename T, typename SizeType = uint8_t>
     requires DiskData<T, SizeType> // has read, write, dataEncoding
 class DiskQueue {
   public:
@@ -269,7 +269,7 @@ void DiskQueue<T, SizeType>::push(const T &data, bool reclaim_mmap) {
     const uint32_t total = sizeof(SizeType) + static_cast<uint32_t>(size);
     const uint32_t end_offset = end_chunk_header->data.first();
 
-    if (end_offset + total + sizeof(SizeType) > FILESIZE) {
+    if (end_offset + total > FILESIZE) {
         createFile(metadata->num_created);
         metadata->num_created++; // committing write, without this the newly created last chunk may
                                  // get deleted
@@ -280,7 +280,9 @@ void DiskQueue<T, SizeType>::push(const T &data, bool reclaim_mmap) {
         return push(data);
     }
     memcpy(end_chunk + end_offset, &size, sizeof(SizeType));
-    data.write(end_chunk + end_offset + sizeof(SizeType), end_chunk + FILESIZE);
+    const auto start = end_chunk + end_offset + sizeof(SizeType);
+    assert(size == data.encodingSize());
+    data.write(start, start + size);
     ++_size;
 
     // committing write

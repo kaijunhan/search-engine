@@ -238,9 +238,7 @@ void IPCWorker::onWritable(int fd) {
                 mod(fd, EPOLLRDHUP);
                 return;
             }
-            uint16_t network_size = htons(peer.size);
-            int n = send(fd, reinterpret_cast<char *>(&network_size) + peer.bytes,
-                         sizeof(uint16_t) - peer.bytes, MSG_NOSIGNAL);
+            int n = send(fd, &peer.size, sizeof(uint8_t), MSG_NOSIGNAL);
             if (n < 0) {
                 if (errno == EAGAIN) {
                     return;
@@ -255,8 +253,7 @@ void IPCWorker::onWritable(int fd) {
                 drop(fd);
                 return;
             }
-            peer.bytes += n;
-            if (peer.bytes == sizeof(uint16_t)) {
+            if (n == sizeof(uint8_t)) {
                 peer.bytes = 0;
                 peer.send_state = SendState::SendingData;
             }
@@ -396,8 +393,8 @@ void IPCWorker::clearSendTrigger() {
 
 void IPCWorker::pullNextLink(int index) {
     auto &peer = peer_connections[index];
-    peer.size = selection_queues.serializeRemoteFirstLink(index, peer.buffer,
-                                                          peer.buffer + sizeof(peer.buffer));
+    peer.size = selection_queues.serializeOneRemoteLink(index, peer.buffer,
+                                                        peer.buffer + sizeof(peer.buffer));
     if (peer.size == 0) {
         peer.resetSend();
     }
@@ -417,7 +414,7 @@ void IPCWorker::readIncomingLinks(int fd) {
         case ReadState::ReadingSize: {
             int n =
                 recv(fd, reinterpret_cast<char *>(&connection.current_size) + connection.bytes_read,
-                     sizeof(uint16_t) - connection.bytes_read, 0);
+                     sizeof(uint8_t) - connection.bytes_read, 0);
             if (n < 0) {
                 if (errno == EAGAIN) {
                     return;
@@ -433,13 +430,10 @@ void IPCWorker::readIncomingLinks(int fd) {
                 return;
             }
             connection.bytes_read += n;
-            if (connection.bytes_read == sizeof(uint16_t)) {
-                connection.current_size = ntohs(connection.current_size);
+            if (connection.bytes_read == sizeof(uint8_t)) {
                 SPDLOG_DEBUG("[IPCWorker] read size {} from fd={}", connection.current_size, fd);
                 connection.bytes_read = 0;
-
-                if (connection.current_size == 0 ||
-                    connection.current_size > sizeof(connection.buffer)) {
+                if (connection.current_size == 0) {
                     SPDLOG_ERROR(
                         "[IPCWorker] invalid frame size {} on fd={}, dropping inbound connection",
                         connection.current_size, fd);
@@ -469,6 +463,7 @@ void IPCWorker::readIncomingLinks(int fd) {
             if (connection.bytes_read == connection.current_size) {
                 auto link = DiscoveredLink::read(connection.buffer,
                                                  connection.buffer + connection.current_size);
+                assert(link.link.startsWith("https://"));
                 SPDLOG_DEBUG("[IPCWorker] read link [{}] from fd={}", link.link.data(), fd);
                 if (link.getLinkTier() != LinkTierList::Discard) {
                     frontier_store.insert(link);

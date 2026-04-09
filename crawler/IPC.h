@@ -4,6 +4,8 @@
 #include "epoll.h"
 #include "frontier_store.h"
 #include "selection_queues.h"
+#include <limits>
+#include <sys/types.h>
 
 enum class PeerState { Disconnected, Connecting, Connected, Self };
 
@@ -13,12 +15,12 @@ enum class ReadState { ReadingSize, ReadingData };
 
 struct PeerConnection {
     int fd;
-    uint16_t bytes;
-    uint16_t size;
+    uint8_t bytes;
+    uint8_t size;
     uint32_t num_links_left;
     PeerState state;
     SendState send_state;
-    char buffer[2048]; // stores serialized DiscoveredLink
+    char buffer[std::numeric_limits<uint8_t>::max()]; // stores serialized DiscoveredLink
 
     void reset();
 
@@ -27,7 +29,7 @@ struct PeerConnection {
 
 struct InboundConnection {
     ReadState read_state;
-    uint16_t current_size;
+    uint8_t current_size;
     int bytes_read;
     char buffer[2048];
 };

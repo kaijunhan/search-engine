@@ -5,16 +5,19 @@
 #include "checkpoint_manager.h"
 #include "config.h"
 #include "disk_queue_viewer.h"
+#include "index_config.h"
 #include "index_threads.h"
 #include "index_types.h"
 #include "indexer.h"
-#include "index_config.h"
+#include "link_data.h"
+#include "lock.h"
 #include "parsed_html_data.h"
 #include "types.h"
 
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <cxxopts.hpp>
@@ -44,10 +47,6 @@ namespace {
             key.append(words[i].data(), words[i].size());
         }
         return key;
-    }
-
-    Self::string decodeStoredLink(const Self::string &stripped_link) {
-        return LinkCodec::read(stripped_link.cstr(), static_cast<uint16_t>(stripped_link.size()));
     }
 
     std::string toStdString(const Self::string &value) { return std::string(value.cstr()); }
@@ -314,7 +313,8 @@ class Test {
                 const uint32_t doc_num = num_links_in_chunk + 1;
                 const Self::string current_link(parsed_html.data.getLink());
                 indexed_links.pushBack(current_link);
-                expected_state.bloom_links.pushBack(current_link);
+                expected_state.bloom_links.pushBack(
+                    Self::string(parsed_html.data.link.data(), parsed_html.data.link.size()));
 
                 for (auto &title_word : parsed_html.titleWords) {
                     testInsertPost(expected_state.dictionary, num_tokens++, doc_num,
@@ -346,8 +346,10 @@ class Test {
                 }
 
                 auto &link_data = accumulated_data[current_link];
-                link_data.static_ranking.packed.set_dist_from_seed(
-                    parsed_html.data.data->dist_from_seed());
+                IndexedLink tmp;
+                calculateStaticRank(parsed_html, tmp);
+                link_data.static_ranking = std::move(tmp.data);
+
                 link_data.title.reserve(parsed_html.titleWords.size());
                 for (const auto &title_word : parsed_html.titleWords) {
                     link_data.title.pushBack(Self::string(title_word));
@@ -384,7 +386,7 @@ class Test {
             data->value.static_ranking.num_incoming_links = num_links_to_page[toStdString(link)];
 
             ExpectedLinkEntry expected_link;
-            expected_link.link = decodeStoredLink(link);
+            expected_link.link = link;
             expected_link.static_ranking = data->value.static_ranking;
             expected_link.title_words = data->value.title;
             expected_link.description_words = data->value.description;
@@ -466,6 +468,11 @@ class Test {
             assert(pl.getNumDocOccurrences() == expected_state.doc_occurrences.at(word));
 
             for (size_t i = 0; i < correct_posts.size(); i++) {
+                if (blob_vec[i].delta != correct_posts[i]) {
+                    std::cerr << "Mismatch on word: '" << word << "' at post index " << i
+                              << ". Actual delta: " << blob_vec[i].delta
+                              << ", Expected delta: " << correct_posts[i] << std::endl;
+                }
                 assert(blob_vec[i].delta == correct_posts[i] && "delta does not match");
             }
         }
@@ -607,9 +614,9 @@ class Test {
             const char *entry_end = buffer.data() + offsets[i + 1];
             assert(entry < entry_end);
 
-            uint16_t indexed_link_size = 0;
-            std::memcpy(&indexed_link_size, entry, sizeof(uint16_t));
-            entry += sizeof(uint16_t);
+            uint8_t indexed_link_size = 0;
+            std::memcpy(&indexed_link_size, entry, sizeof(uint8_t));
+            entry += sizeof(uint8_t);
             assert(entry + indexed_link_size <= entry_end);
 
             ParsedLinkEntry parsed_entry;
@@ -626,6 +633,7 @@ class Test {
             uint8_t description_word_count = *reinterpret_cast<const uint8_t *>(entry++);
             for (uint8_t j = 0; j < description_word_count; ++j) {
                 uint8_t word_len = *reinterpret_cast<const uint8_t *>(entry++);
+                std::cout << "WORD_LEN :" << word_len << std::endl;
                 parsed_entry.description_words.pushBack(Self::string(entry, word_len));
                 entry += word_len;
             }
@@ -641,14 +649,11 @@ class Test {
         assert(actual.packed.dist_from_seed() == expected.packed.dist_from_seed());
         assert(actual.packed.has_robots_file() == expected.packed.has_robots_file());
         assert(actual.packed.has_sitemap_file() == expected.packed.has_sitemap_file());
-        assert(actual.packed.dist_from_seed() == expected.packed.dist_from_seed());
-        assert(actual.packed.has_robots_file() == expected.packed.has_robots_file());
-        assert(actual.packed.has_sitemap_file() ==
-               expected.packed.has_sitemap_file());
         assert(actual.desc_length == expected.desc_length);
         assert(actual.title_length == expected.title_length);
         assert(actual.num_incoming_links == expected.num_incoming_links);
         assert(actual.num_outgoing_links == expected.num_outgoing_links);
+        assert(actual.num_header_tags == expected.num_header_tags);
         assert(actual.HTML_to_words_ratio == expected.HTML_to_words_ratio);
         assert(actual.unique_to_total_words_ratio == expected.unique_to_total_words_ratio);
         assert(actual.two_shingle_score == expected.two_shingle_score);
@@ -672,7 +677,6 @@ class Test {
         for (size_t i = 0; i < expected_state.links.size(); ++i) {
             const auto &actual = actual_links[i];
             const auto &expected = expected_state.links[i];
-
             assert(actual.link.link == expected.link);
             assertStaticRankingEqual(actual.link.data, expected.static_ranking);
             assertStringVectorsEqual(actual.title_words, expected.title_words);
@@ -683,9 +687,8 @@ class Test {
     void verifyBloomFile(const BucketChunkTestCase &test_case,
                          const ExpectedChunkState &expected_state) {
         const auto filepath = testGetBloomFilePath(config.write_folder, test_case.tier_name, 0);
-        Bloomfilter bloom(
-            filepath, bloom_size); // TODO: verify this num_obj here, idk
-                                                          // where it even writes out in the test
+        Bloomfilter bloom(filepath, bloom_size); // TODO: verify this num_obj here, idk
+                                                 // where it even writes out in the test
         assert(bloom.count() == expected_state.bloom_links.size());
         for (const auto &link : expected_state.bloom_links) {
             assert(bloom.contains(link));
@@ -714,11 +717,11 @@ class Test {
             const auto &actual = actual_indices[i];
             const auto &expected = expected_state.read_indices[i];
             std::cout << "      {From file: [file_num: " << std::setw(3) << actual.file_num
-              << ", file_index: " << std::setw(3) << actual.file_index
-              << "]; Expected: [file_num: " << std::setw(3) << expected.file_num
-              << ", file_index: " << std::setw(3) << expected.file_index
-              << "]}" << std::endl;
-              
+                      << ", file_index: " << std::setw(3) << actual.file_index
+                      << "]; Expected: [file_num: " << std::setw(3) << expected.file_num
+                      << ", file_index: " << std::setw(3) << expected.file_index << "]}"
+                      << std::endl;
+
             assert(actual.file_num == expected.file_num);
             assert(actual.file_index == expected.file_index);
 

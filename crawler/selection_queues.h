@@ -98,7 +98,7 @@ class SelectionQueues {
         return remote_buckets[target].queue.size();
     }
 
-    uint16_t serializeRemoteFirstLink(uint32_t target, char *buffer, const char *end) {
+    uint8_t serializeOneRemoteLink(uint32_t target, char *buffer, const char *end) {
         Self::LockGuard guard(remote_buckets[target].mut);
         if (remote_buckets[target].queue.size() == 0) {
             return 0; // nothing to serialize

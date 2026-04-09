@@ -42,10 +42,12 @@ inline bool insertSeedListLinks(const Self::string &seed_list, FrontierStore &fr
             ++cur;
         if (cur > token_start) {
             Self::string url(token_start, cur - token_start);
-            auto link_data = DiscoveredLink{{0}, url};
-            frontier_store.insert(link_data, LinkTierList::S_tier);
-            bloom_filter.insert(link_data.link);
-            count++;
+            if (url.size() <= MAX_URL_LENGTH_ALLOWED) {
+                auto link_data = DiscoveredLink{{0}, url};
+                frontier_store.insert(link_data, LinkTierList::S_tier);
+                bloom_filter.insert(link_data.link);
+                count++;
+            }
         }
     }
     munmap(data, filesize);

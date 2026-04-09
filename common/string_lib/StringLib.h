@@ -522,6 +522,13 @@ namespace Self {
 
         void clear() { resize(0); }
 
+        bool startsWith(const Self::string &str) const {
+            if (_size < str.size()) {
+                return false;
+            }
+            return memcmp(arr, str.arr, str.size()) == 0;
+        }
+
       private:
         size_t _size;
         size_t _capacity;

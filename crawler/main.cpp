@@ -246,8 +246,6 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    SPDLOG_INFO("[main] all threads spawned, entering wait loop");
-
     int signal_epoll = epoll_create1(EPOLL_CLOEXEC);
     epoll_event ev{};
     ev.events = EPOLLIN;
@@ -257,6 +255,7 @@ int main(int argc, char *argv[]) {
     epoll_ctl(signal_epoll, EPOLL_CTL_ADD, shutdown_fd, &ev);
 
     epoll_event fired[2];
+    SPDLOG_INFO("[main] all threads spawned, entering wait loop");
     while (true) {
         int n = epoll_wait(signal_epoll, fired, 2, -1);
         bool should_shutdown = false;

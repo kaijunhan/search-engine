@@ -647,12 +647,15 @@ void EpollCrawler::queueResults(int fd, InFlightRequest &req, EncodingType enc_t
         auto robots = Self::UniquePtr<RobotsTxt>(new RobotsTxt(
             reinterpret_cast<const Utf8 *>(req.response_body.data()), req.response_body.size()));
         for (const auto &sm : robots->sitemap) {
-            if (sm.size() == 0) [[unlikely]] {
+            if (sm.size() == 0 || sm.size() > MAX_URL_LENGTH_ALLOWED) [[unlikely]] {
                 continue;
             }
             if (sm[0] == '/') [[unlikely]] {
                 // assume relative link
-                const auto sm_link = req.url.service + '/' + req.url.host + sm;
+                const auto sm_link = "https://" + req.url.host + sm;
+                if (sm_link.size() > MAX_URL_LENGTH_ALLOWED) {
+                    continue;
+                }
                 {
                     // add to store so we don't parse again next time
                     Self::LockGuard guard(shared_state.frontier_bloom_mutex);
@@ -662,7 +665,7 @@ void EpollCrawler::queueResults(int fd, InFlightRequest &req, EncodingType enc_t
                     shared_state.frontier_bloom_filter.insert(sm_link);
                 }
                 shared_state.selection_queues.insert(DiscoveredLink{{0}, sm_link});
-            } else {
+            } else if (sm.startsWith("https://")) {
                 {
                     Self::LockGuard guard(shared_state.frontier_bloom_mutex);
                     if (shared_state.frontier_bloom_filter.contains(sm)) {

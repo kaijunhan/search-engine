@@ -159,3 +159,82 @@ class CircularBuffer {
         back = _size;
     }
 };
+
+template <class T, size_t Capacity>
+class StackCircularBuffer {
+  public:
+    StackCircularBuffer() : start(0), end(0), _size(0) {}
+
+    void push(const T &val) {
+        if (_size == Capacity)
+            throw std::runtime_error("overflow");
+        data[end] = val;
+        end = (end + 1) % Capacity;
+        ++_size;
+    }
+
+    void pop() {
+        if (_size == 0) {
+            throw std::runtime_error("StackCircularBuffer underflow");
+        }
+        start = (start + 1) % Capacity;
+        --_size;
+    }
+
+    T &front() {
+        if (_size == 0) {
+            throw std::runtime_error("StackCircularBuffer is empty");
+        }
+        return data[start];
+    }
+
+    const T &front() const {
+        if (_size == 0) {
+            throw std::runtime_error("StackCircularBuffer is empty");
+        }
+        return data[start];
+    }
+
+    T &back() {
+        if (_size == 0) {
+            throw std::runtime_error("StackCircularBuffer is empty");
+        }
+        size_t idx = (end == 0 ? Capacity - 1 : end - 1);
+        return data[idx];
+    }
+
+    const T &back() const {
+        if (_size == 0) {
+            throw std::runtime_error("StackCircularBuffer is empty");
+        }
+        size_t idx = (end == 0 ? Capacity - 1 : end - 1);
+        return data[idx];
+    }
+
+    T &operator[](size_t index) {
+        if (index >= _size) {
+            throw std::out_of_range("StackCircularBuffer index out of range");
+        }
+        return data[(start + index) % Capacity];
+    }
+
+    const T &operator[](size_t index) const {
+        if (index >= _size) {
+            throw std::out_of_range("StackCircularBuffer index out of range");
+        }
+        return data[(start + index) % Capacity];
+    }
+
+    size_t size() const { return _size; }
+    bool empty() const { return _size == 0; }
+
+    void clear() {
+        start = 0;
+        end = 0;
+        _size = 0;
+    }
+
+  private:
+    std::array<T, Capacity> data;
+    uint32_t start, end, _size;
+};

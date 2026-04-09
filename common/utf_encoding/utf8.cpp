@@ -297,7 +297,7 @@ Utf8 *WriteUtf8(Utf8 *p, Unicode c, Utf8 *bound) {
     p[3] = body_lower_bound | (body_inv_mask & (c >> 18));
     p[2] = body_lower_bound | (body_inv_mask & (c >> 24));
     p[1] = body_lower_bound | (body_inv_mask & (c >> 30));
-    *p = (c >> 36) | 0b11111110;
+    *p = 0b11111110;
     return p + 7;
 }
 

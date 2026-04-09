@@ -2,9 +2,9 @@
 #include "Common.h"
 #include "GenericHashBlob.h"
 #include "HashTable.h"
-#include "hashset.h"
 #include "StringLib.h"
 #include "VectorLib.h"
+#include "hashset.h"
 #include "index_types.h"
 #include "parsed_html_data.h"
 #include "types.h"
@@ -31,10 +31,11 @@ IndexChunkWriter::IndexChunkWriter(uint32_t expected_num_links_per_chunk)
 
 IndexChunkWriter::~IndexChunkWriter() {}
 
-bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object, IndexedLink& link_info) {
+bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object, IndexedLink &link_info) {
     // creates a copy of link and pushes it into indexed_links vector
-    indexed_links.pushBack(parsed_object.data.getLink()); // uses full url since writeLinks expects full URL
-    const auto& curr_link = indexed_links.back(); 
+    indexed_links.pushBack(
+        parsed_object.data.getLink()); // uses full url since writeLinks expects full URL
+    const auto &curr_link = indexed_links.back();
 
     // get the number of words
     const auto num_words = parsed_object.titleWords.size() + parsed_object.words.size();
@@ -61,12 +62,12 @@ bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object, IndexedLink& l
 
     auto &entry = accumulated_data[curr_link];
 
-    // Create StaticRankingData for this page and store into accumulated_data 
+    // Create StaticRankingData for this page and store into accumulated_data
     entry.static_ranking = std::move(link_info.data);
 
-    // copy the title and description vectors - we cannot std::move because titlewords and description
-    // are string views and disk queue viewer will be destructed thereby rendering the string view
-    // invalid
+    // copy the title and description vectors - we cannot std::move because titlewords and
+    // description are string views and disk queue viewer will be destructed thereby rendering the
+    // string view invalid
     entry.title.reserve(parsed_object.titleWords.size());
     for (const auto &sv : parsed_object.titleWords) {
         entry.title.pushBack(Self::string(sv));
@@ -133,7 +134,7 @@ void IndexChunkWriter::writeLinks(const Self::string &folder) {
         data.static_ranking.num_incoming_links = num_links_to_page[link];
         fwrite(&byte_offset, sizeof(Fileoffset), 1, f);
         indexed_links_to_write.emplaceBack(std::move(data.static_ranking), std::move(link));
-        byte_offset += sizeof(uint16_t) + indexed_links_to_write.back().encodingSize() +
+        byte_offset += sizeof(uint8_t) + indexed_links_to_write.back().encodingSize() +
                        strVecSize(data.title) + strVecSize(data.description);
     }
     fwrite(&byte_offset, sizeof(Fileoffset), 1, f);
@@ -152,9 +153,10 @@ void IndexChunkWriter::writeLinks(const Self::string &folder) {
     char buf[2048];
     for (size_t i = 0; i < indexed_links_to_write.size(); ++i) {
         auto &link_data = indexed_links_to_write[i];
-        const uint16_t size = link_data.encodingSize();
-        fwrite(&size, sizeof(uint16_t), 1, f);
-        uint16_t written = link_data.write(buf, buf + sizeof(buf));
+        const auto size = link_data.encodingSize();
+        assert(size <= UINT8_MAX);
+        fwrite(&size, sizeof(size), 1, f);
+        auto written = link_data.write(buf, buf + sizeof(buf));
         assert(written > 0);
         fwrite(buf, sizeof(char), written, f);
         writeStrVec(accumulated_data[link_data.link].title);

@@ -2,7 +2,7 @@
 
 #include "BloomFilter.h"
 #include "StringLib.h"
-#include "circular_buffer.h"
+#include "config.h"
 #include "index_config.h"
 #include "indexer/indexer.h"
 #include "lock.h"

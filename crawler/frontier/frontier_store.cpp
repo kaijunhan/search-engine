@@ -51,6 +51,9 @@ FrontierStore::FrontierStore(const Self::string &path) : _size(0), folder(path) 
 }
 
 void FrontierStore::insert(const DiscoveredLink &data, LinkTierList tier) {
+    if (data.link.size() > MAX_URL_LENGTH_ALLOWED) [[unlikely]] {
+        return;
+    }
     const auto index = static_cast<int>(tier);
     Self::LockGuard guard(mutexes[index]);
     queues[index]->push(data);
@@ -58,6 +61,9 @@ void FrontierStore::insert(const DiscoveredLink &data, LinkTierList tier) {
 }
 
 void FrontierStore::insert(const DiscoveredLink &data) {
+    if (data.link.size() > MAX_URL_LENGTH_ALLOWED) [[unlikely]] {
+        return;
+    }
     const auto index = static_cast<int>(data.getLinkTier());
     Self::LockGuard guard(mutexes[index]);
     queues[index]->push(data);

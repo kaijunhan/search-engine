@@ -1,7 +1,10 @@
 #include "index_threads.h"
+#include "Common.h"
 #include "checkpoint_manager.h"
+#include "circular_buffer.h"
 #include "config.h"
 #include "disk_queue_viewer.h"
+#include "hashset.h"
 #include "index_config.h"
 #include "indexer.h"
 #include "lock.h"
@@ -56,6 +59,10 @@ void *CheckpointManager::indexThread(void *arg) {
                 break;
             }
             cm.read_indices[tid].file_index++; // increment the logical file offset
+            if (entry.value().titleWords.size() + entry.value().words.size() <
+                min_number_words_in_html) {
+                continue;
+            }
 
             const WriteResult result = cm.write(tid, entry.value());
 
@@ -97,49 +104,100 @@ void *CheckpointManager::indexThread(void *arg) {
                 └── dict.dat file
 */
 
-void calculateStaticRank(ParsedHTMLDataView &view, IndexedLink& link) {
-    link.data = StaticRankingData{};
-    auto& static_data = link.data;
-    static_data.packed = view.data.data->packed;
-    static_data.title_length = static_cast<uint8_t>(view.titleWords.size());
-    static_data.desc_length = static_cast<uint8_t>(view.description.size());
-    static_data.num_outgoing_links = static_cast<uint16_t>(view.links.size());
-
+void calculateStaticRank(ParsedHTMLDataView &view, IndexedLink &link) {
     const uint32_t body_words = static_cast<uint32_t>(view.words.size());
     const uint32_t title_words = static_cast<uint32_t>(view.titleWords.size());
     const uint32_t total_words = body_words + title_words;
 
-    if (total_words > 0) {
-        Self::HashSet<Self::string_view> unique_words(
-            [](const Self::string_view &a, const Self::string_view &b) { return a == b; },
-            [](const Self::string_view &key) { return strHash(key); }, 2048);
+    link.data = StaticRankingData{
+        .packed = view.data.data->packed,
+        .desc_length = static_cast<uint8_t>(body_words),
+        .title_length = static_cast<uint8_t>(title_words),
+        .num_incoming_links = 0,
+        .num_outgoing_links = 0,
+        .num_header_tags = view.num_header_tags,
+        .HTML_to_words_ratio = static_cast<float>(static_cast<double>(view.html_len) / total_words),
+        .unique_to_total_words_ratio = 0,
+        .two_shingle_score = 0,
+        .three_shingle_score = 0,
+    };
+    auto &static_data = link.data;
+    assert(total_words >= min_number_words_in_html);
 
-        for (const auto &word : view.titleWords) {
-            unique_words.insert(word);
-        }
-        for (const auto &word : view.words) {
-            unique_words.insert(word);
-        }
+    Self::HashSet<Self::string_view> unique_words(
+        [](const Self::string_view &a, const Self::string_view &b) { return a == b; },
+        [](const Self::string_view &key) { return strHash(key); }, 2048);
+    Self::HashSet<uint64_t> shingles([](const uint64_t a, const uint64_t b) { return a == b; },
+                                     [](const uint64_t key) { return key; },
+                                     (title_words == 0 ? 1 : title_words) * 2 * 1.5);
+    StackCircularBuffer<uint64_t, 3> sliding_window;
 
-        static_data.unique_to_total_words_ratio =
-            static_cast<float>(unique_words.size()) / static_cast<float>(total_words);
+    // assumes vec.size() >= 2
+    // calls callback() on every 2/3-shingles of vec & adds to unique_words
+    const auto processShinglesAndUniqueWords =
+        [&](const Self::vector<Self::string_view> &vec,
+            const std::function<void(uint64_t)> two_shingle_callback,
+            const std::function<void(uint64_t)> three_shingle_callback) {
+            unique_words.insert(vec[0]);
+            unique_words.insert(vec[1]);
+
+            sliding_window.push(strHash(vec[0]));
+            sliding_window.push(strHash(vec[1]));
+            for (auto i = 2; i < vec.size(); ++i) {
+                const auto &word = vec[i];
+                unique_words.insert(word);
+                sliding_window.push(strHash(word));
+
+                // get the 2-shingles hash
+                auto combined = sliding_window[0];
+                hash_combine(combined, sliding_window[1]);
+                two_shingle_callback(combined);
+
+                // get 3-shingles hash
+                hash_combine(combined, sliding_window[2]);
+                three_shingle_callback(combined);
+
+                sliding_window.pop();
+            }
+            // we missed the last 2-shingle hash
+            hash_combine(sliding_window[0], sliding_window[1]);
+            two_shingle_callback(sliding_window[0]);
+        };
+    if (view.titleWords.size() >= 2) {
+        processShinglesAndUniqueWords(
+            view.titleWords, [&](uint64_t shingle) { shingles.insert(shingle); },
+            [&](uint64_t shingle) { shingles.insert(shingle); });
     } else {
-        static_data.unique_to_total_words_ratio = 0.0f;
+        for (auto i = 0; i < view.titleWords.size(); ++i) {
+            unique_words.insert(view.titleWords[i]);
+        }
     }
+    sliding_window.clear();
+    // will always have min_number_words_in_html
+    processShinglesAndUniqueWords(
+        view.words,
+        [&](uint64_t shingle) {
+            if (shingles.contains(shingle)) {
+                static_data.two_shingle_score++;
+            }
+        },
+        [&](uint64_t shingle) {
+            if (shingles.contains(shingle)) {
+                static_data.three_shingle_score++;
+            }
+        });
 
-    // TODO: calculate this later 
-    static_data.HTML_to_words_ratio = 0.0f;
-    static_data.two_shingle_score = 0.0f;
-    static_data.three_shingle_score = 0.0f;
+    static_data.unique_to_total_words_ratio =
+        static_cast<float>(unique_words.size()) / static_cast<float>(total_words);
 }
 
-size_t getTierIdx(uint8_t tid, IndexedLink& link) {
+size_t getTierIdx(uint8_t tid, IndexedLink &link) {
     const LinkTierList tier = link.getLinkTier();
     // if (tier == LinkTierList::Discard) {
     //     SPDLOG_INFO("[index thread {}] discarding link [{}] when getting tier", tid,
     //                 link.link.cstr());
     //     return SIZE_MAX;
-    // } // TODO: uncomment out when not testing 
+    // } // TODO: uncomment out when not testing
     size_t tier_idx = static_cast<size_t>(tier);
     // tier_idx = 0; // TODO: comment this out when not testing test_indexer_concurrent
     tier_idx = tid; // TODO: comment this out when not running test_indexer
@@ -152,11 +210,12 @@ WriteResult CheckpointManager::write(uint8_t tid, ParsedHTMLDataView &view) {
     indexed_link.link = view.data.link;
     calculateStaticRank(view, indexed_link);
 
-    size_t tier_idx = getTierIdx(tid, indexed_link); 
-    if(tier_idx == SIZE_MAX) return WriteResult::NoFlush;
+    size_t tier_idx = getTierIdx(tid, indexed_link);
+    if (tier_idx == SIZE_MAX)
+        return WriteResult::NoFlush;
 
     auto &chunk_writer = writers[tier_idx];
-    
+
     // acquire mutex on chunk_writer
     Self::LockGuard guard(chunk_writer.mutex);
 

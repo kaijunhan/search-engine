@@ -11,6 +11,7 @@ Stores common types used everywhere in search engine
 #include <cassert>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <new>
 
 // with ~2000 words per page, a 100k index chunk will be 200M words, well within 4B
@@ -20,11 +21,13 @@ using Fileoffset = uint32_t; // index chunk size targetting to be 100-500MB << 4
 using DocumentNumber = uint32_t;
 
 constexpr auto L1CacheSize = std::hardware_destructive_interference_size;
-constexpr uint16_t HTTPS_LEN = 8; // https:// (8)
-constexpr uint16_t HTTP_LEN = 7;  // http:// (7)
+constexpr uint8_t HTTPS_LEN = 8; // https:// (8)
 
 constexpr auto MAX_DIST_ALLOWED = 10;
-constexpr auto MAX_URL_LENGTH_ALLOWED = 150;
+// NOTE: we depend on URL being less than UINT8_MAX - sizeof(StaticRankingData) elsewhere
+// -10 for buffer space in case of off by 1 errors anywhere -> ideally should never happen
+// but we have a lot of restrictions on link_size so its very possible something was missed
+constexpr auto MAX_URL_LENGTH_ALLOWED = std::numeric_limits<uint8_t>::max() - 28 - 10;
 // Note: We should probably only index links that aren't nested too deep in the web server's
 // directory
 constexpr auto MAX_NESTING_ALLOWED = 10;
@@ -185,7 +188,7 @@ class ParsedUrl {
     // we use this instead of 5 strings for single allocation (new/delete) speed
     ParsedUrl(const Self::string &url)
         : valid(false), buf(Self::UniquePtr<char[]>::make(url.size() + 1)) {
-        if (url.size() < HTTPS_LEN) {
+        if (url.size() < HTTPS_LEN || !url.startsWith("https://")) {
             return;
         }
         memcpy(buf.get(), url.cstr(), url.size() + 1);
@@ -194,7 +197,8 @@ class ParsedUrl {
 
     ParsedUrl(const Utf8 *url, size_t len)
         : valid(false), buf(Self::UniquePtr<char[]>::make(len + 1)) {
-        if (len < HTTPS_LEN) {
+        if (len < HTTPS_LEN ||
+            Self::string_view(reinterpret_cast<const char *>(url), HTTPS_LEN) != "https://") {
             return;
         }
         memcpy(buf.get(), url, len);
@@ -222,6 +226,7 @@ class ParsedUrl {
     bool parse(size_t url_len) {
         int prev = 0;
         int index = 0;
+
         // move to first ':'
         for (; buf[index] != '\0' && buf[index] != ':'; ++index) {
         };

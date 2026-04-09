@@ -1,4 +1,5 @@
 #include "HtmlParser.h"
+#include "VectorLib.h"
 #include "disk_queue.h"
 #include "disk_queue_viewer.h"
 #include "link_data.h"
@@ -29,9 +30,11 @@ makeParsedHTMLData(const Self::string &url, const Self::vector<Self::string> &ti
     // However, HtmlParser's constructor parses HTML, so we build a trivial
     // one and overwrite the fields after.
     const Self::string dummy("<html><head><title>x</title></head><body>y</body></html>");
+    auto tmp = HtmlParser(dummy);
+    tmp.valid = true;
     ParsedHTMLData co{
         .data = StoredLink{{1, false, false}, url},
-        .parsed_html_owned = HtmlParser(dummy),
+        .parsed_html_owned = std::move(tmp),
     };
 
     // Overwrite the parsed fields
@@ -640,9 +643,32 @@ void testLinkUrlEncoding() {
 
 void testHtmlParserIntegrationBasic() {
     Self::string html(
-        "<html><head><title>hello world</title><base href=\"https://base.org/\"></head>"
-        "<body><a href=\"https://example.com/page\">click me</a> some words here</body></html>");
-    HtmlParser hp(html);
+        "<html>\n"
+        "<head>\n"
+        "    <title>hello world</title>\n"
+        "    <base href=\"https://base.org/\">\n"
+        "    <meta charset=\"UTF-8\">\n"
+        "    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n"
+        "</head>\n"
+        "<body>\n"
+        "    <h1>Welcome to the test page</h1>\n"
+        "    <p>This is a <b>bold</b> paragraph with <i>italic</i> and <u>underlined</u> "
+        "text.</p>\n"
+        "    <div>\n"
+        "        <a href=\"https://example.com/page\">click me</a>\n"
+        "        <a href=\"http://another.com/\">another link</a>\n"
+        "    </div>\n"
+        "    <ul>\n"
+        "        <li>Item 1</li>\n"
+        "        <li>Item 2</li>\n"
+        "        <li>Item 3</li>\n"
+        "    </ul>\n"
+        "    <footer>Footer content here</footer>\n"
+        "    Some words here and more words to increase the length of the HTML.\n"
+        "    Even more text to ensure the parser has plenty to process.\n"
+        "</body>\n"
+        "</html>");
+    HtmlParser hp(html, 10);
     assert(hp.valid);
 
     ParsedHTMLData co{
@@ -725,23 +751,22 @@ void testHtmlParserIntegrationComprehensive() {
         "    </footer>\n"
         "</body>\n"
         "</html>");
-    HtmlParser hp(html);
+    HtmlParser hp(html, 10);
     assert(hp.valid);
 
     ParsedHTMLData co{
-        .data = StoredLink{{100, true, false}, "https://seed.com/comprehensive"},
+        .data = StoredLink{{63, true, false}, "https://seed.com/comprehensive"},
         .parsed_html_owned = hp,
     };
 
     uint32_t enc_size = co.encodingSize();
     char *buf = new char[65536]; // Use a large buffer
-    alignas(PreCrawlData) char *aligned_buf = buf;
 
-    uint32_t written = co.write(aligned_buf, aligned_buf + 65536);
+    uint32_t written = co.write(buf, buf + 65536);
     assert(written == enc_size);
     assert(written > 0);
 
-    ParsedHTMLDataView view = ParsedHTMLDataView::read(aligned_buf, aligned_buf + written);
+    ParsedHTMLDataView view = ParsedHTMLDataView::read(buf, buf + written);
 
     assert(view.titleWords.size() == hp.titleWords.size());
     for (size_t i = 0; i < hp.titleWords.size(); ++i) {
@@ -777,7 +802,7 @@ void testHtmlParserIntegrationComprehensive() {
     assert(view.base == Self::string_view(hp.base.data(), hp.base.size()));
 
     assert(view.data.data != nullptr);
-    assert(view.data.data->dist_from_seed() == 100);
+    assert(view.data.data->dist_from_seed() == 63);
     assert(view.data.data->has_robots_file() == true);
     assert(view.data.data->has_sitemap_file() == false);
     assert(view.data.link == Self::string_view("seed.com/comprehensive"));
@@ -809,24 +834,57 @@ static void rmTmpFolder(const string &folder) {
     rmdir(folder.c_str());
 }
 
-void testDiskQueueViewerRoundTrip() {
-    const string tmp = "/tmp/test_parsed_html_dqv";
+void testDiskQueueViewerRoundTrip(const std::string &tmp) {
     rmTmpFolder(tmp);
     mkdir(tmp.c_str(), 0755);
 
     // 1) Create HtmlParser objects with varying content
     Self::string html1(
         "<html><head><title>hello world</title><base href=\"https://base.org/\"></head>"
-        "<body><a href=\"https://example.com/page\">click me</a> some words here</body></html>");
+        "<body>"
+        "<a href=\"https://example.com/page\">click me</a> some words here. "
+        "Here is a list: <ul>"
+        "   <li>Item 1</li><li>Item 2</li><li>Item 3</li><li>Item 4</li><li>Item 5</li>"
+        "   <li>Item 6</li><li>Item 7</li><li>Item 8</li><li>Item 9</li><li>Item 10</li>"
+        "</ul>"
+        "Some more text to make this HTML longer. "
+        "Even more words to ensure the length exceeds 200 characters. "
+        "Adding a paragraph: <p>This is a paragraph with <b>bold</b> and <i>italic</i> text. "
+        "It also contains <a href=\"https://another-link.com\">another link</a> and more "
+        "content.</p>"
+        "</body></html>");
     Self::string html2("<html><head><title>complex page title here</title></head>"
-                       "<body><a href=\"https://link1.org/x\">anchor one</a>"
+                       "<body>"
+                       "<a href=\"https://link1.org/x\">anchor one</a>"
                        "<a href=\"https://link2.net/y\">anchor two</a>"
-                       " body words go here</body></html>");
-    Self::string html3("<html><head><title>third page</title>"
-                       "<base href=\"https://third-base.com/\"></head>"
-                       "<body>just some text for page three</body></html>");
+                       " body words go here. "
+                       "<div>"
+                       "<h1>"
+                       "<p>Paragraph one with some text. Paragraph two with more text. "
+                       "Here is a <a href=\"https://link3.com/z\">third link</a> for testing. </p>"
+                       "Let's add a list: <ol>"
+                       "<li>Alpha</li><li>Beta</li><li>Gamma</li><li>Delta</li><li>Epsilon</li>"
+                       "</ol>"
+                       "</h1>"
+                       "</div>"
+                       "Extra words to ensure the HTML is long enough for the test. "
+                       "More and more filler content to exceed 200 characters.</body></html>");
+    Self::string html3(
+        "<html><head><title>third page</title>"
+        "<base href=\"https://third-base.com/\"></head>"
+        "<body>"
+        "just some text for page three. "
+        "Adding more content: <section>"
+        "<h1>Section Title</h1>"
+        "<p>Section paragraph with enough words to make this HTML string long enough. "
+        "Including a <a href=\"https://third-link.com\">third link</a> and some "
+        "<em>emphasized</em> text.</p>"
+        "</section>"
+        "<h2>    subheading    </h2>"
+        "<h4>    subheading    </h4>"
+        "Some trailing words to ensure the length is sufficient for the parser.</body></html>");
 
-    HtmlParser hp1(html1), hp2(html2), hp3(html3);
+    HtmlParser hp1(html1, 10), hp2(html2, 10), hp3(html3, 10);
     assert(hp1.valid && hp2.valid && hp3.valid);
 
     ParsedHTMLData co1{.data = StoredLink{{3, true, false}, "https://seed.com/p1"},
@@ -857,11 +915,12 @@ void testDiskQueueViewerRoundTrip() {
     };
 
     auto compare = [&](const ParsedHTMLDataView &v, const HtmlParser &hp, uint8_t dist, bool robots,
-                       bool sitemap, const Self::string &url) {
+                       bool sitemap, uint32_t num_header_tags, const Self::string &url) {
         assert(v.data.data != nullptr);
         assert(v.data.data->dist_from_seed() == dist);
         assert(v.data.data->has_robots_file() == robots);
         assert(v.data.data->has_sitemap_file() == sitemap);
+        assert(v.num_header_tags == num_header_tags);
         assert(v.data.link == stripScheme(url));
         assert(v.min_shingles_hash == hp.min_shingles_hash);
 
@@ -895,15 +954,15 @@ void testDiskQueueViewerRoundTrip() {
     // 4) Compare each DiskQueueViewer entry against its original HtmlParser
     auto e1 = viewer.getNext();
     assert(e1.has_value());
-    compare(e1.value(), hp1, 3, true, false, Self::string("https://seed.com/p1"));
+    compare(e1.value(), hp1, 3, true, false, 0, Self::string("https://seed.com/p1"));
 
     auto e2 = viewer.getNext();
     assert(e2.has_value());
-    compare(e2.value(), hp2, 7, false, true, Self::string("https://seed.com/p2"));
+    compare(e2.value(), hp2, 7, false, true, 1, Self::string("https://seed.com/p2"));
 
     auto e3 = viewer.getNext();
     assert(e3.has_value());
-    compare(e3.value(), hp3, 42, true, true, Self::string("https://seed.com/p3"));
+    compare(e3.value(), hp3, 42, true, true, 3, Self::string("https://seed.com/p3"));
 
     assert(!viewer.getNext().has_value());
 
@@ -913,10 +972,143 @@ void testDiskQueueViewerRoundTrip() {
 }
 
 // -----------------------------------------------------------------------
+// DiskQueue -> DiskQueueViewer multi-chunk test
+// Pushes enough ParsedHTMLData objects to force DiskQueue to write multiple files (chunks).
+// Verifies round-trip correctness for all entries.
+// -----------------------------------------------------------------------
+void testDiskQueueViewerMultiChunk(const std::string &tmp) {
+    rmTmpFolder(tmp);
+
+    // Use a large HTML string to ensure each entry is big
+    std::string base_html =
+        "<html><head><title>Big Test Page</title><base href=\"https://base.org/\"></head>"
+        "<body>"
+        "<a href=\"https://example.com/page\">click me</a> some words here. "
+        "Here is a list: <ul>"
+        "   <li>Item 1</li><li>Item 2</li><li>Item 3</li><li>Item 4</li><li>Item 5</li>"
+        "   <li>Item 6</li><li>Item 7</li><li>Item 8</li><li>Item 9</li><li>Item 10</li>"
+        "</ul>"
+        "Some more text to make this HTML longer. "
+        "Even more words to ensure the length exceeds 200 characters. "
+        "Adding a paragraph: <p>This is a paragraph with <b>bold</b> and <i>italic</i> text. "
+        "It also contains <a href=\"https://another-link.com\">another link</a> and more "
+        "content.</p>"
+        "</body></html>";
+
+    // Estimate how many entries are needed to exceed one chunk (file)
+    // DiskQueue chunk size is typically 1MB, but may be smaller in tests; use 150 entries for
+    // safety
+    const int num_entries = 1000;
+    std::vector<HtmlParser> parsers;
+    std::vector<ParsedHTMLData> entries;
+    for (int i = 0; i < num_entries; ++i) {
+        // Make each HTML unique by adding the index
+        Self::string html(base_html + std::to_string(i));
+        parsers.emplace_back(html, 10);
+        assert(parsers.back().valid);
+        entries.push_back(ParsedHTMLData{
+            .data = StoredLink{{static_cast<uint8_t>(i % 64), (i % 2) == 0, (i % 3) == 0},
+                               "https://seed.com/p" + std::to_string(i) + std::to_string(i)},
+            .parsed_html_owned = parsers.back()});
+    }
+    // try with various diskQueue sizes
+    for (int i = 3; i < 20; ++i) {
+        mkdir(tmp.c_str(), 0755);
+        // Push all entries into DiskQueue
+        {
+            DiskQueue<ParsedHTMLData, uint32_t> q(Self::string(tmp.c_str()), base_html.size() * i);
+            for (const auto &entry : entries) {
+                q.push(entry);
+            }
+        }
+
+        // Read back all entries via DiskQueueViewer (iterate all chunk files)
+        Self::vector<ParsedHTMLDataView> views;
+        std::vector<std::unique_ptr<DiskQueueViewer<ParsedHTMLDataView, uint32_t>>> viewers;
+        int chunk_idx = 0;
+        while (true) {
+            std::string chunk_path = tmp + "/chunk_" + (chunk_idx < 10 ? "00000" : "0000") +
+                                     std::to_string(chunk_idx) + ".dat";
+            FILE *f = fopen(chunk_path.c_str(), "rb");
+            if (!f)
+                break;
+            fclose(f);
+            viewers.emplace_back(std::make_unique<DiskQueueViewer<ParsedHTMLDataView, uint32_t>>(
+                Self::string(chunk_path.c_str())));
+            auto &viewer = *viewers.back();
+            while (true) {
+                auto v = viewer.getNext();
+                if (!v.has_value())
+                    break;
+                views.emplaceBack(std::move(v.value()));
+            }
+            ++chunk_idx;
+        }
+        assert((int)views.size() == num_entries);
+
+        // Compare all fields for each entry
+        for (int i = 0; i < num_entries; ++i) {
+            const auto &v = views[i];
+            const auto &hp = parsers[i];
+            const auto &orig = entries[i];
+            // Check link fields
+            auto stripScheme = [](const Self::string &url) -> Self::string_view {
+                if (url.size() >= 8 && memcmp(url.data(), "https://", 8) == 0)
+                    return Self::string_view(url.data() + 8, url.size() - 8);
+                if (url.size() >= 7 && memcmp(url.data(), "http://", 7) == 0)
+                    return Self::string_view(url.data() + 7, url.size() - 7);
+                return Self::string_view(url.data(), url.size());
+            };
+            assert(v.data.data != nullptr);
+            assert(v.data.data->dist_from_seed() == orig.data.data.dist_from_seed());
+            assert(v.data.data->has_robots_file() == orig.data.data.has_robots_file());
+            assert(v.data.data->has_sitemap_file() == orig.data.data.has_sitemap_file());
+            assert(v.data.link == stripScheme(orig.data.link));
+            assert(v.min_shingles_hash == hp.min_shingles_hash);
+
+            assert(v.titleWords.size() == hp.titleWords.size());
+            for (size_t j = 0; j < hp.titleWords.size(); ++j)
+                assert(v.titleWords[j] ==
+                       Self::string_view(hp.titleWords[j].data(), hp.titleWords[j].size()));
+
+            assert(v.description.size() == hp.description.size());
+            for (size_t j = 0; j < hp.description.size(); ++j)
+                assert(v.description[j] ==
+                       Self::string_view(hp.description[j].data(), hp.description[j].size()));
+
+            assert(v.links.size() == hp.links.size());
+            for (size_t j = 0; j < hp.links.size(); ++j) {
+                assert(v.links[j].URL == stripScheme(hp.links[j].URL));
+                assert(v.links[j].anchorText.size() == hp.links[j].anchorText.size());
+                for (size_t k = 0; k < hp.links[j].anchorText.size(); ++k)
+                    assert(v.links[j].anchorText[k] ==
+                           Self::string_view(hp.links[j].anchorText[k].data(),
+                                             hp.links[j].anchorText[k].size()));
+            }
+
+            assert(v.words.size() == hp.words.size());
+            for (size_t j = 0; j < hp.words.size(); ++j)
+                assert(v.words[j] == Self::string_view(hp.words[j].data(), hp.words[j].size()));
+
+            assert(v.base == Self::string_view(hp.base.data(), hp.base.size()));
+        }
+        rmTmpFolder(tmp);
+    }
+    rmTmpFolder(tmp);
+    cout << "testDiskQueueViewerMultiChunk passed\n";
+}
+
+// -----------------------------------------------------------------------
 // main
 // -----------------------------------------------------------------------
 
-int main() {
+int main(int argc, char **argv) {
+    // Allow user to specify a base temp directory for disk-backed tests
+    std::string base_tmp = "/tmp";
+    if (argc > 1)
+        base_tmp = argv[1];
+    std::string dqv_dir = base_tmp + "/test_parsed_html_dqv";
+    std::string dqv_multi_dir = base_tmp + "/test_parsed_html_dqv_multi";
     // encodingSize tests
     testEncodingSizeMinimal();
     testEncodingSizeWithData();
@@ -950,7 +1142,11 @@ int main() {
     testHtmlParserIntegrationComprehensive();
 
     // DiskQueue -> DiskQueueViewer round-trip
-    testDiskQueueViewerRoundTrip();
+
+    testDiskQueueViewerRoundTrip(dqv_dir);
+
+    // Multi-chunk test
+    testDiskQueueViewerMultiChunk(dqv_multi_dir);
 
     cout << "\nAll parsed_html_data tests passed!\n";
     return 0;

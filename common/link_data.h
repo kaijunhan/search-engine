@@ -5,9 +5,10 @@
 #include "string_lib/StringLib.h"
 #include "types.h"
 #include <cstdint>
+#include <limits>
 
 template <typename T>
-concept Data = DiskData<T, uint16_t> && requires(const T data) {
+concept Data = DiskData<T, uint8_t> && requires(const T data) {
     { data.score() } -> std::same_as<float>;
 };
 
@@ -38,37 +39,45 @@ struct AlignedPtr {
  * Single source of truth for URL encoding/decoding to a buffer
  */
 namespace LinkCodec {
-    inline uint16_t write(const Self::string &link, char *buf, const char *end) {
-        const uint16_t prefix = (link.size() > 4 && link[4] == 's') ? HTTPS_LEN : HTTP_LEN;
-        const uint16_t len = static_cast<uint16_t>(link.size() - prefix);
-        if (buf + len > end)
+    inline uint8_t write(const Self::string &link, char *buf, const char *end) {
+        if (!link.startsWith("https://") || link.size() >= std::numeric_limits<uint8_t>::max()) {
             return 0;
-        std::copy(link.begin() + prefix, link.end(), buf);
+        }
+        const uint8_t len = static_cast<uint8_t>(link.size() - HTTPS_LEN);
+        if (buf + len > end) {
+            return 0;
+        }
+        std::memcpy(buf, link.data() + HTTPS_LEN, len);
         return len;
     }
 
-    inline Self::string read(const char *buf, uint16_t size) {
+    inline Self::string read(const char *buf, uint8_t size) {
         Self::string result;
+        assert(size + HTTPS_LEN <= std::numeric_limits<uint8_t>::max());
         result.reserve(HTTPS_LEN + size);
         result += "https://";
         result.append(buf, size);
         return result;
     }
 
-    inline Self::string_view view(const char *buf, uint16_t size) { return {buf, size}; }
+    inline Self::string_view view(const char *buf, uint8_t size) { return {buf, size}; }
 
-    inline uint16_t encodingSize(const Self::string &link) {
-        const uint16_t prefix = (link.size() > 4 && link[4] == 's') ? HTTPS_LEN : HTTP_LEN;
-        return link.size() > prefix ? static_cast<uint16_t>(link.size() - prefix) : 0;
+    inline uint8_t encodingSize(const Self::string &link) {
+        assert(link.startsWith("https://"));
+        assert(link.size() <= MAX_URL_LENGTH_ALLOWED);
+        return static_cast<uint8_t>(link.size() - HTTPS_LEN);
     }
 
     // Hostname from full link (e.g. "https://example.com/path" -> "example.com")
     inline Self::string_view hostname(const Self::string &link) {
-        const uint16_t prefix = (link.size() > 4 && link[4] == 's') ? HTTPS_LEN : HTTP_LEN;
-        size_t end = link.find('/', prefix);
-        if (end == Self::string::npos)
+        if (!link.startsWith("https://")) {
+            return {};
+        }
+        size_t end = link.find('/', HTTPS_LEN);
+        if (end == Self::string::npos) {
             end = link.size();
-        return {link.cstr() + prefix, end - prefix};
+        }
+        return {link.cstr() + HTTPS_LEN, end - HTTPS_LEN};
     }
 
     // Hostname from stripped view (e.g. "example.com/path" -> "example.com")
@@ -166,12 +175,14 @@ namespace LinkUtils {
 
     template <Data T>
     LinkTierList getLinkTier(const Self::string &link, const T &data) {
-        if constexpr (std::is_same_v<T, PreCrawlData>) {
-            return generatePrecrawlTier(score(link, data));
-        } else if constexpr (std::is_same_v<T, PostCrawlData>) {
-            return generatePostCrawlTier(score(link, data));
-        } else if constexpr (std::is_same_v<T, StaticRankingData>) {
-            return generateStaticIndexTier(score(link, data));
+        if (link.size() <= MAX_URL_LENGTH_ALLOWED) {
+            if constexpr (std::is_same_v<T, PreCrawlData>) {
+                return generatePrecrawlTier(score(link, data));
+            } else if constexpr (std::is_same_v<T, PostCrawlData>) {
+                return generatePostCrawlTier(score(link, data));
+            } else if constexpr (std::is_same_v<T, StaticRankingData>) {
+                return generateStaticIndexTier(score(link, data));
+            }
         }
         return LinkTierList::Discard;
     }
@@ -183,25 +194,41 @@ namespace LinkUtils {
  */
 template <Data T>
 struct LinkDataView {
-    const AlignedPtr<T> data;
+    AlignedPtr<T> data;
     Self::string_view link; // LinkCodec::view of url
 
     LinkDataView() : data(nullptr), link() {};
 
     LinkDataView(const char *buffer, const char *end) : data(buffer) {
         assert(buffer && end);
-        const uint16_t data_size = data->encodingSize();
+        const uint8_t data_size = data->encodingSize();
         assert(data_size == sizeof(T));
-        uint16_t link_len;
-        memcpy(&link_len, buffer + data_size, sizeof(uint16_t));
-        assert(buffer + data_size + sizeof(uint16_t) + link_len <= end);
-        link = LinkCodec::view(buffer + data_size + sizeof(uint16_t), link_len);
+        uint8_t link_len;
+        memcpy(&link_len, buffer + data_size, sizeof(uint8_t));
+        assert(buffer + data_size + sizeof(uint8_t) + link_len <= end);
+        link = LinkCodec::view(buffer + data_size + sizeof(uint8_t), link_len);
+    }
+
+    LinkDataView(LinkDataView &&other) noexcept : data(other.data), link(other.link) {
+        // Invalidate other's view
+        other.data = AlignedPtr<T>(nullptr);
+        other.link = {};
+    }
+
+    LinkDataView &operator=(LinkDataView &&other) noexcept {
+        if (this != &other) {
+            data = other.data;
+            link = other.link;
+            other.data = AlignedPtr<T>(nullptr);
+            other.link = {};
+        }
+        return *this;
     }
 
     Self::string_view getHostname() const { return LinkCodec::hostname(link); }
 
     Self::string getLink() const {
-        return LinkCodec::read(link.data(), static_cast<uint16_t>(link.size()));
+        return LinkCodec::read(link.data(), static_cast<uint8_t>(link.size()));
     }
 
     LinkTierList getLinkTier() { return LinkUtils::getLinkTier(link, *data); }
@@ -229,48 +256,47 @@ struct LinkData {
     static LinkData read(const char *buffer, const char *end) {
         assert(buffer && end && buffer < end);
         T data = T::read(buffer, end);
-        const uint16_t data_size = data.encodingSize();
+        const uint8_t data_size = data.encodingSize();
         // read stored link_len so we don't include padding bytes in the link
-        uint16_t link_len;
-        memcpy(&link_len, buffer + data_size, sizeof(uint16_t));
-        assert(buffer + data_size + sizeof(uint16_t) + link_len <= end);
+        uint8_t link_len;
+        memcpy(&link_len, buffer + data_size, sizeof(uint8_t));
+        assert(buffer + data_size + sizeof(uint8_t) + link_len <= end);
         return LinkData{std::move(data),
-                        LinkCodec::read(buffer + data_size + sizeof(uint16_t), link_len)};
+                        LinkCodec::read(buffer + data_size + sizeof(uint8_t), link_len)};
     }
 
     /**
      * Write encoded data into buffer if possible and return total size in bytes written.
      * NOTE: we must keep [T data] aligned otherwise we break our LinkDataView
-     * Format: [ T data ][ uint16_t link_len ][ char[link_len] ][ pad to alignof(T) ]
+     * Format: [ T data ][ uint8_t link_len ][ char[link_len] ][ pad to alignof(T) ]
      * Padding ensures the next T is always aligned
      */
-    uint16_t write(char *buffer, const char *end) const {
+    uint8_t write(char *buffer, const char *end) const {
         assert(buffer && end);
-        const uint16_t size_to_write = encodingSize();
+        const uint8_t size_to_write = encodingSize();
         assert(size_to_write % alignof(T) == 0);
         if (buffer + size_to_write > end || size_to_write == 0) {
             return 0;
         }
-        uint16_t offset = data.write(buffer, end);
+        uint8_t offset = data.write(buffer, end);
         if (offset == 0) {
             return 0;
         }
-        const uint16_t link_size = LinkCodec::encodingSize(link);
-        memcpy(buffer + offset, &link_size, sizeof(uint16_t));
-        offset += sizeof(uint16_t);
+        const uint8_t link_size = LinkCodec::encodingSize(link);
+        memcpy(buffer + offset, &link_size, sizeof(uint8_t));
+        offset += sizeof(uint8_t);
         offset += LinkCodec::write(link, buffer + offset, end);
         // add zero padding bytes (size_to_write already accounts for alignment)
         memset(buffer + offset, 0, size_to_write - offset);
         return size_to_write;
     }
 
-    uint16_t encodingSize() const {
-        const uint16_t link_size = LinkCodec::encodingSize(link);
-        if (link_size == 0) {
-            return 0; // malformed
-        }
-        const uint16_t unpadded = data.encodingSize() + sizeof(uint16_t) + link_size;
-        const uint16_t align_minus1 = alignof(T) - 1;
+    uint8_t encodingSize() const {
+        const uint8_t link_size = LinkCodec::encodingSize(link);
+        assert(link_size > 0);
+        // sizeof(StaticRankingData) +1 + max_link_size is 179 <= UINT8_MAX
+        const uint8_t unpadded = data.encodingSize() + sizeof(uint8_t) + link_size;
+        const uint8_t align_minus1 = alignof(T) - 1;
         return (unpadded + align_minus1) & ~(align_minus1);
     }
 

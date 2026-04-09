@@ -75,15 +75,22 @@ void *workerThread(void *arg) {
                 for (const auto &link_to_explore : links) {
                     auto link_data = DiscoveredLink{{static_cast<uint8_t>(dist_from_seed + 1)},
                                                     link_to_explore.URL};
-                    const auto hostname = link_data.getHostname();
-                    if (shared.banned_domain_list.contains(hostname)) {
-                        SPDLOG_DEBUG("[thread {}] banned domain: [{}]", tid, link_data.link.cstr());
+                    const auto tier = link_data.getLinkTier();
+                    // check this first in-case its a discard link
+                    if (tier == LinkTierList::Discard) {
+                        SPDLOG_DEBUG("[thread {}] discarded [{}]", tid, link_data.link.cstr());
                         discarded++;
                         continue;
                     }
-                    const auto tier = link_data.getLinkTier();
-                    if (tier == LinkTierList::Discard) {
-                        SPDLOG_DEBUG("[thread {}] discarded [{}]", tid, link_data.link.cstr());
+                    const auto hostname = link_data.getHostname();
+                    if (hostname.empty()) {
+                        SPDLOG_DEBUG("[thread {}] discarded invalid host [{}]", tid,
+                                     link_data.link.cstr());
+                        discarded++;
+                        continue;
+                    }
+                    if (shared.banned_domain_list.contains(hostname)) {
+                        SPDLOG_DEBUG("[thread {}] banned domain: [{}]", tid, link_data.link.cstr());
                         discarded++;
                         continue;
                     }
@@ -133,7 +140,7 @@ void *workerThread(void *arg) {
             // regular HTML file here
             assert(curr.con_type == ContentType::HTML);
             HtmlParser parser(curr.content);
-            if (!parser.valid) [[unlikely]] {
+            if (!parser.valid || parser.min_shingles_hash == 0) [[unlikely]] {
                 continue;
             }
 

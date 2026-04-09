@@ -18,41 +18,44 @@ struct ParsedHTMLDataView {
     Self::vector<LinkView> links;
     Self::vector<Self::string_view> words;
     Self::string_view base;
+    uint32_t num_header_tags;
+    uint64_t html_len;
     uint64_t min_shingles_hash = 0;
 
     static ParsedHTMLDataView read(const char *start, const char *end);
 
     friend std::ostream &operator<<(std::ostream &os, const ParsedHTMLDataView &v) {
-        os << "ParsedHTMLDataView {\n  data: " << v.data << "\n";
-        os << "  titleWords: [";
-        for (size_t i = 0; i < v.titleWords.size(); ++i) {
-            if (i)
-                os << ", ";
-            os << '"' << v.titleWords[i] << '"';
+        os << "ParsedHTMLDataView {\n";
+        os << "  data: " << v.data << "\n";
+        os << "  titleWords: [\n";
+        for (const auto &word : v.titleWords) {
+            os << "    \"" << word << "\",\n";
         }
-        os << "]\n  description: [";
-        for (size_t i = 0; i < v.description.size(); ++i) {
-            if (i)
-                os << ", ";
-            os << '"' << v.description[i] << '"';
+        os << "  ]\n";
+        os << "  description: [\n";
+        for (const auto &desc : v.description) {
+            os << "    \"" << desc << "\",\n";
         }
-        os << "]\n  links: [\n";
+        os << "  ]\n";
+        os << "  links: [\n";
         for (const auto &link : v.links) {
-            os << "    { URL: '" << link.URL << "', anchorText: [";
-            for (size_t j = 0; j < link.anchorText.size(); ++j) {
-                if (j)
-                    os << ", ";
-                os << '"' << link.anchorText[j] << '"';
+            os << "    { URL: '" << link.URL << "', anchorText: [\n";
+            for (const auto &a : link.anchorText) {
+                os << "      \"" << a << "\",\n";
             }
-            os << "] }\n";
+            os << "    ] },\n";
         }
-        os << "  ]\n  words: [";
-        for (size_t i = 0; i < v.words.size(); ++i) {
-            if (i)
-                os << ", ";
-            os << '"' << v.words[i] << '"';
+        os << "  ]\n";
+        os << "  words: [\n";
+        for (const auto &w : v.words) {
+            os << "    \"" << w << "\",\n";
         }
-        os << "]\n  base: '" << v.base << "'\n}";
+        os << "  ]\n";
+        os << "  base: '" << v.base << "'\n";
+        os << "  num_header_tags: " << v.num_header_tags << "\n";
+        os << "  html_len: " << v.html_len << "\n";
+        os << "  min_shingles_hash: " << v.min_shingles_hash << "\n";
+        os << "}";
         return os;
     }
 };
@@ -64,9 +67,10 @@ struct ParsedHTMLData {
     /**
     Writes out to disk in the following way
     --- DiskLayout ---
-    [uint16_t size] <- link.encodingSize() this is the size of the IndexedLink
-    IndexedLink link // uses its own serialization
-    [uint64_t size] min_shingles_hash
+    [uint8_t size] <- link.encodingSize() this is the size of the StoredLink
+    StoredLink link // uses its own serialization
+    [uint32_t num_header_tags]
+    [uint64_t min_shingles_hash]
     [uint8_t num_title_words]
         [uint8_t word_len][char[word_len]]
         ... x num_title_words times
@@ -76,7 +80,7 @@ struct ParsedHTMLData {
     [uint16_t num_links] <- these are outgoing links
         [link - LinkCodec encoded URL but normal anchortext]
         ... x num_links times
-        [uint16_t url size] [LinkCodec encoded URL] [uint16_t anchortext vector size] ... x
+        [uint8_t url size] [LinkCodec encoded URL] [uint16_t anchortext vector size] ... x
     num_anchor_text times [uint32_t num_words] [uint8_t word_len][char[word_len]]
         ... x num_words times
     */

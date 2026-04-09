@@ -1,5 +1,6 @@
 #pragma once
 
+#include "types.h"
 #include "utils.h"
 #include "weights.h"
 #include <cassert>
@@ -40,7 +41,7 @@ struct PreCrawlData {
         return d;
     }
 
-    uint16_t write(char *buf, const char *end) const {
+    uint8_t write(char *buf, const char *end) const {
         if (buf + 1 > end) {
             return 0;
         }
@@ -48,7 +49,7 @@ struct PreCrawlData {
         return 1;
     }
 
-    uint16_t encodingSize() const { return 1; }
+    uint8_t encodingSize() const { return 1; }
 
     float score() const { return PRE_SEEDLIST_WEIGHT * (MAX_DIST_ALLOWED - dist_from_seed); }
 
@@ -62,7 +63,9 @@ struct PostCrawlData {
     PackedData packed;
 
     PostCrawlData() = default;
-    PostCrawlData(uint8_t dist, bool robots, bool sitemap) : packed(dist, robots, sitemap) {}
+    PostCrawlData(uint8_t dist, bool robots, bool sitemap) : packed(dist, robots, sitemap) {
+        assert(dist < 64); // only 6 bits to encode
+    }
 
     uint8_t dist_from_seed() const { return packed.dist_from_seed(); }
     void set_dist_from_seed(uint8_t d) { packed.set_dist_from_seed(d); }
@@ -80,7 +83,7 @@ struct PostCrawlData {
         return d;
     }
 
-    uint16_t write(char *buf, const char *end) const {
+    uint8_t write(char *buf, const char *end) const {
         if (buf + 1 > end) {
             return 0;
         }
@@ -88,7 +91,7 @@ struct PostCrawlData {
         return 1;
     }
 
-    uint16_t encodingSize() const { return 1; }
+    uint8_t encodingSize() const { return 1; }
 
     float score() const {
         return POST_SEEDLIST_WEIGHT * (MAX_DIST_ALLOWED - packed.dist_from_seed()) +
@@ -106,8 +109,10 @@ struct alignas(4) StaticRankingData {
     PackedData packed;
     uint8_t desc_length;
     uint8_t title_length;
+    // 1B padding here typically
     uint16_t num_incoming_links;
     uint16_t num_outgoing_links;
+    uint32_t num_header_tags;          // header (h1-6) imply better structure
     float HTML_to_words_ratio;         // higher means more spam, less info
     float unique_to_total_words_ratio; // low => repeated words => bad
     float two_shingle_score; // # 2-shingle hits of body to title / (length of title + body)
@@ -118,18 +123,13 @@ struct alignas(4) StaticRankingData {
     // access, so layout must remain stable. If you change this struct, update the static_assert
     // below and all serialization code.
 
-    StaticRankingData()
-        : packed(), desc_length(0), title_length(0), num_incoming_links(0), num_outgoing_links(0),
-          HTML_to_words_ratio(0), unique_to_total_words_ratio(0), two_shingle_score(0),
-          three_shingle_score(0) {}
-
     static StaticRankingData read(const char *buf, const char *end) {
         StaticRankingData data;
         memcpy(&data, buf, sizeof(StaticRankingData));
         return data;
     }
 
-    uint16_t write(char *buf, const char *end) const {
+    uint8_t write(char *buf, const char *end) const {
         if (buf + encodingSize() > end) {
             return 0;
         }
@@ -137,7 +137,7 @@ struct alignas(4) StaticRankingData {
         return sizeof(StaticRankingData);
     }
 
-    uint16_t encodingSize() const { return sizeof(StaticRankingData); }
+    uint8_t encodingSize() const { return sizeof(StaticRankingData); }
 
     float score() const {
         return calc_static_ranking_score(packed.dist_from_seed(), packed.has_robots_file(),
@@ -155,6 +155,7 @@ struct alignas(4) StaticRankingData {
            << "  title_length=" << static_cast<int>(p.title_length) << "\n"
            << "  num_incoming_links=" << p.num_incoming_links << "\n"
            << "  num_outgoing_links=" << p.num_outgoing_links << "\n"
+           << "  num_header_tags=" << p.num_header_tags << "\n"
            << "  HTML_to_words_ratio=" << p.HTML_to_words_ratio << "\n"
            << "  unique_to_total_words_ratio=" << p.unique_to_total_words_ratio << "\n"
            << "  two_shingle_score=" << p.two_shingle_score << "\n"
@@ -167,6 +168,7 @@ struct alignas(4) StaticRankingData {
 // we want aligned access so we store aligned on disk
 static_assert(sizeof(PreCrawlData) == 1);
 static_assert(sizeof(PostCrawlData) == 1);
-static_assert(sizeof(StaticRankingData) == 24);
+static_assert(sizeof(StaticRankingData) == 28);
 static_assert(alignof(StaticRankingData) == 4);
+static_assert(sizeof(StaticRankingData) + sizeof(uint8_t) + MAX_URL_LENGTH_ALLOWED <= UINT8_MAX);
 static_assert(std::is_trivially_copyable_v<StaticRankingData>);
