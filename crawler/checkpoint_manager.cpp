@@ -257,8 +257,8 @@ WorkerAction CheckpointManager::addParsedPage(HtmlParser &&parser, StoredLink &&
         return WorkerAction::Exit; // no need to signal here
     }
 
-    const auto num_words = parser.words.size() + parser.titleWords.size() + parser.description.size();
-    if (num_words == 0) {
+    const auto num_words = parser.words.size() + parser.titleWords.size();
+    if (num_words < min_number_words_in_html) {
         return WorkerAction::Continue;
     }
 
