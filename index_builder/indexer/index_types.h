@@ -24,7 +24,7 @@ struct Post {
     Utf8 *writeUTF8(Utf8 *start, Utf8 *end) const { return WriteUtf8(start, delta, end); }
     uint32_t bytesUTF8() const { return SizeOfUtf8(delta); }
     static Post readUTF8(const Utf8 **start, const Utf8 *end = nullptr) {
-        return {static_cast<uint32_t>(ReadUtf8(start, end))};
+        return {static_cast<uint32_t>(ReadUtf8Integer(start, end))};
     }
 };
 
@@ -47,8 +47,8 @@ struct DocEndPost {
     uint32_t bytesUTF8() const { return SizeOfUtf8(delta) + SizeOfUtf8(doc_num); }
 
     static DocEndPost readUTF8(const Utf8 **start, const Utf8 *end = nullptr) {
-        uint32_t delta = static_cast<uint32_t>(ReadUtf8(start, end));
-        DocumentNumber doc_num = static_cast<DocumentNumber>(ReadUtf8(start, end));
+        uint32_t delta = static_cast<uint32_t>(ReadUtf8Integer(start, end));
+        DocumentNumber doc_num = static_cast<DocumentNumber>(ReadUtf8Integer(start, end));
         return {delta, doc_num};
     }
 };
@@ -71,8 +71,8 @@ struct AnchorTextPost {
     uint32_t bytesUTF8() const { return SizeOfUtf8(delta) + SizeOfUtf8(log_count); }
 
     static AnchorTextPost readUTF8(const Utf8 **start, const Utf8 *end = nullptr) {
-        uint32_t delta = static_cast<uint32_t>(ReadUtf8(start, end));
-        uint8_t log_count = static_cast<uint8_t>(ReadUtf8(start, end));
+        uint32_t delta = static_cast<uint32_t>(ReadUtf8Integer(start, end));
+        uint8_t log_count = static_cast<uint8_t>(ReadUtf8Integer(start, end));
         return {delta, log_count};
     }
 };

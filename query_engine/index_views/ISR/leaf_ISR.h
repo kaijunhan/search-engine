@@ -100,7 +100,7 @@ class WordISR : public ISR {
             valid = false;
             return nullptr;
         }
-        curr_word.pos += ReadUtf8(&next_post, posts_end); // adv the ptr
+        curr_word.pos += ReadUtf8Integer(&next_post, posts_end); // adv the ptr
         return &curr_word;
     }
 
@@ -119,7 +119,7 @@ class WordISR : public ISR {
 
     void loadFirstPost(){
         next_post = posts_start;
-        curr_word.pos = ReadUtf8(&next_post, posts_end);
+        curr_word.pos = ReadUtf8Integer(&next_post, posts_end);
         valid = true;
     }
 };
@@ -155,9 +155,9 @@ class DocEndISR : public ISR {
             valid = false;
             return nullptr;
         }
-        curr_delta = ReadUtf8(&next_post, posts_end);
+        curr_delta = ReadUtf8Integer(&next_post, posts_end);
         curr.pos += curr_delta;
-        curr.doc_num = ReadUtf8(&next_post, posts_end);
+        curr.doc_num = ReadUtf8Integer(&next_post, posts_end);
         return &curr;
     }
 
@@ -188,9 +188,9 @@ class DocEndISR : public ISR {
         if (node) {
             // skip node offset points to [size] of this post
             next_post = posts_start + node->offset;
-            curr_delta = ReadUtf8(&next_post, posts_end); // skip [delta] — use skip node's absolute position instead
+            curr_delta = ReadUtf8Integer(&next_post, posts_end); // skip [delta] — use skip node's absolute position instead
             curr.pos = node->word_location;
-            curr.doc_num = ReadUtf8(&next_post, posts_end);
+            curr.doc_num = ReadUtf8Integer(&next_post, posts_end);
         } else {
             // if we couldn't jump via skip nodes and we're past the target, reset to start
             if (curr.pos > num){
@@ -242,10 +242,10 @@ class DocEndISR : public ISR {
         next_post = posts_start;
         // first post: [delta][doc_num]
         curr_delta = static_cast<WordPosition>(
-            ReadUtf8(&next_post, posts_end)); // read pos then advance pointer
+            ReadUtf8Integer(&next_post, posts_end)); // read pos then advance pointer
         curr.pos = curr_delta;
         curr.doc_num = static_cast<DocumentNumber>(
-            ReadUtf8(&next_post, posts_end)); // read doc num then advance pointer
+            ReadUtf8Integer(&next_post, posts_end)); // read doc num then advance pointer
         valid = true;
     }
 };

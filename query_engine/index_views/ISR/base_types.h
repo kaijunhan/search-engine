@@ -50,7 +50,7 @@ class DocEndView : public PostView {
     //     const Utf8 *curr = title_start;
     //     uint32_t size;
     //     while (curr < title_end) {
-    //         size = ReadUtf8(&curr, title_end);
+    //         size = ReadUtf8Integer(&curr, title_end);
     //         res.emplaceBack(reinterpret_cast<const char *>(curr), size);
     //         curr += size;
     //     }
