@@ -2,8 +2,8 @@
 
 set -e
 
-READ_PATH="storage/working/crawler"
-WRITE_PATH="storage/working/index"
+READ_PATH="../storage/working/crawler"
+WRITE_PATH="../storage/working/index"
 LINKS_PER_CHUNK=100
 NUM_CHUNKS=15
 
@@ -62,10 +62,11 @@ if [[ "$response" != "y" && "$response" != "Y" ]]; then
     exit 1
 fi
 
+cd "$(dirname "$0")/build"
+
 if [ "$FORCE_DELETE" -eq 1 ]; then
     echo "Forcing a fresh start. Deleting existing index at $WRITE_PATH..."
     rm -rf "$WRITE_PATH"
 fi
 
-cd "$(dirname "$0")/build"
 ./index -r "$READ_PATH" -w "$WRITE_PATH" -n "$LINKS_PER_CHUNK" -c "$NUM_CHUNKS" 
