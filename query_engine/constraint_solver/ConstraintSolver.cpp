@@ -13,7 +13,7 @@ ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string
         return;
     }
 
-    Self::UniquePtr<ISR> isr = QueryCompiler::compileISR(query, dict); //FIXME: segfaults
+    Self::UniquePtr<ISR> isr = QueryCompiler::compileISR(query, dict);
     if (!isr) {
         std::cerr << "Unable to create root isr." << std::endl;
         return;

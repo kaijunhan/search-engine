@@ -813,6 +813,60 @@ void testHtmlParserIntegrationComprehensive() {
     cout << "testHtmlParserIntegrationComprehensive passed\n";
 }
 
+void testHtmlParserExtractsMetaDescription() {
+    Self::string html(
+        "<html><head>"
+        "<meta name=\"description\" content=\"this is a description\">"
+        "<title>Example</title>"
+        "</head><body>Body content</body></html>");
+
+    HtmlParser hp(html);
+    assert(hp.valid);
+    assert(hp.description.size() == 5);
+    assert(hp.description[0] == Self::string_view("this"));
+    assert(hp.description[1] == Self::string_view("is"));
+    assert(hp.description[2] == Self::string_view("a"));
+    assert(hp.description[3] == Self::string_view("description"));
+
+    cout << "testHtmlParserExtractsMetaDescription passed\n";
+}
+
+void testHtmlParserExtractsLongMetaDescriptionWithTags() {
+    Self::string html(
+        "<html><head>"
+        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+        "<meta property=\"og:description\" content=\"this long description includes crawling indexing ranking snippets and retrieval signals for realistic parser validation in integration tests\">"
+        "<title>Example Long Description</title>"
+        "</head>"
+        "<body>"
+        "<header><nav><ul><li>home</li><li>docs</li><li>about</li></ul></nav></header>"
+        "<main>"
+        "  <section><article><h1>search engine page</h1><p>bodyonlytoken appears in body text only.</p></article></section>"
+        "  <aside><blockquote>extra structure for parser walk</blockquote></aside>"
+        "  <div><a href=\"https://example.org/docs\"><strong>read</strong> <em>more</em></a></div>"
+        "  <pre><code>int x = 1;</code></pre>"
+        "  <form><label>query</label><input type=\"text\" name=\"q\"></form>"
+        "</main>"
+        "<footer><small>footer text</small></footer>"
+        "</body></html>");
+
+    HtmlParser hp(html);
+    assert(hp.valid);
+
+    assert(hp.description.size() == 17);
+    assert(hp.description[0] == Self::string_view("this"));
+    assert(hp.description[1] == Self::string_view("long"));
+    assert(hp.description[2] == Self::string_view("description"));
+    assert(hp.description[8] == Self::string_view("and"));
+    assert(hp.description[16] == Self::string_view("tests"));
+
+    for (const auto &w : hp.description) {
+        assert(w != Self::string_view("bodyonlytoken"));
+    }
+
+    cout << "testHtmlParserExtractsLongMetaDescriptionWithRichTags passed\n";
+}
+
 // -----------------------------------------------------------------------
 // DiskQueue -> DiskQueueViewer round-trip test
 // Creates HtmlParser objects, pushes them as ParsedHTMLData into a
@@ -1140,6 +1194,8 @@ int main(int argc, char **argv) {
     // HtmlParser integration
     testHtmlParserIntegrationBasic();
     testHtmlParserIntegrationComprehensive();
+    testHtmlParserExtractsMetaDescription();
+    testHtmlParserExtractsLongMetaDescriptionWithTags();
 
     // DiskQueue -> DiskQueueViewer round-trip
 

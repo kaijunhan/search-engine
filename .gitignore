@@ -1,5 +1,5 @@
 .vscode/
-build/
+build*/
 .cache/
 storage/*
 !storage/seed_list*.txt
