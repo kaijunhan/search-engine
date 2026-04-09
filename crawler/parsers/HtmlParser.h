@@ -19,7 +19,7 @@ class HtmlParser {
     size_t original_html_size;
     Self::vector<Self::string> words, titleWords;
     Self::vector<Link> links;
-    Self::vector<Self::string> description; // TODO: parse this
+    Self::vector<Self::string> description;
     Self::string base;
 
     static constexpr auto num_random_samples = 200;
@@ -86,7 +86,137 @@ class HtmlParser {
             }
             return true;
         };
+        auto toLowerChar = [](char c) {
+            if (c >= 'A' && c <= 'Z') {
+                return static_cast<char>(c - 'A' + 'a');
+            }
+            return c;
+        };
+        auto caseInsensitiveEquals = [&](const char *lhs, size_t lhs_len, const char *rhs) {
+            size_t rhs_len = 0;
+            while (rhs[rhs_len] != '\0') {
+                ++rhs_len;
+            }
+            if (lhs_len != rhs_len) {
+                return false;
+            }
+            for (size_t i = 0; i < lhs_len; ++i) {
+                if (toLowerChar(lhs[i]) != rhs[i]) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        auto parseMetaDescription = [&](const char *attr_start) {
+            const char *tag_end = attr_start;
+            while (tag_end < end && *tag_end != '>') {
+                ++tag_end;
+            }
 
+            bool is_description_meta = false;
+            const char *content_start = nullptr;
+            const char *content_end = nullptr;
+
+            const char *c = attr_start;
+            while (c < tag_end) {
+                while (c < tag_end && ws_table[static_cast<unsigned char>(*c)]) {
+                    ++c;
+                }
+                if (c >= tag_end || *c == '/' || *c == '>') {
+                    ++c;
+                    continue;
+                }
+
+                const char *key_start = c;
+                while (c < tag_end && !ws_table[static_cast<unsigned char>(*c)] && *c != '=' &&
+                       *c != '>') {
+                    ++c;
+                }
+                const char *key_end = c;
+
+                while (c < tag_end && ws_table[static_cast<unsigned char>(*c)]) {
+                    ++c;
+                }
+                if (c >= tag_end || *c != '=') {
+                    continue;
+                }
+                ++c;
+
+                while (c < tag_end && ws_table[static_cast<unsigned char>(*c)]) {
+                    ++c;
+                }
+                if (c >= tag_end) {
+                    break;
+                }
+
+                char quote = '\0';
+                if (*c == '"' || *c == '\'') {
+                    quote = *c;
+                    ++c;
+                }
+
+                const char *value_start = c;
+                if (quote != '\0') {
+                    while (c < tag_end && *c != quote) {
+                        ++c;
+                    }
+                } else {
+                    while (c < tag_end && !ws_table[static_cast<unsigned char>(*c)] && *c != '>') {
+                        ++c;
+                    }
+                }
+                const char *value_end = c;
+
+                if (quote != '\0' && c < tag_end && *c == quote) {
+                    ++c;
+                }
+
+                const auto key_len = static_cast<size_t>(key_end - key_start);
+                const auto value_len = static_cast<size_t>(value_end - value_start);
+
+                if (caseInsensitiveEquals(key_start, key_len, "name") ||
+                    caseInsensitiveEquals(key_start, key_len, "property")) {
+                    if (caseInsensitiveEquals(value_start, value_len, "description") ||
+                        caseInsensitiveEquals(value_start, value_len, "og:description") ||
+                        caseInsensitiveEquals(value_start, value_len, "twitter:description")) {
+                        is_description_meta = true;
+                    }
+                } else if (caseInsensitiveEquals(key_start, key_len, "content")) {
+                    content_start = value_start;
+                    content_end = value_end;
+                }
+            }
+
+            if (is_description_meta && content_start != nullptr && content_end != nullptr && content_start < content_end) {
+                const char *c = content_start;
+                while (c < content_end && description.size() < UINT8_MAX) {
+                    while (c < content_end && ws_table[static_cast<unsigned char>(*c)]) {
+                        ++c;
+                    }
+                    if (c >= content_end) {
+                        break;
+                    }
+
+                    const char *word_start = c;
+                    while (c < content_end && !ws_table[static_cast<unsigned char>(*c)]) {
+                        if (static_cast<unsigned char>(*c) >= 128) {
+                            break;
+                        }
+                        ++c;
+                    }
+
+                    const auto word_len = static_cast<size_t>(c - word_start);
+                    if (word_len > 0 && word_len < UINT8_MAX) {
+                        description.emplaceBack(word_start, word_len);
+                    }
+
+                    while (c < content_end && !ws_table[static_cast<unsigned char>(*c)]) {
+                        ++c;
+                    }
+                }
+                
+            }
+        };
         auto handlePreviousWord = [&](const char *start, const char *end) {
             auto &curr_vec = in_title ? titleWords : words;
             if (prev_word_token == start - 1 && !curr_vec.empty()) {
@@ -170,6 +300,10 @@ class HtmlParser {
                         in_title = true;
                         break;
                     case DesiredAction::Discard:
+                        if (description.empty() &&
+                            caseInsensitiveEquals(start, static_cast<size_t>(p - start), "meta")) {
+                            parseMetaDescription(p);
+                        }
                         while (p < end && *p != '>') {
                             ++p;
                         }
