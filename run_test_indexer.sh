@@ -63,7 +63,7 @@ if [[ "$WRITE_PATH" != /* ]]; then
 fi
 
 
-echo "Have you made sure to set num_index_threads in index_config.h and checked to make sure CheckpointManager::write is assigning each bucket to each tier? (type y/n)"
+echo -e $'\033[1;36mHave you made sure to set num_index_threads in index_config.h and checked to make sure CheckpointManager::write is having each thread assigned to only one tier? (type y/n)\033[0m'
 read -r response
 if [[ "$response" != "y" && "$response" != "Y" ]]; then
     echo "Aborting."
