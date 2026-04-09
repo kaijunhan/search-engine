@@ -54,7 +54,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-echo -e $'\033[1;36mHave you made sure to set num_index_threads in index_config.h and checked to make sure CheckpointManager::write is using getLinkTier()? (type y/n)\033[0m'
+echo -e $'\033[1;36mHave you made sure to set num_index_threads in index_config.h and checked to make sure index_threads.cpp has getLinkTier() properly commented? (type y/n)\033[0m'
 
 read -r response
 if [[ "$response" != "y" && "$response" != "Y" ]]; then

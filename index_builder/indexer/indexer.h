@@ -24,7 +24,7 @@ class IndexChunkWriter {
      * EFFECT: stores HTML of a link into our index
      * RETURNS: true if successfully inserted
      */
-    bool insert(ParsedHTMLDataView &&parsed_object);
+    bool insert(ParsedHTMLDataView &&parsed_object, IndexedLink& link_info);
 
     /**
      * Add this anchor text if from->to is not seen before

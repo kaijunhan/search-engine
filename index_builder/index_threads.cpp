@@ -97,21 +97,66 @@ void *CheckpointManager::indexThread(void *arg) {
                 └── dict.dat file
 */
 
+void calculateStaticRank(ParsedHTMLDataView &view, IndexedLink& link) {
+    link.data = StaticRankingData{};
+    auto& static_data = link.data;
+    static_data.packed = view.data.data->packed;
+    static_data.title_length = static_cast<uint8_t>(view.titleWords.size());
+    static_data.desc_length = static_cast<uint8_t>(view.description.size());
+    static_data.num_outgoing_links = static_cast<uint16_t>(view.links.size());
+
+    const uint32_t body_words = static_cast<uint32_t>(view.words.size());
+    const uint32_t title_words = static_cast<uint32_t>(view.titleWords.size());
+    const uint32_t total_words = body_words + title_words;
+
+    if (total_words > 0) {
+        Self::HashSet<Self::string_view> unique_words(
+            [](const Self::string_view &a, const Self::string_view &b) { return a == b; },
+            [](const Self::string_view &key) { return strHash(key); }, 2048);
+
+        for (const auto &word : view.titleWords) {
+            unique_words.insert(word);
+        }
+        for (const auto &word : view.words) {
+            unique_words.insert(word);
+        }
+
+        static_data.unique_to_total_words_ratio =
+            static_cast<float>(unique_words.size()) / static_cast<float>(total_words);
+    } else {
+        static_data.unique_to_total_words_ratio = 0.0f;
+    }
+
+    // TODO: calculate this later 
+    static_data.HTML_to_words_ratio = 0.0f;
+    static_data.two_shingle_score = 0.0f;
+    static_data.three_shingle_score = 0.0f;
+}
+
+size_t getTierIdx(uint8_t tid, IndexedLink& link) {
+    const LinkTierList tier = link.getLinkTier();
+    // if (tier == LinkTierList::Discard) {
+    //     SPDLOG_INFO("[index thread {}] discarding link [{}] when getting tier", tid,
+    //                 link.link.cstr());
+    //     return SIZE_MAX;
+    // } // TODO: uncomment out when not testing 
+    size_t tier_idx = static_cast<size_t>(tier);
+    // tier_idx = 0; // TODO: comment this out when not testing test_indexer_concurrent
+    tier_idx = tid; // TODO: comment this out when not running test_indexer
+    return tier_idx;
+}
+
 WriteResult CheckpointManager::write(uint8_t tid, ParsedHTMLDataView &view) {
+    assert(tid < num_index_threads);
+    IndexedLink indexed_link{};
+    indexed_link.link = view.data.link;
+    calculateStaticRank(view, indexed_link);
 
-    // TODO Kai: handle links that are considered discarded
-    // TODO: create a IndexedLink first (use HTMLParsedDataView + DiscoveredLink)
-    // note that we want to use the static scoring of IndexedLink since more info for that
-    assert(tid < num_index_threads); // TODO: just for testing comment out when actually running
-                                     // indexer in prod
-
-    // size_t tier_idx = static_cast<size_t>(view.data.getLinkTier());
-    size_t tier_idx = tid; // TODO: comment out when running in prod obviously we will use
-    // getLinkTier for this
-    // size_t tier_idx = /0; // TODO: comment out when running in prod this is used when testig concurrent writing
+    size_t tier_idx = getTierIdx(tid, indexed_link); 
+    if(tier_idx == SIZE_MAX) return WriteResult::NoFlush;
 
     auto &chunk_writer = writers[tier_idx];
-
+    
     // acquire mutex on chunk_writer
     Self::LockGuard guard(chunk_writer.mutex);
 
@@ -134,8 +179,7 @@ WriteResult CheckpointManager::write(uint8_t tid, ParsedHTMLDataView &view) {
     writer_bloom.insert(view.data.link);
 
     // index writer insert
-    // std::cout << view << std::endl;
-    auto success = index_writer.insert(std::move(view));
+    auto success = index_writer.insert(std::move(view), indexed_link);
     if (!success) [[unlikely]] {
         SPDLOG_ERROR("[index_threads - IndexChunkWriter]: failed to index [{}]",
                      Self::string(link).cstr());
