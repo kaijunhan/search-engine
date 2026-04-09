@@ -248,7 +248,7 @@ struct LinkData {
         assert(buffer && end);
         const uint16_t size_to_write = encodingSize();
         assert(size_to_write % alignof(T) == 0);
-        if (buffer + size_to_write > end) {
+        if (buffer + size_to_write > end || size_to_write == 0) {
             return 0;
         }
         uint16_t offset = data.write(buffer, end);
