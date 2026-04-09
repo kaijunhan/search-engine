@@ -3,7 +3,7 @@
 set -e
 
 READ_PATH="../storage/working/crawler"
-WRITE_PATH="../storage/working"
+WRITE_PATH="../storage/working/indexer"
 LINKS_PER_CHUNK=100
 NUM_CHUNKS=15
 

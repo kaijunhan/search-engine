@@ -2,6 +2,7 @@
 #include "Common.h"
 #include "GenericHashBlob.h"
 #include "HashTable.h"
+#include "hashset.h"
 #include "StringLib.h"
 #include "VectorLib.h"
 #include "index_types.h"
@@ -32,8 +33,8 @@ IndexChunkWriter::~IndexChunkWriter() {}
 
 bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object) {
     // creates a copy of link and pushes it into indexed_links vector
-    indexed_links.pushBack(parsed_object.data.getLink());
-    const auto &curr_link = indexed_links.back();
+    indexed_links.pushBack(parsed_object.data.getLink()); // uses full url since writeLinks expects full URL
+    const auto& curr_link = indexed_links.back(); 
 
     // get the number of words
     const auto num_words = parsed_object.titleWords.size() + parsed_object.words.size();
@@ -58,20 +59,41 @@ bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object) {
     // we incr to keep doc end as its own token for phrase ISR to work
     doc_ends.insertDocEnd(num_tokens++, doc_num);
 
-    // Process outgoing links to update their incoming link counts and anchor text
-
-    for (const auto &outgoing_link : parsed_object.links) {
-        if (!addAnchorText(outgoing_link, curr_link)) {
-            num_links_to_page[outgoing_link.URL]++;
-        }
-    }
     auto &entry = accumulated_data[curr_link];
 
-    // Update StaticRankingData
-    entry.static_ranking.packed.set_dist_from_seed(parsed_object.data.data->dist_from_seed());
-    // TODO: make sure to update other static ranking data member variables.
+    // Create StaticRankingData for this page and store into accumulated_data 
+    entry.static_ranking.packed = parsed_object.data.data->packed;
+    // Title/description lengths come directly from the parsed page.
+    entry.static_ranking.title_length = static_cast<uint8_t>(parsed_object.titleWords.size());
+    entry.static_ranking.desc_length = static_cast<uint8_t>(parsed_object.description.size());
+    // Outgoing links are known from the parsed page.
+    entry.static_ranking.num_outgoing_links = static_cast<uint16_t>(parsed_object.links.size());
+    
+    // calculate the floats 
+    const uint32_t body_words = static_cast<uint32_t>(parsed_object.words.size());
+    const uint32_t title_words = static_cast<uint32_t>(parsed_object.titleWords.size());
+    const uint32_t total_words = body_words + title_words;
+    if (total_words > 0) {
+        Self::HashSet<Self::string_view> unique_words(
+        [](const Self::string_view &a, const Self::string_view &b) { return a == b; },
+        [](const Self::string_view &key) { return strHash(key); }, 2048);
+        
+        for (const auto &word : parsed_object.titleWords) {
+            unique_words.insert(word);
+        }
+        for (const auto &word : parsed_object.words) {
+            unique_words.insert(word);
+        }
+        // update unique_to_total_words_ratio
+        entry.static_ranking.unique_to_total_words_ratio =
+            static_cast<float>(unique_words.size()) / static_cast<float>(total_words);
+    } else {
+        entry.static_ranking.unique_to_total_words_ratio = 0.0f;
+    }
 
-    // copy the title and description vectors - we cannot move because titlewords and description
+    //TODO: calculate two_shingle_score, three_shingle_score and HTML_to_words ratio
+
+    // copy the title and description vectors - we cannot std::move because titlewords and description
     // are string views and disk queue viewer will be destructed thereby rendering the string view
     // invalid
     entry.title.reserve(parsed_object.titleWords.size());

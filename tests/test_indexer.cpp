@@ -8,6 +8,7 @@
 #include "index_threads.h"
 #include "index_types.h"
 #include "indexer.h"
+#include "index_config.h"
 #include "parsed_html_data.h"
 #include "types.h"
 
@@ -297,7 +298,7 @@ class Test {
 
             // initialize disk queue view of the file path
             DiskQueueViewer<ParsedHTMLDataView, uint32_t> viewer(path);
-            std::cout << "[buildExpectdeChunkState] DiskQueueViewer reading from filepath: "
+            std::cout << "[buildExpectedChunkState] DiskQueueViewer reading from filepath: "
                       << path.cstr() << std::endl;
 
             // advance the pointer into a file by the offset file_index
@@ -311,8 +312,7 @@ class Test {
                 // use entry.value()
                 auto &parsed_html = entry.value();
                 const uint32_t doc_num = num_links_in_chunk + 1;
-                const Self::string current_link(parsed_html.data.link.data(),
-                                                parsed_html.data.link.size());
+                const Self::string current_link(parsed_html.data.getLink());
                 indexed_links.pushBack(current_link);
                 expected_state.bloom_links.pushBack(current_link);
 
@@ -641,6 +641,10 @@ class Test {
         assert(actual.packed.dist_from_seed() == expected.packed.dist_from_seed());
         assert(actual.packed.has_robots_file() == expected.packed.has_robots_file());
         assert(actual.packed.has_sitemap_file() == expected.packed.has_sitemap_file());
+        assert(actual.packed.dist_from_seed() == expected.packed.dist_from_seed());
+        assert(actual.packed.has_robots_file() == expected.packed.has_robots_file());
+        assert(actual.packed.has_sitemap_file() ==
+               expected.packed.has_sitemap_file());
         assert(actual.desc_length == expected.desc_length);
         assert(actual.title_length == expected.title_length);
         assert(actual.num_incoming_links == expected.num_incoming_links);
@@ -680,7 +684,7 @@ class Test {
                          const ExpectedChunkState &expected_state) {
         const auto filepath = testGetBloomFilePath(config.write_folder, test_case.tier_name, 0);
         Bloomfilter bloom(
-            filepath, expected_state.bloom_links.size()); // TODO: verify this num_obj here, idk
+            filepath, bloom_size); // TODO: verify this num_obj here, idk
                                                           // where it even writes out in the test
         assert(bloom.count() == expected_state.bloom_links.size());
         for (const auto &link : expected_state.bloom_links) {
@@ -709,10 +713,12 @@ class Test {
         for (size_t i = 0; i < actual_indices.size(); ++i) {
             const auto &actual = actual_indices[i];
             const auto &expected = expected_state.read_indices[i];
-            std::cout << "      {From file: [file_num: " << actual.file_num
-                      << ", file_index: " << actual.file_index
-                      << "]; Expected: [file_num: " << expected.file_num
-                      << ", file_index: " << expected.file_index << "}" << std::endl;
+            std::cout << "      {From file: [file_num: " << std::setw(3) << actual.file_num
+              << ", file_index: " << std::setw(3) << actual.file_index
+              << "]; Expected: [file_num: " << std::setw(3) << expected.file_num
+              << ", file_index: " << std::setw(3) << expected.file_index
+              << "]}" << std::endl;
+              
             assert(actual.file_num == expected.file_num);
             assert(actual.file_index == expected.file_index);
 
@@ -732,6 +738,8 @@ int main(int argc, char *argv[]) {
     // clang-format off
     options.add_options()
         ("h,help", "Print help")
+        ("r,read", "Read folder storing documents", cxxopts::value<std::string>())
+        ("w,write", "Write folder to store index chunks", cxxopts::value<std::string>())
         ("n,number", "Number of links per index chunk", cxxopts::value<uint32_t>())
     ;
     // clang-format on
@@ -740,9 +748,20 @@ int main(int argc, char *argv[]) {
         std::cout << options.help() << std::endl;
         return 0;
     }
+    const auto read_folder = result["read"].as<std::string>();
+    const auto write_folder = result["write"].as<std::string>();
+
+    // assert that the read and write folders do not have trailing '/'
+    assert(!read_folder.empty() && read_folder.back() != '/');
+    assert(!write_folder.empty() && write_folder.back() != '/');
+    assert(read_folder != write_folder);
+
+    if (read_folder == write_folder) {
+        throw std::runtime_error(
+            "[main] read_folder filepath cannot be the same as write_folder. try again.");
+    }
+
     const auto num_links_per_chunk = result["number"].as<uint32_t>();
-    const Self::string read_folder = "../../storage/test/crawler";
-    const Self::string write_folder = "../../storage/test/index";
 
     TestConfig config(read_folder, write_folder, num_links_per_chunk);
     Test t1(config);
