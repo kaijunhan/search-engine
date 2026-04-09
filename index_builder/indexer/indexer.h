@@ -24,7 +24,7 @@ class IndexChunkWriter {
      * EFFECT: stores HTML of a link into our index
      * RETURNS: true if successfully inserted
      */
-    bool insert(ParsedHTMLDataView &&parsed_object);
+    bool insert(ParsedHTMLDataView &&parsed_object, IndexedLink& link_info);
 
     /**
      * Add this anchor text if from->to is not seen before
@@ -60,7 +60,7 @@ class IndexChunkWriter {
 
     // stores all the current links indexed in this chunk
     Self::vector<Self::string>
-        indexed_links; // TODO: string_view will go out of scope if not careful
+        indexed_links; // string_view will go out of scope if not careful
 
     // stores <all links> -> accumulated data
     Self::HashTable<Self::string, AccumulatedLinkData> accumulated_data;
@@ -118,6 +118,7 @@ class IndexChunkWriter {
     }
 
     /**
+     * REQUIRES: indexed_links to be a full URL 
      * NOTE: writeLinks is a committing write -> MAGIC will appear at the top and is written last
      *--- LINK FILE LAYOUT ---
      * uint32_t magic

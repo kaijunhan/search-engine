@@ -25,5 +25,3 @@ struct ThreadArgs {
 
 const Self::string getBucketPath(const Self::string &curr_folder, uint8_t bucket_id,
                                  uint16_t file_num);
-
-size_t findTierIdx(ParsedHTMLDataView &view);

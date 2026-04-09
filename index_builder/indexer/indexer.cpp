@@ -2,6 +2,7 @@
 #include "Common.h"
 #include "GenericHashBlob.h"
 #include "HashTable.h"
+#include "hashset.h"
 #include "StringLib.h"
 #include "VectorLib.h"
 #include "index_types.h"
@@ -30,10 +31,10 @@ IndexChunkWriter::IndexChunkWriter(uint32_t expected_num_links_per_chunk)
 
 IndexChunkWriter::~IndexChunkWriter() {}
 
-bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object) {
+bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object, IndexedLink& link_info) {
     // creates a copy of link and pushes it into indexed_links vector
-    indexed_links.pushBack(parsed_object.data.getLink());
-    const auto &curr_link = indexed_links.back();
+    indexed_links.pushBack(parsed_object.data.getLink()); // uses full url since writeLinks expects full URL
+    const auto& curr_link = indexed_links.back(); 
 
     // get the number of words
     const auto num_words = parsed_object.titleWords.size() + parsed_object.words.size();
@@ -58,20 +59,12 @@ bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object) {
     // we incr to keep doc end as its own token for phrase ISR to work
     doc_ends.insertDocEnd(num_tokens++, doc_num);
 
-    // Process outgoing links to update their incoming link counts and anchor text
-
-    for (const auto &outgoing_link : parsed_object.links) {
-        if (!addAnchorText(outgoing_link, curr_link)) {
-            num_links_to_page[outgoing_link.URL]++;
-        }
-    }
     auto &entry = accumulated_data[curr_link];
 
-    // Update StaticRankingData
-    entry.static_ranking.packed.set_dist_from_seed(parsed_object.data.data->dist_from_seed());
-    // TODO: make sure to update other static ranking data member variables.
+    // Create StaticRankingData for this page and store into accumulated_data 
+    entry.static_ranking = std::move(link_info.data);
 
-    // copy the title and description vectors - we cannot move because titlewords and description
+    // copy the title and description vectors - we cannot std::move because titlewords and description
     // are string views and disk queue viewer will be destructed thereby rendering the string view
     // invalid
     entry.title.reserve(parsed_object.titleWords.size());

@@ -1,11 +1,16 @@
 #include "HtmlParser.h"
+#include "disk_queue.h"
+#include "disk_queue_viewer.h"
 #include "link_data.h"
 #include "parsed_html_data.h"
 #include "types.h"
 #include <cassert>
 #include <cmath>
 #include <cstring>
+#include <dirent.h>
 #include <iostream>
+#include <sys/stat.h>
+#include <unistd.h>
 
 using namespace std;
 
@@ -318,8 +323,13 @@ void testRoundTripAllFields() {
 
     ParsedHTMLDataView view = ParsedHTMLDataView::read(buf, buf + written);
 
-    // Verify DiscoveredLink data is accessible
+    // Verify StoredLink data is accessible
     assert(view.data.data != nullptr);
+    assert(view.data.data->dist_from_seed() == 1);
+    assert(view.data.data->has_robots_file() == false);
+    assert(view.data.data->has_sitemap_file() == false);
+    assert(view.data.link == Self::string_view("example.com/article"));
+    assert(view.min_shingles_hash == co.parsed_html_owned.min_shingles_hash);
 
     // title words
     assert(view.titleWords.size() == 2);
@@ -493,10 +503,10 @@ void testEncodingSizeMatchesWriteVariousConfigs() {
 }
 
 // -----------------------------------------------------------------------
-// ParsedHTMLDataView::read correctly advances through DiscoveredLink
+// ParsedHTMLDataView::read correctly advances through StoredLink
 // -----------------------------------------------------------------------
 
-void testParsedHTMLDataViewReadsDiscoveredLinkData() {
+void testParsedHTMLDataViewReadsStoredLinkDataAndShingles() {
     Self::vector<Self::string> titles;
     titles.pushBack("test");
 
@@ -506,18 +516,28 @@ void testParsedHTMLDataViewReadsDiscoveredLinkData() {
     ParsedHTMLData co = makeParsedHTMLData("https://example.com/page", titles, empty_vec,
                                            empty_links, empty_vec, "");
 
+    co.parsed_html_owned.min_shingles_hash = 9876543210ULL;
+    co.data.data.set_dist_from_seed(42);
+    co.data.data.set_has_robots_file(true);
+    co.data.data.set_has_sitemap_file(true);
+
     alignas(PreCrawlData) char buf[8192];
     uint32_t written = co.write(buf, buf + sizeof(buf));
     assert(written > 0);
 
     ParsedHTMLDataView view = ParsedHTMLDataView::read(buf, buf + written);
 
-    // The DiscoveredLinkView should have been constructed from the buffer
+    // The StoredLinkView should have been constructed from the buffer
     assert(view.data.data != nullptr);
-    // Check dist_from_seed matches what we set in makeSRD()
-    assert(view.data.data->dist_from_seed() == 1);
+    assert(view.data.data->dist_from_seed() == 42);
+    assert(view.data.data->has_robots_file() == true);
+    assert(view.data.data->has_sitemap_file() == true);
+    assert(view.data.link == Self::string_view("example.com/page"));
 
-    cout << "testParsedHTMLDataViewReadsDiscoveredLinkData passed\n";
+    // Check min_shingles_hash matches
+    assert(view.min_shingles_hash == 9876543210ULL);
+
+    cout << "testParsedHTMLDataViewReadsStoredLinkDataAndShingles passed\n";
 }
 
 // -----------------------------------------------------------------------
@@ -615,6 +635,284 @@ void testLinkUrlEncoding() {
 }
 
 // -----------------------------------------------------------------------
+// HtmlParser -> ParsedHTMLData -> ParsedHTMLDataView Integration
+// -----------------------------------------------------------------------
+
+void testHtmlParserIntegrationBasic() {
+    Self::string html(
+        "<html><head><title>hello world</title><base href=\"https://base.org/\"></head>"
+        "<body><a href=\"https://example.com/page\">click me</a> some words here</body></html>");
+    HtmlParser hp(html);
+    assert(hp.valid);
+
+    ParsedHTMLData co{
+        .data = StoredLink{{1, false, false}, "https://seed.com"},
+        .parsed_html_owned = hp,
+    };
+
+    uint32_t enc_size = co.encodingSize();
+    alignas(PreCrawlData) char buf[8192];
+    uint32_t written = co.write(buf, buf + sizeof(buf));
+    assert(written == enc_size);
+
+    ParsedHTMLDataView view = ParsedHTMLDataView::read(buf, buf + written);
+
+    assert(view.titleWords.size() == hp.titleWords.size());
+    for (size_t i = 0; i < hp.titleWords.size(); ++i) {
+        assert(view.titleWords[i] ==
+               Self::string_view(hp.titleWords[i].data(), hp.titleWords[i].size()));
+    }
+
+    assert(view.words.size() == hp.words.size());
+    for (size_t i = 0; i < hp.words.size(); ++i) {
+        assert(view.words[i] == Self::string_view(hp.words[i].data(), hp.words[i].size()));
+    }
+
+    assert(view.links.size() == hp.links.size());
+    for (size_t i = 0; i < hp.links.size(); ++i) {
+        auto stripped_url = hp.links[i].URL;
+        size_t offset = 0;
+        if (stripped_url.size() >= 8 && memcmp(stripped_url.data(), "https://", 8) == 0) {
+            offset = 8;
+        } else if (stripped_url.size() >= 7 && memcmp(stripped_url.data(), "http://", 7) == 0) {
+            offset = 7;
+        }
+        assert(view.links[i].URL ==
+               Self::string_view(stripped_url.data() + offset, stripped_url.size() - offset));
+
+        assert(view.links[i].anchorText.size() == hp.links[i].anchorText.size());
+        for (size_t j = 0; j < hp.links[i].anchorText.size(); ++j) {
+            assert(view.links[i].anchorText[j] ==
+                   Self::string_view(hp.links[i].anchorText[j].data(),
+                                     hp.links[i].anchorText[j].size()));
+        }
+    }
+
+    assert(view.base == Self::string_view(hp.base.data(), hp.base.size()));
+
+    assert(view.data.data != nullptr);
+    assert(view.data.data->dist_from_seed() == 1);
+    assert(view.data.data->has_robots_file() == false);
+    assert(view.data.data->has_sitemap_file() == false);
+    assert(view.data.link == Self::string_view("seed.com"));
+
+    assert(view.min_shingles_hash == hp.min_shingles_hash);
+    cout << "testHtmlParserIntegrationBasic passed\n";
+}
+
+void testHtmlParserIntegrationComprehensive() {
+    Self::string html(
+        "<html>\n"
+        "<head>\n"
+        "    <title>Comprehensive Test Page for Search Engine Project!</title>\n"
+        "    <base href=\"https://www.comprehensive-base.com/\">\n"
+        "</head>\n"
+        "<body>\n"
+        "    <p>Welcome to our comprehensive test page. This page contains a variety of "
+        "elements.</p>\n"
+        "    <div>\n"
+        "        Here is a link: <a "
+        "href=\"https://www.external-link.org/resource?id=123\">external resource</a>\n"
+        "        And another link with no anchor text: <a href=\"http://no-anchor.com/test\"></a>\n"
+        "    </div>\n"
+        "    <footer>\n"
+        "        And a relative link based on our base tag: <a href=\"/relative/path\">click here "
+        "for more</a>\n"
+        "        Some trailing words to ensure shingling and random sampling get hit if the buffer "
+        "is large enough.\n"
+        "        Repeat words repeat words repeat words repeat words repeat words repeat words "
+        "repeat words repeat words.\n"
+        "    </footer>\n"
+        "</body>\n"
+        "</html>");
+    HtmlParser hp(html);
+    assert(hp.valid);
+
+    ParsedHTMLData co{
+        .data = StoredLink{{100, true, false}, "https://seed.com/comprehensive"},
+        .parsed_html_owned = hp,
+    };
+
+    uint32_t enc_size = co.encodingSize();
+    char *buf = new char[65536]; // Use a large buffer
+    alignas(PreCrawlData) char *aligned_buf = buf;
+
+    uint32_t written = co.write(aligned_buf, aligned_buf + 65536);
+    assert(written == enc_size);
+    assert(written > 0);
+
+    ParsedHTMLDataView view = ParsedHTMLDataView::read(aligned_buf, aligned_buf + written);
+
+    assert(view.titleWords.size() == hp.titleWords.size());
+    for (size_t i = 0; i < hp.titleWords.size(); ++i) {
+        assert(view.titleWords[i] ==
+               Self::string_view(hp.titleWords[i].data(), hp.titleWords[i].size()));
+    }
+
+    assert(view.words.size() == hp.words.size());
+    for (size_t i = 0; i < hp.words.size(); ++i) {
+        assert(view.words[i] == Self::string_view(hp.words[i].data(), hp.words[i].size()));
+    }
+
+    assert(view.links.size() == hp.links.size());
+    for (size_t i = 0; i < hp.links.size(); ++i) {
+        auto stripped_url = hp.links[i].URL;
+        size_t offset = 0;
+        if (stripped_url.size() >= 8 && memcmp(stripped_url.data(), "https://", 8) == 0) {
+            offset = 8;
+        } else if (stripped_url.size() >= 7 && memcmp(stripped_url.data(), "http://", 7) == 0) {
+            offset = 7;
+        }
+        assert(view.links[i].URL ==
+               Self::string_view(stripped_url.data() + offset, stripped_url.size() - offset));
+
+        assert(view.links[i].anchorText.size() == hp.links[i].anchorText.size());
+        for (size_t j = 0; j < hp.links[i].anchorText.size(); ++j) {
+            assert(view.links[i].anchorText[j] ==
+                   Self::string_view(hp.links[i].anchorText[j].data(),
+                                     hp.links[i].anchorText[j].size()));
+        }
+    }
+
+    assert(view.base == Self::string_view(hp.base.data(), hp.base.size()));
+
+    assert(view.data.data != nullptr);
+    assert(view.data.data->dist_from_seed() == 100);
+    assert(view.data.data->has_robots_file() == true);
+    assert(view.data.data->has_sitemap_file() == false);
+    assert(view.data.link == Self::string_view("seed.com/comprehensive"));
+
+    assert(view.min_shingles_hash == hp.min_shingles_hash);
+
+    delete[] buf;
+    cout << "testHtmlParserIntegrationComprehensive passed\n";
+}
+
+// -----------------------------------------------------------------------
+// DiskQueue -> DiskQueueViewer round-trip test
+// Creates HtmlParser objects, pushes them as ParsedHTMLData into a
+// DiskQueue (which writes to /tmp), reads back via DiskQueueViewer
+// as ParsedHTMLDataView, and compares every field against the originals.
+// -----------------------------------------------------------------------
+
+static void rmTmpFolder(const string &folder) {
+    DIR *dir = opendir(folder.c_str());
+    if (!dir)
+        return;
+    struct dirent *ent;
+    while ((ent = readdir(dir)) != nullptr) {
+        string name = ent->d_name;
+        if (name != "." && name != "..")
+            unlink((folder + "/" + name).c_str());
+    }
+    closedir(dir);
+    rmdir(folder.c_str());
+}
+
+void testDiskQueueViewerRoundTrip() {
+    const string tmp = "/tmp/test_parsed_html_dqv";
+    rmTmpFolder(tmp);
+    mkdir(tmp.c_str(), 0755);
+
+    // 1) Create HtmlParser objects with varying content
+    Self::string html1(
+        "<html><head><title>hello world</title><base href=\"https://base.org/\"></head>"
+        "<body><a href=\"https://example.com/page\">click me</a> some words here</body></html>");
+    Self::string html2("<html><head><title>complex page title here</title></head>"
+                       "<body><a href=\"https://link1.org/x\">anchor one</a>"
+                       "<a href=\"https://link2.net/y\">anchor two</a>"
+                       " body words go here</body></html>");
+    Self::string html3("<html><head><title>third page</title>"
+                       "<base href=\"https://third-base.com/\"></head>"
+                       "<body>just some text for page three</body></html>");
+
+    HtmlParser hp1(html1), hp2(html2), hp3(html3);
+    assert(hp1.valid && hp2.valid && hp3.valid);
+
+    ParsedHTMLData co1{.data = StoredLink{{3, true, false}, "https://seed.com/p1"},
+                       .parsed_html_owned = hp1};
+    ParsedHTMLData co2{.data = StoredLink{{7, false, true}, "https://seed.com/p2"},
+                       .parsed_html_owned = hp2};
+    ParsedHTMLData co3{.data = StoredLink{{42, true, true}, "https://seed.com/p3"},
+                       .parsed_html_owned = hp3};
+
+    // 2) Push into DiskQueue — this serializes to disk
+    {
+        DiskQueue<ParsedHTMLData, uint32_t> q(Self::string(tmp.c_str()));
+        q.push(co1);
+        q.push(co2);
+        q.push(co3);
+    }
+
+    // 3) Read back via DiskQueueViewer (same as index_threads.cpp)
+    DiskQueueViewer<ParsedHTMLDataView, uint32_t> viewer(
+        Self::string((tmp + "/chunk_000000.dat").c_str()));
+
+    auto stripScheme = [](const Self::string &url) -> Self::string_view {
+        if (url.size() >= 8 && memcmp(url.data(), "https://", 8) == 0)
+            return Self::string_view(url.data() + 8, url.size() - 8);
+        if (url.size() >= 7 && memcmp(url.data(), "http://", 7) == 0)
+            return Self::string_view(url.data() + 7, url.size() - 7);
+        return Self::string_view(url.data(), url.size());
+    };
+
+    auto compare = [&](const ParsedHTMLDataView &v, const HtmlParser &hp, uint8_t dist, bool robots,
+                       bool sitemap, const Self::string &url) {
+        assert(v.data.data != nullptr);
+        assert(v.data.data->dist_from_seed() == dist);
+        assert(v.data.data->has_robots_file() == robots);
+        assert(v.data.data->has_sitemap_file() == sitemap);
+        assert(v.data.link == stripScheme(url));
+        assert(v.min_shingles_hash == hp.min_shingles_hash);
+
+        assert(v.titleWords.size() == hp.titleWords.size());
+        for (size_t i = 0; i < hp.titleWords.size(); ++i)
+            assert(v.titleWords[i] ==
+                   Self::string_view(hp.titleWords[i].data(), hp.titleWords[i].size()));
+
+        assert(v.description.size() == hp.description.size());
+        for (size_t i = 0; i < hp.description.size(); ++i)
+            assert(v.description[i] ==
+                   Self::string_view(hp.description[i].data(), hp.description[i].size()));
+
+        assert(v.links.size() == hp.links.size());
+        for (size_t i = 0; i < hp.links.size(); ++i) {
+            assert(v.links[i].URL == stripScheme(hp.links[i].URL));
+            assert(v.links[i].anchorText.size() == hp.links[i].anchorText.size());
+            for (size_t j = 0; j < hp.links[i].anchorText.size(); ++j)
+                assert(v.links[i].anchorText[j] ==
+                       Self::string_view(hp.links[i].anchorText[j].data(),
+                                         hp.links[i].anchorText[j].size()));
+        }
+
+        assert(v.words.size() == hp.words.size());
+        for (size_t i = 0; i < hp.words.size(); ++i)
+            assert(v.words[i] == Self::string_view(hp.words[i].data(), hp.words[i].size()));
+
+        assert(v.base == Self::string_view(hp.base.data(), hp.base.size()));
+    };
+
+    // 4) Compare each DiskQueueViewer entry against its original HtmlParser
+    auto e1 = viewer.getNext();
+    assert(e1.has_value());
+    compare(e1.value(), hp1, 3, true, false, Self::string("https://seed.com/p1"));
+
+    auto e2 = viewer.getNext();
+    assert(e2.has_value());
+    compare(e2.value(), hp2, 7, false, true, Self::string("https://seed.com/p2"));
+
+    auto e3 = viewer.getNext();
+    assert(e3.has_value());
+    compare(e3.value(), hp3, 42, true, true, Self::string("https://seed.com/p3"));
+
+    assert(!viewer.getNext().has_value());
+
+    // 5) Cleanup
+    rmTmpFolder(tmp);
+    cout << "testDiskQueueViewerRoundTrip passed\n";
+}
+
+// -----------------------------------------------------------------------
 // main
 // -----------------------------------------------------------------------
 
@@ -643,9 +941,16 @@ int main() {
     testRoundTripSingleCharStrings();
 
     // ParsedHTMLDataView specific
-    testParsedHTMLDataViewReadsDiscoveredLinkData();
+    testParsedHTMLDataViewReadsStoredLinkDataAndShingles();
     testViewsPointIntoBuffer();
     testLinkUrlEncoding();
+
+    // HtmlParser integration
+    testHtmlParserIntegrationBasic();
+    testHtmlParserIntegrationComprehensive();
+
+    // DiskQueue -> DiskQueueViewer round-trip
+    testDiskQueueViewerRoundTrip();
 
     cout << "\nAll parsed_html_data tests passed!\n";
     return 0;
