@@ -43,6 +43,15 @@ else()
 endif()
 
 add_subdirectory(common)
+
+find_library(TCMALLOC_LIB tcmalloc)
+if (TCMALLOC_LIB)
+    message(STATUS "Found tcmalloc: ${TCMALLOC_LIB}")
+    link_libraries(${TCMALLOC_LIB})
+else()
+    message(STATUS "tcmalloc not found, using standard allocator (malloc/new)")
+endif()
+
 add_subdirectory(crawler)
 add_subdirectory(index_builder)
 add_subdirectory(query_engine)
