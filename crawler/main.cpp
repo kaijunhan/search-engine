@@ -25,16 +25,16 @@
 #include <ctime>
 #include <cxxopts.hpp>
 #include <dirent.h>
+#include <execinfo.h>
 #include <iostream>
+#include <malloc.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <pthread.h>
+#include <signal.h>
 #include <spdlog/spdlog.h>
 #include <sys/socket.h>
-
-#include <execinfo.h>
-#include <signal.h>
 #include <unistd.h>
 
 void signal_handler(int sig) {
@@ -56,6 +56,7 @@ int main(int argc, char *argv[]) {
     signal(SIGSEGV, signal_handler);
     signal(SIGABRT, signal_handler);
     signal(SIGBUS, signal_handler);
+
     auto start = std::chrono::steady_clock::now();
     std::srand(std::time(0));
 
@@ -107,16 +108,15 @@ int main(int argc, char *argv[]) {
             config.total_num_links / (1 - expected_link_rejection_rate), bloom_filter_fp_rate),
         .checkpoint_manager = {config.working_folder, config},
         .result_queues = EPollCrawlResultQueues(),
-        .shingles = getEmptyShingles(config.total_num_links),
         .host_cache = HostnamePenaltyCache(LRUCache<HostnamePenaltyCache::Entry>::max_cache_size /
-                                           (2 * total_num_machines)),
+                                           (4 * total_num_machines)),
         .banned_domain_list = parseBanListFile(banned_list),
     };
 
     SharedEpollState epoll_state = {
-        .connection_cache = ConnectionCache(),
-        .dns_cache = DNSCache(),
-        .robots_cache = RobotsCache(),
+        .connection_cache = ConnectionCache(LRUCache<ConnectionCache::Entry>::max_cache_size * 2),
+        .dns_cache = DNSCache(LRUCache<ConnectionCache::Entry>::max_cache_size * 2),
+        .robots_cache = RobotsCache(LRUCache<ConnectionCache::Entry>::max_cache_size * 2),
     };
 
     if (!seed_list.empty() && fileExists(seed_list.c_str())) {
@@ -179,7 +179,7 @@ int main(int argc, char *argv[]) {
 
     Self::UniquePtr<EpollCrawler> crawlers[num_epoll_threads];
     for (int i = 0; i < num_epoll_threads; ++i) {
-        crawlers[i] = Self::UniquePtr<EpollCrawler>::make(state, epoll_state, refill_fd,
+        crawlers[i] = Self::UniquePtr<EpollCrawler>::make(i, state, epoll_state, refill_fd,
                                                           refill_flag, shutdown_fd);
     }
 

@@ -30,7 +30,7 @@ enum class NetworkStates {
 
 // HTTP reqeust state
 struct InFlightRequest {
-    static constexpr uint32_t MAX_BYTES_ALLOWED = 5000000;
+    static constexpr uint32_t MAX_BYTES_ALLOWED = 1000000;
     static_assert(MAX_BYTES_ALLOWED < DiskQueue<DiscoveredLink>::DEFAULT_FILESIZE *
                                               DiskQueue<DiscoveredLink>::FILEBLOCK_SIZE -
                                           sizeof(SingleChunkMetadata));
@@ -57,7 +57,7 @@ enum class CrawlerSignal : uint64_t {
 
 class EpollCrawler : public EpollLoop<DefaultFdType> {
   public:
-    EpollCrawler(SharedState &state, SharedEpollState &epoll_state, int refill_fd,
+    EpollCrawler(int tid, SharedState &state, SharedEpollState &epoll_state, int refill_fd,
                  std::atomic<bool> &refill_flag, int shutdown_fd,
                  int max_inflight = max_in_flight_epoll);
 
@@ -77,6 +77,7 @@ class EpollCrawler : public EpollLoop<DefaultFdType> {
     void stop() override;
 
   private:
+    int tid;
     static constexpr int redirect_limit = 5;
     static constexpr int robots_redirect_limit = 2;
     static constexpr auto num_file_extensions = 64;
@@ -90,12 +91,16 @@ class EpollCrawler : public EpollLoop<DefaultFdType> {
     int refill_fd;
     int shutdown_fd;
     Self::HashTable<int, InFlightRequest> connections;
+    size_t total_buffered_bytes;
+    CircularBuffer<EPollCrawlResult> pending_results;
     Self::HashSet<Self::string_view> ban_list;
+    Self::vector<std::pair<size_t, int>> ranked;
 
     static Self::string makeConnectionCacheKey(bool is_ssl, const Self::string_view &host,
                                                const Self::string_view &port);
 
     void drop(int fd);
+    bool addBufferedBytes(int fd, size_t added);
     bool isBanned(const ParsedUrl &URL);
     void createInFlightRequest(DiscoveredLink &&discovered_link, int redirect_count);
     void handshake(int fd, InFlightRequest &req);
@@ -105,8 +110,12 @@ class EpollCrawler : public EpollLoop<DefaultFdType> {
     void connect(int fd, InFlightRequest &req);
     void send(int fd, InFlightRequest &req);
     void queueResults(int fd, InFlightRequest &req, EncodingType type);
+    void drainPendingResults();
     void spawnPending();
     void createRobotsRequest(ParsedUrl &&URL, DiscoveredLink &&discovered_link, bool is_ssl,
                              int redirect_count);
     void invalidateRobots(const Self::string_view &host);
+
+    void pushResult(EPollCrawlResult &&result);
+    int pickSmallestResultQueue();
 };

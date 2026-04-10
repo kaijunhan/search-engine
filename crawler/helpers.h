@@ -123,10 +123,3 @@ inline Self::HashSet<Self::string> parseBanListFile(const Self::string &file) {
     ban_list.Optimize(2);
     return ban_list;
 }
-
-inline Self::HashSet<uint64_t> getEmptyShingles(uint64_t total_num_links) {
-    Self::HashSet<uint64_t> res([](const uint64_t a, const uint64_t b) { return a == b; },
-                                [](const uint64_t k) { return k; }, total_num_links);
-    res.Optimize();
-    return res;
-}

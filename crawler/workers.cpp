@@ -8,6 +8,7 @@
 #include "robots_cache.h"
 #include "signals.h"
 #include "types.h"
+#include <atomic>
 #include <cassert>
 #include <netdb.h>
 #include <pthread.h>
@@ -41,6 +42,7 @@ void *workerThread(void *arg) {
                 }
 
                 curr = std::move(result_queue.results.pull());
+                result_queue.approx_size.fetch_sub(1, std::memory_order_relaxed);
             }
 
             switch (curr.enc_type) {
@@ -142,6 +144,7 @@ void *workerThread(void *arg) {
             assert(curr.con_type == ContentType::HTML);
             HtmlParser parser(curr.content);
             if (!parser.valid || parser.min_shingles_hash == 0) [[unlikely]] {
+                SPDLOG_INFO("[thread {}] rejected html [{}]", tid, curr.link.link.cstr());
                 continue;
             }
 

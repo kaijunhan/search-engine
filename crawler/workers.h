@@ -39,7 +39,9 @@ struct alignas(L1CacheSize) EPollCrawlResultQueue {
     Self::Mutex mutex;
     Self::CV cv;
     CircularBuffer<EPollCrawlResult> results;
+    std::atomic<size_t> approx_size;
     bool stopped;
+    EPollCrawlResultQueue() : results(max_result_queue_size), approx_size(0), stopped(false) {}
 };
 
 struct EPollCrawlResultQueues {
@@ -62,8 +64,6 @@ struct SharedState {
     alignas(L1CacheSize) CheckpointManager checkpoint_manager;
 
     alignas(L1CacheSize) EPollCrawlResultQueues result_queues;
-
-    alignas(L1CacheSize) Self::HashSet<uint64_t> shingles;
 
     alignas(L1CacheSize) HostnamePenaltyCache host_cache;
 

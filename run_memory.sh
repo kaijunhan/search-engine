@@ -1,11 +1,13 @@
 # build release first
-cmake --build build --config Release
+cmake --build build --config Release -j 4
+
+ulimit -n 65535
 
 # run crawler in background
 ./build/crawl \
-  --folder ./storage/working/ \
+  --folder /mnt/test-498/working \
   --seed ./storage/seed_list.txt \
-  --number 100000 \
+  --number 10000000 \
   --machine 0 \
   --hosts ./storage/hosts.txt \
   --banned ./storage/banned.txt \

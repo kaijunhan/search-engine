@@ -262,7 +262,12 @@ class ParsedUrl {
             // adv to start of path
             for (; buf[index] != '\0' && buf[index] != '/'; ++index) {
             };
-            port = Self::string_view(&buf[prev], index - prev);
+            if (index == prev) {
+                // colon but no port digits (e.g. "https://host:/path") -> use default
+                port = Self::string_view(service.size() >= 5 && service[4] == 's' ? "443" : "80");
+            } else {
+                port = Self::string_view(&buf[prev], index - prev);
+            }
         } else {
             // no port, default to https/http
             port = Self::string_view(service.size() >= 5 && service[4] == 's' ? "443" : "80");
