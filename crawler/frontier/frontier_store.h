@@ -25,6 +25,10 @@ class FrontierStore {
     void insert(const DiscoveredLink &data);
     void insert(const DiscoveredLink &data, LinkTierList tier);
 
+    // to manually control remote queues
+    Self::Mutex remote_mutex;
+    Self::UniquePtr<DiskQueue<DiscoveredLink>> remote_queue;
+
     /**
      * Returns a DiscoveredLink if present, else nullopt
      * REQUIRES: tier is valid
@@ -45,10 +49,12 @@ class FrontierStore {
         LinkTierList::S_tier, LinkTierList::A_tier, LinkTierList::B_tier, LinkTierList::C_tier,
         LinkTierList::D_tier};
 
+    static inline const Self::string remote_subfolder = "remote";
+
   private:
     FrontierStore(const Self::string &path); // private constructor
     std::atomic<size_t> _size;
     const Self::string folder;
-    Self::UniquePtr<DiskQueue<DiscoveredLink>> queues[NUM_TIERS];
     Self::Mutex mutexes[NUM_TIERS];
+    Self::UniquePtr<DiskQueue<DiscoveredLink>> queues[NUM_TIERS];
 };

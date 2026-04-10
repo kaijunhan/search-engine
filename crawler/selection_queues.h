@@ -58,39 +58,24 @@ class SelectionQueues {
         }
     }
 
-    void insertLocal(DiscoveredLink &&link) {
-        assert(link.getLinkTier() != LinkTierList::Valid_Count);
-        if (link.getLinkTier() == LinkTierList::Discard) [[unlikely]] {
-            return;
-        }
-        const uint32_t local_q = strHash(link.getHostname()) % num_selection_queues;
-        Self::LockGuard guard(buckets[local_q].mut);
-        if (buckets[local_q].queue.size() >= max_selection_queue_size) {
-            // keep track of these links
-            store.insert(link);
-            return;
-        }
-        buckets[local_q].queue.push(std::move(link));
-    }
-
     bool isLocal(const Self::string_view hostname) const {
         const uint32_t global_q = strHash(hostname) % num_global_queues;
         return static_cast<uint32_t>(global_q / num_selection_queues) == machine_id;
     }
 
-    void insertRemote(DiscoveredLink &&link) {
+    bool insertRemote(DiscoveredLink &&link) {
         assert(link.getLinkTier() != LinkTierList::Valid_Count);
         if (link.getLinkTier() == LinkTierList::Discard) [[unlikely]] {
-            return;
+            return false;
         }
         const uint32_t global_q = strHash(link.getHostname()) % num_global_queues;
         const uint32_t target = static_cast<uint32_t>(global_q / num_selection_queues);
         Self::LockGuard guard(remote_buckets[target].mut);
         if (remote_buckets[target].queue.size() >= max_remote_selection_queue_size) {
-            // discard links that don't belong to us
-            return;
+            return false;
         }
         remote_buckets[target].queue.push(std::move(link));
+        return true;
     }
 
     size_t remoteBucketSize(uint32_t target) {

@@ -95,7 +95,8 @@ void *workerThread(void *arg) {
                         continue;
                     }
                     if (!shared.selection_queues.isLocal(hostname)) {
-                        shared.selection_queues.insertRemote(std::move(link_data));
+                        Self::LockGuard guard(shared.frontier_store.remote_mutex);
+                        shared.frontier_store.remote_queue->push(std::move(link_data));
                         remote_links++;
                         continue;
                     }

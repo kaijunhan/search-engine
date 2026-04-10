@@ -12,6 +12,7 @@
 #include "helpers.h"
 #include "hostnames_cache.h"
 #include "lock.h"
+#include "parser_types.h"
 #include "robots_cache.h"
 #include "selection_queues.h"
 #include "smart_ptr.h"
@@ -219,10 +220,24 @@ int main(int argc, char *argv[]) {
     pthread_t timer_thread;
     Self::UniquePtr<IPCWorker> ipc;
 
-    const auto triggerRemoteBuckets = [&]() { ipc->triggerSend(); };
+    const auto triggerRemoteBuckets = [&]() {
+        {
+            Self::LockGuard guard(store.remote_mutex);
+            for (auto i = 0; i < store.remote_queue->size() && i < num_remote_per_batch; ++i) {
+                auto curr = store.remote_queue->pop();
+                if (curr.getLinkTier() == LinkTierList::Discard) {
+                    continue;
+                }
+                if (!state.selection_queues.insertRemote(std::move(curr))) {
+                    break;
+                }
+            }
+        }
+        ipc->triggerSend();
+    };
     using TriggerFunc = decltype(triggerRemoteBuckets);
     auto timer_args = TimerThreadArgs<TriggerFunc>{
-        .retry_delay_ms = 10000, // 10s timer
+        .retry_delay_ms = 5000, // 5s timer
         .shutdown_signal = false,
         .callback = &triggerRemoteBuckets,
     };

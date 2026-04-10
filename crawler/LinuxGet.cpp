@@ -21,8 +21,7 @@ constexpr uint32_t MAX_BYTES_ALLOWED = 5000000;
 
 timeval timeout = {.tv_sec = TIMEOUT_SEC, .tv_usec = TIMEOUT_USEC};
 
-AddrInfoWrapper::AddrInfoWrapper(const char *host, const char *port) {
-    memset(&hints, 0, sizeof(addrinfo));
+AddrInfoWrapper::AddrInfoWrapper(const char *host, const char *port) : hints() {
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_STREAM;
     hints.ai_protocol = IPPROTO_TCP;

@@ -48,6 +48,22 @@ FrontierStore::FrontierStore(const Self::string &path) : _size(0), folder(path) 
             Self::UniquePtr<DiskQueue<DiscoveredLink>>::make(subfolder_path);
         _size += queues[static_cast<int>(subfolder_tier)]->size();
     }
+
+    // Create remote subfolder and initialize remote_queue
+    const Self::string remote_subfolder = path + "/remote";
+    if (stat(remote_subfolder.cstr(), &st) != 0) {
+        if (mkdir(remote_subfolder.cstr(), 0755) != 0) {
+            throw std::runtime_error(("Failed to create directory: " + remote_subfolder).cstr());
+        }
+    } else if (S_ISREG(st.st_mode)) {
+        if (unlink(remote_subfolder.cstr()) != 0) {
+            throw std::runtime_error(("Failed to remove file: " + remote_subfolder).cstr());
+        }
+        if (mkdir(remote_subfolder.cstr(), 0755) != 0) {
+            throw std::runtime_error(("Failed to create directory: " + remote_subfolder).cstr());
+        }
+    }
+    remote_queue = Self::UniquePtr<DiskQueue<DiscoveredLink>>::make(remote_subfolder);
 }
 
 void FrontierStore::insert(const DiscoveredLink &data, LinkTierList tier) {
