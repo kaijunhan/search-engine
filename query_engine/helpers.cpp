@@ -31,67 +31,10 @@ bool read_request_line(int talk_socket, Self::string &request_line) {
     return true;
 }
 
-// TODO: Directory structure of index changed so this needs to be updated \/
-// Self::vector<Self::string> get_index_chunk_files(const Self::string &root_directory) {
-//     Self::vector<Self::string> paths;
-
-//     constexpr const char chunk_prefix[] = "index_chunk";
-//     const Self::string dir_path = root_directory + "/storage/working/index";
-//     SPDLOG_INFO("[main] scanning index directory={} for chunk files", dir_path.cstr());
-
-//     DIR *dir = opendir(dir_path.cstr());
-//     if (!dir) {
-//         SPDLOG_INFO("[main] unable to open index directory={} errno={} err='{}'",
-//         dir_path.cstr(),
-//                     errno, strerror(errno));
-//         SPDLOG_INFO("[main] discovered {} index chunk files", paths.size());
-//         return paths;
-//     }
-
-//     struct dirent *entry;
-//     while ((entry = readdir(dir)) != nullptr) {
-//         if (entry->d_name[0] == '.') {
-//             continue;
-//         }
-
-//         if (strncmp(entry->d_name, chunk_prefix, sizeof(chunk_prefix) - 1) != 0) {
-//             continue;
-//         }
-
-//         Self::string full_path = dir_path + "/" + entry->d_name;
-
-//         struct stat st;
-//         if (stat(full_path.cstr(), &st) != 0 || !S_ISREG(st.st_mode)) {
-//             continue;
-//         }
-
-//         const int fd = open(full_path.cstr(), O_RDONLY);
-//         if (fd < 0) {
-//             continue;
-//         }
-
-//         uint32_t magic = 0;
-//         const auto bytes_read = read(fd, &magic, sizeof(magic));
-//         close(fd);
-
-//         if (bytes_read == static_cast<ssize_t>(sizeof(magic)) && magic == INDEX_CHUNK_MAGIC) {
-//             paths.pushBack(std::move(full_path));
-//             SPDLOG_INFO("[main] accepted index chunk file={}", paths[paths.size() - 1].cstr());
-//         }
-//     }
-
-//     closedir(dir);
-
-//     SPDLOG_INFO("[main] discovered {} index chunk files", paths.size());
-
-//     return paths;
-// }
-
-// This is mostly just a temporary solution so I can test
-// TODO: should probably make this more robust
 Self::vector<Self::string> get_index_chunk_files(const Self::string &index_location_path) {
     Self::vector<Self::string> paths;
     Self::vector<Self::string> tiers({"S_tier", "A_tier", "B_tier", "C_tier", "D_tier"});
+    constexpr const char dict_prefix[] = "dict.dat";
 
     for (const auto &tier : tiers) {
         for (size_t num = 0;; num++) {
@@ -111,9 +54,9 @@ Self::vector<Self::string> get_index_chunk_files(const Self::string &index_locat
                 if (entry->d_name[0] == '.') {
                     continue;
                 }
-
-                if (strcmp(entry->d_name, "dict.dat") != 0) {
+                if (strncmp(entry->d_name, dict_prefix, sizeof(dict_prefix) - 1) == 0) {
                     paths.pushBack(dir_path);
+                    SPDLOG_INFO("[main] discovered index chunk file={}", paths[paths.size() - 1].cstr());
                     break;
                 }
             }
