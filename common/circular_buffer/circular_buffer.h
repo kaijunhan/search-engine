@@ -4,6 +4,7 @@
 #include <new>
 #include <stdexcept>
 #include <utility>
+#include <array>
 
 template <class T>
 class CircularBuffer {

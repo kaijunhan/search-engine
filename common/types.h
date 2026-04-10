@@ -21,7 +21,8 @@ using Fileoffset = uint32_t; // index chunk size targetting to be 100-500MB << 4
 using DocumentNumber = uint32_t;
 
 constexpr auto L1CacheSize = std::hardware_destructive_interference_size;
-constexpr uint8_t HTTPS_LEN = 8; // https:// (8)
+constexpr uint16_t HTTPS_LEN = 8; // https:// (8)
+constexpr uint16_t HTTP_LEN = 7;  // http:// (7)
 
 constexpr auto MAX_DIST_ALLOWED = 10;
 // NOTE: we depend on URL being less than UINT8_MAX - sizeof(StaticRankingData) elsewhere
@@ -31,6 +32,8 @@ constexpr auto MAX_URL_LENGTH_ALLOWED = std::numeric_limits<uint8_t>::max() - 28
 // Note: We should probably only index links that aren't nested too deep in the web server's
 // directory
 constexpr auto MAX_NESTING_ALLOWED = 10;
+constexpr uint16_t MAX_INCOMING_ALLOWED = 500;
+constexpr uint16_t MAX_OUTGOING_ALLOWED = 500;
 
 enum class LinkTierList : int { S_tier = 0, A_tier, B_tier, C_tier, D_tier, Valid_Count, Discard };
 

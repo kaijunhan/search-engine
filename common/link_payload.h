@@ -8,6 +8,9 @@
 #include <cstring>
 #include <ostream>
 
+// extern uint16_t MAX_INCOMING_ALLOWED;
+// extern uint16_t MAX_OUTGOING_ALLOWED;
+
 struct PackedData {
     uint8_t packed;
 
@@ -142,8 +145,8 @@ struct alignas(4) StaticRankingData {
     float score() const {
         return calc_static_ranking_score(packed.dist_from_seed(), packed.has_robots_file(),
                                          packed.has_sitemap_file(), HTML_to_words_ratio,
-                                         unique_to_total_words_ratio, num_incoming_links,
-                                         num_outgoing_links, 0.0f, title_length, desc_length);
+                                         unique_to_total_words_ratio, std::min(num_incoming_links, MAX_INCOMING_ALLOWED),
+                                         std::min(num_outgoing_links, MAX_OUTGOING_ALLOWED), 0.0f, title_length, desc_length);
     }
 
     friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {

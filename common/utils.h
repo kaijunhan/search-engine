@@ -38,7 +38,7 @@ constexpr float MAX_POSTCRAWL_SCORE = MAX_PRECRAWL_SCORE + ROBOTS_WEIGHT + SITEM
 
 // TODO: fix the magic numbers according to constants that are reflective of real world scenario
 constexpr float MAX_STATIC_RANKING_SCORE =
-    calc_static_ranking_score(0, true, true, 0, 1, UINT16_MAX, UINT16_MAX, 10000, 0, 255);
+    calc_static_ranking_score(0, true, true, 0, 1, MAX_INCOMING_ALLOWED, MAX_OUTGOING_ALLOWED, 100, 0, 255);
 
 // a good link is smtg like "https://science.nasa.gov/earth/"
 constexpr float MAX_LINKDATA_SCORE = calc_linkdata_score(31, LinkTierList::S_tier, 2, 0, 0, 0, 0);
