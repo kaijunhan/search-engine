@@ -9,3 +9,4 @@ storage/*
 storage/test/index
 *output*.txt
 memory_log.txt
+_deps
