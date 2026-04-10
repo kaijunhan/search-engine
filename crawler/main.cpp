@@ -1,18 +1,16 @@
 #include "BloomFilter.h"
-#include "HashTable.h"
 #include "IPC.h"
 #include "StringLib.h"
 #include "checkpoint_manager.h"
-#include "circular_buffer.h"
 #include "config.h"
 #include "connection_cache.h"
 #include "dns_cache.h"
 #include "epoll_crawler.h"
 #include "frontier/frontier_store.h"
 #include "helpers.h"
-#include "hostnames_cache.h"
+#include "hostname_penalty_cache.h"
 #include "lock.h"
-#include "parser_types.h"
+#include "lru_cache.h"
 #include "robots_cache.h"
 #include "selection_queues.h"
 #include "smart_ptr.h"
@@ -110,7 +108,8 @@ int main(int argc, char *argv[]) {
         .checkpoint_manager = {config.working_folder, config},
         .result_queues = EPollCrawlResultQueues(),
         .shingles = getEmptyShingles(config.total_num_links),
-        .host_cache = HostnameCache(),
+        .host_cache = HostnamePenaltyCache(LRUCache<HostnamePenaltyCache::Entry>::max_cache_size /
+                                           (2 * total_num_machines)),
         .banned_domain_list = parseBanListFile(banned_list),
     };
 

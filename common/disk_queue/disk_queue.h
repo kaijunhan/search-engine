@@ -23,8 +23,7 @@ class DiskQueue {
   public:
     static constexpr uint32_t MAGIC_NUM = 0xDABEAB13;
     static constexpr auto FILEBLOCK_SIZE = 4096; // typical block size on linux in bytes
-    static constexpr auto DEFAULT_FILESIZE = 1024;
-
+    static constexpr auto DEFAULT_FILESIZE = 4096;
     /**
      * REQUIRES: path contains a valid folder structure (either empty, or previously init)
      */
@@ -35,7 +34,7 @@ class DiskQueue {
     DiskQueue(const DiskQueue &other) = delete;
     DiskQueue operator=(const DiskQueue &other) = delete;
 
-    void push(const T &data, bool reclaim_mmap = true);
+    bool push(const T &data, bool reclaim_mmap = true);
     T pop();
     size_t size() { return _size; }
     constexpr bool empty() { return _size == 0; };
@@ -260,7 +259,7 @@ DiskQueue<T, SizeType>::~DiskQueue() {
 
 template <typename T, typename SizeType>
     requires DiskData<T, SizeType>
-void DiskQueue<T, SizeType>::push(const T &data, bool reclaim_mmap) {
+bool DiskQueue<T, SizeType>::push(const T &data, bool reclaim_mmap) {
     assert(chunks.size() > 0);
     char *end_chunk = getOrInitRelativeChunk(chunks.size() - 1);
     auto *end_chunk_header = reinterpret_cast<SingleChunkMetadata *>(end_chunk);
@@ -270,6 +269,9 @@ void DiskQueue<T, SizeType>::push(const T &data, bool reclaim_mmap) {
     const uint32_t end_offset = end_chunk_header->data.first();
 
     if (end_offset + total > FILESIZE) {
+        if (total > FILESIZE - sizeof(SingleChunkMetadata)) {
+            return false; // record too large for any chunk
+        }
         createFile(metadata->num_created);
         metadata->num_created++; // committing write, without this the newly created last chunk may
                                  // get deleted
@@ -287,6 +289,7 @@ void DiskQueue<T, SizeType>::push(const T &data, bool reclaim_mmap) {
 
     // committing write
     end_chunk_header->data.write(end_offset + total, end_chunk_header->data.second() + 1);
+    return true;
 }
 
 template <typename T, typename SizeType>

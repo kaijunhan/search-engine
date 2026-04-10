@@ -3,7 +3,7 @@
 #include "config.h"
 #include "lru_cache.h"
 
-struct HostnameCache {
+struct HostnamePenaltyCache {
     struct Entry {
         Self::string host;
         uint32_t count;
@@ -13,7 +13,7 @@ struct HostnameCache {
     Self::Mutex mutex;
     LRUCache<Entry> cache;
 
-    explicit HostnameCache(uint32_t cache_size = LRUCache<Entry>::max_cache_size)
+    explicit HostnamePenaltyCache(uint32_t cache_size = LRUCache<Entry>::max_cache_size)
         : cache(cache_size) {}
 
     bool insertAndCheckAllowed(const Self::string_view host) {

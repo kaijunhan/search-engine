@@ -5,7 +5,7 @@
 #include "connection_cache.h"
 #include "dns_cache.h"
 #include "frontier/frontier_store.h"
-#include "hostnames_cache.h"
+#include "hostname_penalty_cache.h"
 #include "robots_cache.h"
 #include "selection_queues.h"
 #include "types.h"
@@ -65,7 +65,7 @@ struct SharedState {
 
     alignas(L1CacheSize) Self::HashSet<uint64_t> shingles;
 
-    alignas(L1CacheSize) HostnameCache host_cache;
+    alignas(L1CacheSize) HostnamePenaltyCache host_cache;
 
     const Self::HashSet<Self::string> banned_domain_list;
 };

@@ -4,6 +4,7 @@
 #include "HashTable.h"
 #include "LinuxGet.h"
 #include "config.h"
+#include "disk_queue.h"
 #include "epoll.h"
 #include "frontier_store.h"
 #include "link_data.h"
@@ -30,6 +31,9 @@ enum class NetworkStates {
 // HTTP reqeust state
 struct InFlightRequest {
     static constexpr uint32_t MAX_BYTES_ALLOWED = 5000000;
+    static_assert(MAX_BYTES_ALLOWED < DiskQueue<DiscoveredLink>::DEFAULT_FILESIZE *
+                                              DiskQueue<DiscoveredLink>::FILEBLOCK_SIZE -
+                                          sizeof(SingleChunkMetadata));
     bool is_robot;
     DiscoveredLink link;
     ParsedUrl url;
