@@ -8,8 +8,8 @@
 #include <cstring>
 #include <ostream>
 
-// extern constexpr uint16_t MAX_INCOMING_ALLOWED;
-// extern constexpr uint16_t MAX_OUTGOING_ALLOWED;
+// extern uint16_t MAX_INCOMING_ALLOWED;
+// extern uint16_t MAX_OUTGOING_ALLOWED;
 
 struct PackedData {
     uint8_t packed;
