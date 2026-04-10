@@ -217,16 +217,15 @@ Self::string gzip_decompress(Self::string &buff) {
 
             have = CHUNK - strm.avail_out;
             decompressed.append(reinterpret_cast<char *>(out.data()), have);
+            if (decompressed.size() >= MAX_BYTES_ALLOWED) {
+                SPDLOG_WARN("[gzip] size of unzipped file exceeds MAX_BYTES_ALLOWED");
+                return "";
+            }
 
         } while (strm.avail_out == 0);
     } while (ret != Z_STREAM_END);
 
     inflateEnd(&strm);
-
-    if (decompressed.size() >= MAX_BYTES_ALLOWED) {
-        SPDLOG_WARN("[gzip] size of unzipped file exceeds MAX_BYTES_ALLOWED");
-        return "";
-    }
 
     return decompressed;
 }
