@@ -192,7 +192,7 @@ void IPCWorker::onReadable(int fd) {
         if (!found) {
             SPDLOG_WARN("[IPCWorker] rejected connection from unknown peer {}",
                         inet_ntoa(peer_addr.sin_addr));
-            close(connection_fd);
+            ::close(connection_fd);
             return;
         }
         auto flags = fcntl(connection_fd, F_GETFL, 0);
@@ -313,14 +313,13 @@ void IPCWorker::drop(int fd) {
         return;
     }
     remove(fd);
-    close(fd);
-    peer_connections[entry->value].reset();
     fd_to_peers.erase(fd);
+    peer_connections[entry->value].reset();
 }
 
 void IPCWorker::dropInbound(int fd) {
     remove(fd);
-    close(fd);
+    ::close(fd);
     inbound_connections.erase(fd);
 }
 
@@ -328,7 +327,6 @@ void IPCWorker::resetPeer(int index) {
     auto &peer = peer_connections[index];
     if (peer.fd != -1) {
         remove(peer.fd);
-        close(peer.fd);
         fd_to_peers.erase(peer.fd);
     }
     peer.reset();

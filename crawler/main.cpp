@@ -108,8 +108,8 @@ int main(int argc, char *argv[]) {
             config.total_num_links / (1 - expected_link_rejection_rate), bloom_filter_fp_rate),
         .checkpoint_manager = {config.working_folder, config},
         .result_queues = EPollCrawlResultQueues(),
-        .host_penalty_cache = HostnamePenaltyCache(LRUCache<HostnamePenaltyCache::Entry>::max_cache_size /
-                                           (4 * total_num_machines)),
+        .host_penalty_cache = HostnamePenaltyCache(
+            LRUCache<HostnamePenaltyCache::Entry>::max_cache_size / (4 * total_num_machines)),
         .banned_domain_list = parseBanListFile(banned_list),
     };
 
@@ -275,7 +275,9 @@ int main(int argc, char *argv[]) {
 
     epoll_event fired[2];
     SPDLOG_INFO("[main] all threads spawned, entering wait loop");
-    usleep(10000);
+
+    // sleep 15s and hope reqeusts come back in time
+    usleep(15000);
     while (true) {
         int n = epoll_wait(signal_epoll, fired, 2, -1);
         bool should_shutdown = false;
