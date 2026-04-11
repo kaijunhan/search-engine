@@ -55,6 +55,10 @@ QueryRanker::QueryRanker(const Self::string &query, uint16_t pool_size, uint16_t
             stream.TryToTakeNonWord(token);
         }
     }
+    if (!flattened_query.empty()){
+        // Extra tailing space
+        flattened_query.popBack();
+    }
 
     /*
     Note: The reason why QueryRanker::populate() wasn't passed directly was

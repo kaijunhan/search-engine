@@ -95,6 +95,40 @@ class WordISR : public ISR {
         return &curr_word;
     }
 
+    // Similar to seek but returns closest position to num, rather than next occurent >= num
+    const WordView *nearest(WordPosition num) {
+        if (!valid){
+            loadFirstPost();
+        }
+        if (curr_word.pos == num) {
+            return &curr_word;
+        }
+        // reach here means we know that the current word is less or greater than the target
+
+        // reposition to the best starting point at or before num
+        const auto *node = findSkipNode(skip_nodes, header->num_skip_nodes, num);
+        if (node) {
+            curr_word.pos = node->word_location;
+            next_post = posts_start + node->offset;
+        } else {
+            // if we couldn't jump via skip nodes and we're past the target, reset to start
+            if (curr_word.pos > num){
+                loadFirstPost();
+            }
+        }
+
+        // TODO: update so it returns closest match even if it is to the left of num
+        while (curr_word.pos < num) {
+            if (!next()) {
+                valid = false;
+                return nullptr;
+            }
+        }
+
+        // every word is more than <num> so just return curr_word
+        return &curr_word;
+    }
+
     const WordView *next() override {
         if (!valid || next_post >= posts_end) {
             valid = false;
@@ -103,6 +137,15 @@ class WordISR : public ISR {
         curr_word.pos += ReadUtf8Integer(&next_post, posts_end); // adv the ptr
         return &curr_word;
     }
+
+    // const WordView *prev() override {
+    //     if (!valid || next_post >= posts_end) {
+    //         valid = false;
+    //         return nullptr;
+    //     }
+    //     curr_word.pos += ReadUtf8Integer(&next_post, posts_end); // adv the ptr
+    //     return &curr_word;
+    // }
 
     WordPosition getStartLocation() const override { return curr_word.pos; }
     WordPosition getEndLocation() const override { return curr_word.pos; }

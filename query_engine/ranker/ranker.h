@@ -16,14 +16,14 @@ inline constexpr uint64_t TIMELIMIT = 3;
 struct RankedDocument {
     Self::string_view url;
     Self::vector<Self::string_view> description; // TODO: Fill in
-    uint32_t score;
+    float score;
 
     // Keeps the shared pointer of the IndexedLinkView inside the page object in scope
     // This is necessary so the above string views stay valid
     // Alternatively, we could get rid of this and just store values directly instead of views
     Self::UniquePtr<PageObject> page;
 
-    RankedDocument(const Self::string_view &u, const uint32_t s, Self::UniquePtr<PageObject> &&p)
+    RankedDocument(const Self::string_view &u, const float s, Self::UniquePtr<PageObject> &&p)
         : url(u), score(s), page(std::move(p)), description() {}
 };
 
