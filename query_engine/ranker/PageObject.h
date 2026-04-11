@@ -5,6 +5,15 @@
 #include <index_views.h>
 #include <shared_ptr.h>
 
+constexpr uint32_t MAX_SHORT = 3;
+constexpr float MIN_NEAR_TOP = 0.25;
+
+constexpr uint32_t EXACT_WEIGHT = 3;
+constexpr uint32_t INORDER_WEIGHT = 3;
+constexpr uint32_t SHORT_WEIGHT = 3;
+constexpr uint32_t LONG_WEIGHT = 3;
+constexpr uint32_t NEARTOP_WEIGHT = 3;
+
 class PageObject {
   private:
     WordPosition doc_start;

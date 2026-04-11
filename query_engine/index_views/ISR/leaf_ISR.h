@@ -95,6 +95,59 @@ class WordISR : public ISR {
         return &curr_word;
     }
 
+    // Similar to seek but returns closest position to num, rather than next occurent >= num (used in ranker for spans)
+    const WordView *nearest(WordPosition num) {
+        if (!valid){
+            loadFirstPost();
+        }
+        if (curr_word.pos == num) {
+            return &curr_word;
+        }
+        // reach here means we know that the current word is less or greater than the target
+
+        // reposition to the best starting point at or before num
+        const auto *node = findSkipNode(skip_nodes, header->num_skip_nodes, num);
+        if (node) {
+            curr_word.pos = node->word_location;
+            next_post = posts_start + node->offset;
+        } else {
+            // if we couldn't jump via skip nodes and we're past the target, reset to start
+            if (curr_word.pos > num){
+                loadFirstPost();
+            }
+        }
+
+        WordView left_word = curr_word;
+        const Utf8 *left_next_post = next_post;
+
+        // linear scan forward, finding closest match to num on either side
+        while (curr_word.pos < num) {
+            if (!next()) {
+                curr_word = left_word;
+                next_post = left_next_post;
+                valid = true;
+                return &curr_word;
+            }
+
+            if (curr_word.pos >= num) {
+                WordPosition left_dist = num - left_word.pos;
+                WordPosition right_dist = curr_word.pos - num;
+
+                if (left_dist <= right_dist) {
+                    curr_word = left_word;
+                    next_post = left_next_post;
+                }
+                return &curr_word;
+            }
+
+            left_word = curr_word;
+            left_next_post = next_post;
+        }
+
+        // every word is more than <num> so just return curr_word
+        return &curr_word;
+    }
+
     const WordView *next() override {
         if (!valid || next_post >= posts_end) {
             valid = false;
@@ -103,6 +156,15 @@ class WordISR : public ISR {
         curr_word.pos += ReadUtf8Integer(&next_post, posts_end); // adv the ptr
         return &curr_word;
     }
+
+    // const WordView *prev() override {
+    //     if (!valid || next_post >= posts_end) {
+    //         valid = false;
+    //         return nullptr;
+    //     }
+    //     curr_word.pos += ReadUtf8Integer(&next_post, posts_end); // adv the ptr
+    //     return &curr_word;
+    // }
 
     WordPosition getStartLocation() const override { return curr_word.pos; }
     WordPosition getEndLocation() const override { return curr_word.pos; }

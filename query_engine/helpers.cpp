@@ -38,9 +38,8 @@ Self::vector<Self::string> get_index_chunk_files(const Self::string &index_locat
 
     for (const auto &tier : tiers) {
         for (size_t num = 0;; num++) {
-            // I'm guessing we're not supposed to use std::to_string but who knows
             Self::string dir_path =
-                index_location_path + tier + "/" + std::to_string(num) + "/";
+                index_location_path + tier + "/" + Self::to_string(num) + "/";
             SPDLOG_INFO("[main] scanning index directory={} for chunk files", dir_path.cstr());
             DIR *dir = opendir(dir_path.cstr());
             if (!dir) {
