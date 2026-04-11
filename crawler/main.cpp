@@ -275,6 +275,7 @@ int main(int argc, char *argv[]) {
 
     epoll_event fired[2];
     SPDLOG_INFO("[main] all threads spawned, entering wait loop");
+    usleep(10000);
     while (true) {
         int n = epoll_wait(signal_epoll, fired, 2, -1);
         bool should_shutdown = false;
