@@ -195,7 +195,7 @@ void IPCWorker::onReadable(int fd) {
             close(connection_fd);
             return;
         }
-        auto flags = fcntl(fd, F_GETFL, 0);
+        auto flags = fcntl(connection_fd, F_GETFL, 0);
         fcntl(connection_fd, F_SETFL, flags | O_NONBLOCK);
         add(connection_fd, EPOLLIN | EPOLLRDHUP, DefaultFdType::Default);
         SPDLOG_INFO("[IPCWorker] accepted connection from {}:{}", inet_ntoa(peer_addr.sin_addr),
