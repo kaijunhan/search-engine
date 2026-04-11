@@ -1,4 +1,5 @@
 file(GLOB CRAWLER_SOURCES *.cpp *.h)
+list(REMOVE_ITEM CRAWLER_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/tester.cpp")
 
 add_subdirectory(frontier)
 add_subdirectory(parsers)

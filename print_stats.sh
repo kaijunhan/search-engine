@@ -6,7 +6,7 @@ echo -n "connections reused: "; grep -c "reused" output.txt
 echo -n "parsed: "; grep -c "parsed " output.txt
 echo -n "rejected html: "; grep -c "rejected html" output.txt
 echo -n "rate limited: "; grep -c "rate limited" output.txt
-echo -n "result queue: "; grep -c "result queue" output.txt
+echo -n "result queue: "; grep -c "result queue full" output.txt
 grep "total links" output.txt | tail -1
 
 for i in {0..23}; do
