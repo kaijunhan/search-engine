@@ -70,3 +70,5 @@ if [ "$FORCE_DELETE" -eq 1 ]; then
 fi
 
 ./index -r "$READ_PATH" -w "$WRITE_PATH" -n "$LINKS_PER_CHUNK" -c "$NUM_CHUNKS" 
+
+echo "Size of disk allocated (not the same as actual size) for index folder at $WRITE_PATH: $(du -sh "$WRITE_PATH" | cut -f1)"
