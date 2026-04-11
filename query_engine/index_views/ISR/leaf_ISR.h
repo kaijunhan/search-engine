@@ -95,7 +95,7 @@ class WordISR : public ISR {
         return &curr_word;
     }
 
-    // Similar to seek but returns closest position to num, rather than next occurent >= num
+    // Similar to seek but returns closest position to num, rather than next occurent >= num (used in ranker for spans)
     const WordView *nearest(WordPosition num) {
         if (!valid){
             loadFirstPost();
@@ -117,12 +117,31 @@ class WordISR : public ISR {
             }
         }
 
-        // TODO: update so it returns closest match even if it is to the left of num
+        WordView left_word = curr_word;
+        const Utf8 *left_next_post = next_post;
+
+        // linear scan forward, finding closest match to num on either side
         while (curr_word.pos < num) {
             if (!next()) {
-                valid = false;
-                return nullptr;
+                curr_word = left_word;
+                next_post = left_next_post;
+                valid = true;
+                return &curr_word;
             }
+
+            if (curr_word.pos >= num) {
+                WordPosition left_dist = num - left_word.pos;
+                WordPosition right_dist = curr_word.pos - num;
+
+                if (left_dist <= right_dist) {
+                    curr_word = left_word;
+                    next_post = left_next_post;
+                }
+                return &curr_word;
+            }
+
+            left_word = curr_word;
+            left_next_post = next_post;
         }
 
         // every word is more than <num> so just return curr_word

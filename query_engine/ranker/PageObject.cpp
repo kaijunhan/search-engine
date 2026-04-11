@@ -64,7 +64,7 @@ float PageObject::calculate_BM25_score(const Self::string &query) const {
 
 // TODO: search title, body, url, and anchor, not just body
 // TODO: add in distance score
-float PageObject::calculate_dynamic_score(const Self::string &query) const {
+uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
     Self::vector<Self::string> words = query.split(' ');
     if (words.empty()){
         return 0;
@@ -80,10 +80,10 @@ float PageObject::calculate_dynamic_score(const Self::string &query) const {
         }
     }
 
-    size_t rarest_index = 0;
-    for (size_t i = 0; i<isrs.size(); ++i){
+    ssize_t rarest_index = 0;
+    for (ssize_t i = 0; i<isrs.size(); ++i){
         // More rare
-        if (isrs[i].getNumOccurrences() < isrs[rarest_index].getNumOccurrences()){
+        if (isrs[i].getNumOccurrences() <= isrs[rarest_index].getNumOccurrences()){
             // Actually on this document
             if (isrs[i].seek(doc_start) && isrs[i].getStartLocation() <= doc_end){
                 rarest_index = i;
@@ -93,11 +93,7 @@ float PageObject::calculate_dynamic_score(const Self::string &query) const {
             }
         }
     }
-    // Edge case where rarest_index = 0: Check if actually on this document
-    if (!isrs[0].seek(doc_start) || isrs[0].getStartLocation() > doc_end){
-        std::cerr << "Error: Document is not really a match (constraint solver failed)." << std::endl;
-        return 0;
-    }
+    WordISR& rarest = isrs[rarest_index];
 
     uint32_t span_count_exact = 0;
     uint32_t span_count_inorder = 0;
@@ -105,8 +101,7 @@ float PageObject::calculate_dynamic_score(const Self::string &query) const {
     uint32_t span_count_long = 0;
     uint32_t span_count_neartop = 0;
 
-    WordISR& rarest = isrs[rarest_index];
-    while (rarest.next() && rarest.getStartLocation() <= doc_end){
+    do{
         WordPosition rarest_loc = rarest.getStartLocation();
         WordPosition furthest_in_span = rarest_loc;
 
@@ -115,9 +110,14 @@ float PageObject::calculate_dynamic_score(const Self::string &query) const {
         size_t count = 1; // Includes rarest
 
         WordPosition prev = 0;
-        for (size_t i = 0; i<isrs.size(); ++i){
-            if (i == rarest_index)
+        for (ssize_t i = 0; i<isrs.size(); ++i){
+            if (i == rarest_index){
+                if (rarest_loc < prev){
+                    in_order = false;
+                }
+                prev = rarest_loc;
                 continue;
+            }
 
             if (isrs[i].nearest(rarest_loc)){
                 WordPosition pos = isrs[i].getStartLocation();
@@ -125,7 +125,7 @@ float PageObject::calculate_dynamic_score(const Self::string &query) const {
                     if (pos < prev){
                         in_order = false;
                     }
-                    if (pos != rarest_loc + i - rarest_index){
+                    if ((ssize_t)pos != (ssize_t)rarest_loc + i - rarest_index){
                         exact = false;
                     }
                     if (pos > furthest_in_span){
@@ -137,27 +137,29 @@ float PageObject::calculate_dynamic_score(const Self::string &query) const {
             }
         }
 
-        if (2 <= count && count <= MAX_SHORT){
-            ++span_count_short;
-        } else {
-            ++span_count_long;
+        if (count >= 2){
+            if (count <= MAX_SHORT){
+                ++span_count_short;
+            } else {
+                ++span_count_long;
+            }
+            if (exact) {
+                ++span_count_exact;
+            }
+            if (in_order) {
+                ++span_count_inorder;
+            }
+            if ((float)furthest_in_span <= MIN_NEAR_TOP*(float)(doc_end - doc_start)){
+                ++span_count_neartop;
+            }
         }
-        if (exact) {
-            ++span_count_exact;
-        }
-        if (in_order) {
-            ++span_count_inorder;
-        }
-        if (2 <= count && (float)furthest_in_span <= MIN_NEAR_TOP*(float)(doc_end - doc_start)){
-            ++span_count_neartop;
-        }
-    }
+    } while (rarest.next() && rarest.getStartLocation() <= doc_end);
 
-    return EXACT_WEIGHT * (float)span_count_exact
-            + INORDER_WEIGHT * (float)span_count_inorder
-            + SHORT_WEIGHT * (float)span_count_short
-            + LONG_WEIGHT * (float)span_count_long
-            + NEARTOP_WEIGHT * (float)span_count_neartop;
+    return EXACT_WEIGHT * span_count_exact
+            + INORDER_WEIGHT * span_count_inorder
+            + SHORT_WEIGHT * span_count_short
+            + LONG_WEIGHT * span_count_long
+            + NEARTOP_WEIGHT * span_count_neartop;
 }
 
 // uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
@@ -290,11 +292,11 @@ float PageObject::calculate_dynamic_score(const Self::string &query) const {
 //            ((num_non_rarest_words_in_doc + 1) / (float)words.size());
 // }
 
-float PageObject::calculate_static_score() const { return get_link_data().score(); }
+uint32_t PageObject::calculate_static_score() const { return get_link_data().score(); }
 
-float PageObject::calculate_score(const Self::string &query) const {
+uint32_t PageObject::calculate_score(const Self::string &query) const {
 
-    return calculate_static_score();
+    return calculate_static_score() + calculate_dynamic_score(query);
 }
 
 IndexedLinkView PageObject::get_link_data() const { return index->getLinksView().getUrl(doc_id); }
