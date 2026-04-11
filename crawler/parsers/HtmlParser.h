@@ -183,7 +183,9 @@ class HtmlParser {
 
                 if (caseInsensitiveEquals(key_start, key_len, "name") ||
                     caseInsensitiveEquals(key_start, key_len, "property")) {
-                    if (caseInsensitiveEquals(value_start, value_len, "description")) {
+                    if (caseInsensitiveEquals(value_start, value_len, "description") ||
+                        caseInsensitiveEquals(value_start, value_len, "og:description") ||
+                        caseInsensitiveEquals(value_start, value_len, "twitter:description")) {
                         is_description_meta = true;
                     }
                 } else if (caseInsensitiveEquals(key_start, key_len, "content")) {
