@@ -1,5 +1,6 @@
 #pragma once
 
+#include "StringLib.h"
 #include "config.h"
 #include "lru_cache.h"
 
@@ -27,5 +28,9 @@ struct HostnamePenaltyCache {
         }
         entry->count++;
         return true;
+    }
+
+    void forceRefresh(const Self::string_view host) {
+        cache.insert(Entry(host, max_links_per_host_per_entry));
     }
 };

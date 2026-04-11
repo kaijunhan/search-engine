@@ -106,8 +106,8 @@ void *workerThread(void *arg) {
                     }
                     { // check if overwhelemd by links first, ensures we start dropping a specific
                       // domain until more domains have been explored
-                        Self::LockGuard guard(shared.host_cache.mutex);
-                        if (!shared.host_cache.insertAndCheckAllowed(hostname)) {
+                        Self::LockGuard guard(shared.host_penalty_cache.mutex);
+                        if (!shared.host_penalty_cache.insertAndCheckAllowed(hostname)) {
                             SPDLOG_DEBUG("[thread {}] dropping link [{}] for now", tid,
                                          link_data.link.cstr());
                             dropped++;

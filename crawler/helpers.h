@@ -44,6 +44,9 @@ inline bool insertSeedListLinks(const Self::string &seed_list, FrontierStore &fr
             Self::string url(token_start, cur - token_start);
             if (url.size() <= MAX_URL_LENGTH_ALLOWED) {
                 auto link_data = DiscoveredLink{{0}, url};
+                if(bloom_filter.contains(link_data.link)){
+                    continue;
+                }
                 frontier_store.insert(link_data, LinkTierList::S_tier);
                 bloom_filter.insert(link_data.link);
                 count++;

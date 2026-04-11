@@ -65,7 +65,7 @@ struct SharedState {
 
     alignas(L1CacheSize) EPollCrawlResultQueues result_queues;
 
-    alignas(L1CacheSize) HostnamePenaltyCache host_cache;
+    alignas(L1CacheSize) HostnamePenaltyCache host_penalty_cache;
 
     const Self::HashSet<Self::string> banned_domain_list;
 };

@@ -115,7 +115,10 @@ void EpollCrawler::onWritable(int fd) {
 
 void EpollCrawler::onError(int fd) { drop(fd); }
 
-void EpollCrawler::onIdle() { spawnPending(); }
+void EpollCrawler::onIdle() {
+    drainPendingResults();
+    spawnPending();
+}
 
 void EpollCrawler::drop(int fd) {
     auto *entry = connections.Find(fd);
@@ -482,6 +485,10 @@ void EpollCrawler::parseHeader(int fd, InFlightRequest &req, int body_offset) {
         case HttpResponseCode::TOO_MANY_REQUESTS:
             SPDLOG_INFO("[EpollCrawler][tid={}] Crawler has been rate limited on link: {}", tid,
                         req.link.link.cstr());
+            {
+                Self::LockGuard guard(shared_state.host_penalty_cache.mutex);
+                shared_state.host_penalty_cache.forceRefresh(req.link.getHostname());
+            }
             [[fallthrough]];
         default:
             drop(fd);
@@ -780,7 +787,6 @@ void EpollCrawler::drainPendingResults() {
 }
 
 void EpollCrawler::spawnPending() {
-    drainPendingResults();
     // pull from selection queue and create InFlightRequests
     // may need to request from main to refill
     const size_t effective_max = max_in_flight_epoll > pending_results.size()
@@ -837,83 +843,4 @@ void EpollCrawler::createRobotsRequest(ParsedUrl &&URL, DiscoveredLink &&discove
     } else {
         AddrInfoWrapper addr_info(URL.host.data(), URL.port.data());
         if (addr_info.status == 0) {
-            for (addrinfo *curr = addr_info.head_addr; curr != nullptr; curr = curr->ai_next) {
-                int ret = ::connect(fd, curr->ai_addr, curr->ai_addrlen);
-                if (ret == 0 || errno == EINPROGRESS) {
-                    connected = true;
-                    auto *ipv4 = reinterpret_cast<sockaddr_in *>(curr->ai_addr);
-                    {
-                        Self::LockGuard guard(epoll_state.dns_cache.mutex);
-                        epoll_state.dns_cache.insert(URL.host, ipv4->sin_addr.s_addr);
-                    }
-                    break;
-                }
-            }
-        }
-    }
-
-    if (!connected) {
-        // DNS failed or connect failed -> auto reject all links in this domain
-        SPDLOG_DEBUG("[EpollCrawler] Failed to connect for robots host={}", URL.host.data());
-        invalidateRobots(URL.host);
-        return;
-    }
-
-    Self::string request = buildGetRobotsHTTPReq(URL);
-    auto *entry = connections.emplace(fd, true, std::move(discovered_link), std::move(URL),
-                                      redirect_count, std::move(socket_wrapper),
-                                      NetworkStates::Connecting, std::move(request));
-    if (!entry) {
-        SPDLOG_ERROR("[EpollCrawler] failed to emplace robots fd={}", fd);
-        invalidateRobots(URL.host);
-        return;
-    }
-    add(fd, EPOLLOUT, DefaultFdType::Default);
-}
-
-void EpollCrawler::invalidateRobots(const Self::string_view &host) {
-    {
-        Self::LockGuard guard(epoll_state.robots_cache.mutex);
-        auto entry = epoll_state.robots_cache.find(host);
-        if (entry == nullptr) [[unlikely]] {
-            epoll_state.robots_cache.insert(
-                RobotsCache::Entry{host, 0, Self::UniquePtr<RobotsTxt>(), false, true});
-        } else {
-            auto to_del = std::move(entry->pending_robots);
-            entry->reject_all = true;
-        }
-    }
-}
-
-void EpollCrawler::pushResult(EPollCrawlResult &&result) {
-    // pick smallest queue
-    size_t min_size = SIZE_MAX;
-    int target = pickSmallestResultQueue();
-
-    auto &q = shared_state.result_queues.queues[target];
-    Self::LockGuard guard(q.mutex);
-    if (q.results.size() >= max_result_queue_size) {
-        SPDLOG_WARN("[EpollCrawler][tid={}] result queue full (pushResult) for worker={} url={}",
-                    tid, target, result.link.link.cstr());
-        guard.unlock();
-        pending_results.push(std::move(result));
-        return;
-    }
-    q.results.push(std::move(result));
-    q.approx_size.fetch_add(1, std::memory_order_relaxed);
-    q.cv.signal();
-}
-
-int EpollCrawler::pickSmallestResultQueue() {
-    size_t min_size =
-        shared_state.result_queues.queues[0].approx_size.load(std::memory_order_relaxed);
-    int target = 0;
-    for (int i = 1; i < num_worker_threads; ++i) {
-        size_t s = shared_state.result_queues.queues[i].approx_size.load(std::memory_order_relaxed);
-        if (s < min_size) {
-            min_size = s;
-            target = i;
-        }
-    }
-    return target;
-}
+            for (addrinfo *curr = addr_info.head_addr; curr != nullptr; curr = curr->ai

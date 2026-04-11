@@ -6,10 +6,10 @@
 #include <spdlog/spdlog.h>
 #include <sys/stat.h>
 
-constexpr int num_epoll_threads = 24;
+constexpr int num_epoll_threads = 28;
 constexpr int max_in_flight_epoll = 1024; // 1GB per epoll max
 constexpr auto num_disc_buckets = 8;      // we want more parallelism with reading for indexer
-constexpr uint32_t num_worker_threads = 8;
+constexpr uint32_t num_worker_threads = 4;
 constexpr uint8_t max_seed_dist_depth = MAX_DIST_ALLOWED;
 constexpr uint32_t num_selection_queues = 512;
 constexpr std::size_t num_per_batch = 8192;
