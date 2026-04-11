@@ -73,7 +73,6 @@ class DiskQueueViewer {
 
         T result = T::read(start, start + entry_size);
         curr_offset += sizeof(SizeType) + entry_size;
-
         return result;
     }
 

@@ -31,11 +31,10 @@ bool read_request_line(int talk_socket, Self::string &request_line) {
     return true;
 }
 
-// This is mostly just a temporary solution so I can test
-// TODO: should probably make this more robust
 Self::vector<Self::string> get_index_chunk_files(const Self::string &index_location_path) {
     Self::vector<Self::string> paths;
     Self::vector<Self::string> tiers({"S_tier", "A_tier", "B_tier", "C_tier", "D_tier"});
+    constexpr const char dict_prefix[] = "dict.dat";
 
     for (const auto &tier : tiers) {
         for (size_t num = 0;; num++) {
@@ -54,9 +53,9 @@ Self::vector<Self::string> get_index_chunk_files(const Self::string &index_locat
                 if (entry->d_name[0] == '.') {
                     continue;
                 }
-
-                if (strcmp(entry->d_name, "dict.dat") != 0) {
+                if (strncmp(entry->d_name, dict_prefix, sizeof(dict_prefix) - 1) == 0) {
                     paths.pushBack(dir_path);
+                    SPDLOG_INFO("[main] discovered index chunk file={}", paths[paths.size() - 1].cstr());
                     break;
                 }
             }

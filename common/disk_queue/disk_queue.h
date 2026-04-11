@@ -2,6 +2,7 @@
 #include "../circular_buffer/circular_buffer.h"
 #include "../string_lib/StringLib.h"
 #include "disk_type.h"
+#include "spdlog/spdlog.h"
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
@@ -207,6 +208,16 @@ DiskQueue<T, SizeType>::DiskQueue(const Self::string &path, size_t num_blocks_pe
         return;
     }
 
+    if (metadata->num_created < metadata->num_deleted) {
+        SPDLOG_ERROR("corrupt metadata: num_created={} < num_deleted={}, reinitializing",
+                     metadata->num_created, metadata->num_deleted);
+        munmap(metadata, sizeof(ChunkMetadata));
+        metadata = nullptr;
+        std::remove(metadata_path.cstr());
+        initFromEmptyDir();
+        return;
+    }
+
     const auto curr_chunk_count = metadata->num_created - metadata->num_deleted;
     assert(curr_chunk_count > 0); // at least 1 file is present even if 0 elems
     const auto file_count = getDirectoryEntryCount(data_folder) - 1;
@@ -223,6 +234,14 @@ DiskQueue<T, SizeType>::DiskQueue(const Self::string &path, size_t num_blocks_pe
             // extra file is at the back — crashed after createFile but before num_created++
             deleteFile(metadata->num_created);
         }
+    } else if (file_count < curr_chunk_count) {
+        SPDLOG_WARN("DiskQueue: file_count={} != chunk_count={}, reinitializing", file_count,
+                    curr_chunk_count);
+        munmap(metadata, sizeof(ChunkMetadata));
+        metadata = nullptr;
+        std::remove(metadata_path.cstr());
+        initFromEmptyDir();
+        return;
     } else {
         assert(file_count == curr_chunk_count);
     }

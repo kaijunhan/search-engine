@@ -5,7 +5,7 @@ set -euo pipefail
 # Usage:
 #   chmod u+x run_query.sh
 #   ./run_query.sh [port] [root_directory] [output_file]
-#   curl -i "http://127.0.0.1:8080/search?q=cat+bird"
+#   curl -i "http://127.0.0.1:8080/search?q=cat"
 # Defaults:
 #   port=8080
 #   root_directory=<repo root>

@@ -103,6 +103,7 @@ BucketWriters::BucketWriters(const Self::string &bloom_folder, const Self::strin
     };
 
     while (!bf_paths.empty() && !checkBloom(bf_paths.back())) {
+        SPDLOG_INFO("[BucketWriters] discarding corrupt bloom checkpoint: {}", bf_paths.back().cstr());
         to_del.pushBack(bf_paths.back());
         bf_paths.popBack();
     }
@@ -114,6 +115,10 @@ BucketWriters::BucketWriters(const Self::string &bloom_folder, const Self::strin
         const char *filename = strrchr(full, '/');
         filename = filename ? filename + 1 : full;
         latest_bf_checkpoint_num = getBfCheckpointNum(filename).value();
+        SPDLOG_INFO("[BucketWriters] loaded bloom checkpoint {} with {} entries",
+                    bf_paths.back().cstr(), bloom.count());
+    } else {
+        SPDLOG_INFO("[BucketWriters] no valid bloom checkpoint found, starting with empty filter");
     }
 
     const auto num_entries = bloom.count();
@@ -175,6 +180,7 @@ BucketWriters::BucketWriters(const Self::string &bloom_folder, const Self::strin
         ::close(fd);
 
         if (!valid) {
+            SPDLOG_INFO("[BucketWriters] corrupt chunk at {}, truncating from here", path.cstr());
             deleteChunksIfExceedsThreshold(path);
             chunk_paths.resize(i);
             break;
@@ -182,6 +188,8 @@ BucketWriters::BucketWriters(const Self::string &bloom_folder, const Self::strin
 
         if (total_chunk_entries > num_entries) {
             uint32_t already_seen = chunk_pushes - (total_chunk_entries - num_entries);
+            SPDLOG_INFO("[BucketWriters] replaying {} unseen entries from chunk {} onward into bloom",
+                        total_chunk_entries - num_entries, path.cstr());
             DiskQueueViewer<ParsedHTMLDataView, uint32_t> viewer(path);
             viewer.adv(already_seen);
             while (!viewer.done()) {
@@ -206,9 +214,14 @@ BucketWriters::BucketWriters(const Self::string &bloom_folder, const Self::strin
         }
     }
 
+    if (!to_del.empty()) {
+        SPDLOG_INFO("[BucketWriters] cleaning up {} stale files", to_del.size());
+    }
     for (auto &path : to_del) {
         remove(path.cstr());
     }
+    SPDLOG_INFO("[BucketWriters] recovery complete: bloom_entries={}, chunk_files={}",
+                bloom.count(), chunk_paths.size());
 }
 
 Self::string BucketWriters::getBfCheckpointPath(uint16_t n) const {
@@ -249,10 +262,14 @@ CheckpointManager::CheckpointManager(const Self::string &folder, const Config &c
             bucket_folder, pages_folder,
             (static_cast<double>(cfg.total_num_links) * 2 / num_disc_buckets) /
                 (1 - expected_link_rejection_rate));
+        auto &writer = *disk_writers[i];
+        writer.num_links_crawled = writer.bloom.count();
+        num_links_crawled.fetch_add(writer.num_links_crawled, std::memory_order_relaxed);
     }
+    SPDLOG_INFO("[CheckpointManager] restored num_links_crawled={}", num_links_crawled.load());
 }
 
-WorkerAction CheckpointManager::addParsedPage(HtmlParser &&parser, StoredLink &&discovered_link) {
+WorkerAction CheckpointManager::addParsedPage(HtmlParser &&parser, StoredLink &&discovered_link, uint32_t gzip_size) {
     if (num_links_crawled.load(std::memory_order_acquire) >= config.total_num_links) {
         return WorkerAction::Exit; // no need to signal here
     }
@@ -268,6 +285,7 @@ WorkerAction CheckpointManager::addParsedPage(HtmlParser &&parser, StoredLink &&
     ParsedHTMLData disk_output = {
         .data = std::move(discovered_link),
         .parsed_html_owned = std::move(parser),
+        .gzip_size = gzip_size
     };
 
     auto &writer = *disk_writers[index];
@@ -284,11 +302,13 @@ WorkerAction CheckpointManager::addParsedPage(HtmlParser &&parser, StoredLink &&
         return WorkerAction::ExitAndSignal;
     }
     writer.num_links_crawled++;
+    if (writer.num_links_crawled % 1000 == 0) {
+        SPDLOG_INFO("[CheckpointManager] bucket {} parsed {} of {} total links parsed", index,
+                    writer.num_links_crawled, num_links_crawled.load(std::memory_order_relaxed));
+    }
     if (writer.num_links_crawled % config.bloom_filter_writeout_num == 0) {
         SPDLOG_INFO("[CheckpointManager] bucket {}: writing bloom filter", index);
         writer.writeBloomSnapshot();
-        SPDLOG_INFO("[CheckpointManager] bucket {} parsed {} of {} total links parsed", index,
-                    writer.num_links_crawled, num_links_crawled.load(std::memory_order_relaxed));
     }
     return WorkerAction::Continue;
 }

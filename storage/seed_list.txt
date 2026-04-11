@@ -39,7 +39,8 @@ https://www.freep.com
 https://www.statesman.com
 https://www.cincinnati.com
 https://www.deseretnews.com
-https://en.wikipedia.org
+https://en.wikipedia.org/wiki/Portal:Current_events
+https://en.wikipedia.org/wiki/United_States
 https://www.britannica.com
 https://www.encyclopedia.com
 https://plato.stanford.edu

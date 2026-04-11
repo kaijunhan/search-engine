@@ -43,7 +43,8 @@ struct CheckpointManager {
     /**
      * @RETURNS: Action worker thread needs to take -> continue crawling, done, or done+signal
      */
-    WorkerAction addParsedPage(HtmlParser &&parser, StoredLink &&discovered_link);
+    WorkerAction addParsedPage(HtmlParser &&parser, StoredLink &&discovered_link,
+                               uint32_t gzip_size);
 
     void save();
 

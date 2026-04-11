@@ -16,7 +16,7 @@ concept HostCacheValue = requires(T v) {
 template <HostCacheValue T>
 class LRUCache {
   public:
-    static constexpr auto max_cache_size = num_epoll_threads * max_in_flight_epoll * 16;
+    static constexpr auto max_cache_size = num_epoll_threads * max_in_flight_epoll * 4;
     static constexpr auto load_factor = 1.5;
 
     struct Node {

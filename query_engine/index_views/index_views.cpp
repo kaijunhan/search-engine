@@ -91,10 +91,10 @@ IndexedLinkView LinksView::getUrl(uint32_t index) const {
     const auto entry_start = reinterpret_cast<const char *>(file_start + offsets[index]);
     const auto entry_end = reinterpret_cast<const char *>(file_start + offsets[index + 1]);
 
-    uint16_t size;
-    memcpy(&size, entry_start, sizeof(uint16_t));
+    uint8_t size;
+    memcpy(&size, entry_start, sizeof(uint8_t)); // FIXME:
 
-    const char *linkdata_start = entry_start + sizeof(uint16_t);
+    const char *linkdata_start = entry_start + sizeof(uint8_t);
     const char *linkdata_end   = linkdata_start + size;
 
     assert(linkdata_end <= entry_end);
@@ -105,7 +105,7 @@ IndexedLinkView LinksView::getUrl(uint32_t index) const {
 ///////////// IndexChunkView ////////////////////
 IndexChunkView::IndexChunkView(const Self::string &dirpath){
     links = std::move(Self::UniquePtr<LinksView>::make(dirpath + "links.dat"));
-    links->getUrl(0);
+    // links->getUrl(0);
     dictionary = std::move(Self::UniquePtr<DictionaryView>::make(dirpath + "dict.dat"));
 };
 

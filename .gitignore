@@ -11,3 +11,5 @@ storage/test/index
 memory_log.txt
 _deps
 *CMakeFiles*
+*.txt
+nohupout

@@ -18,7 +18,7 @@ class HtmlParser {
     bool valid_base;
     uint32_t num_header_tags;
     uint64_t min_shingles_hash;
-    uint64_t original_html_size;
+    uint32_t original_html_size;
     Self::vector<Self::string> words, titleWords;
     Self::vector<Link> links;
     Self::vector<Self::string> description;
@@ -39,7 +39,10 @@ class HtmlParser {
     HtmlParser(const Self::string &buffer, size_t min_words_for_valid = min_number_words_in_html)
         : valid(false), valid_base(false), num_header_tags(0),
           min_shingles_hash(std::numeric_limits<size_t>::max()), original_html_size(buffer.size()) {
-        words.reserve(buffer.size() / 8);
+        if (buffer.size() > std::numeric_limits<uint32_t>::max()) [[unlikely]] {
+            return;
+        }
+        words.reserve(buffer.size() / 16);
         titleWords.reserve(32);
         // NOTE: we must init all the vectors before we can call parse
         valid = parse(buffer.data(), buffer.size()) &&
@@ -183,7 +186,9 @@ class HtmlParser {
 
                 if (caseInsensitiveEquals(key_start, key_len, "name") ||
                     caseInsensitiveEquals(key_start, key_len, "property")) {
-                    if (caseInsensitiveEquals(value_start, value_len, "description")) {
+                    if (caseInsensitiveEquals(value_start, value_len, "description") ||
+                        caseInsensitiveEquals(value_start, value_len, "og:description") ||
+                        caseInsensitiveEquals(value_start, value_len, "twitter:description")) {
                         is_description_meta = true;
                     }
                 } else if (caseInsensitiveEquals(key_start, key_len, "content")) {
@@ -192,7 +197,8 @@ class HtmlParser {
                 }
             }
 
-            if (is_description_meta && content_start != nullptr && content_end != nullptr && content_start < content_end) {
+            if (is_description_meta && content_start != nullptr && content_end != nullptr &&
+                content_start < content_end) {
                 const char *c = content_start;
                 while (c < content_end && description.size() < UINT8_MAX) {
                     while (c < content_end && ws_table[static_cast<unsigned char>(*c)]) {
@@ -219,7 +225,6 @@ class HtmlParser {
                         ++c;
                     }
                 }
-                
             }
         };
         auto handlePreviousWord = [&](const char *start, const char *end) {
@@ -501,13 +506,11 @@ class HtmlParser {
             }
             os << "] }\n";
         }
-        os << "  ]\n  description: [";
+        os << "  ]\n  description: [\n";
         for (size_t i = 0; i < p.description.size(); ++i) {
-            if (i)
-                os << ", ";
-            os << '"' << p.description[i] << '"';
+            os << "    [" << i << "] \"" << p.description[i] << "\",\n";
         }
-        os << "]\n  base: '" << p.base << "'\n";
+        os << "  ]\n  base: '" << p.base << "'\n";
         os << "  valid_base: " << p.valid_base << "\n";
         os << "  min_shingles_hash: " << p.min_shingles_hash << "\n";
         os << "}";

@@ -1,10 +1,10 @@
 #pragma once
+#include <array>
 #include <cassert>
 #include <cstdint>
 #include <new>
 #include <stdexcept>
 #include <utility>
-#include <array>
 
 template <class T>
 class CircularBuffer {

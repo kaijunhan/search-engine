@@ -11,23 +11,27 @@
 #include "robots_cache.h"
 #include "smart_ptr.h"
 #include "types.h"
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <spdlog/spdlog.h>
 #include <stdexcept>
 #include <sys/epoll.h>
 
-EpollCrawler::EpollCrawler(SharedState &state, SharedEpollState &epoll_state, int refill_fd,
-                           std::atomic<bool> &refill_flag, int shutdown_fd, int max_inflight)
-    : EpollLoop(max_inflight), shared_state(state), epoll_state(epoll_state),
+EpollCrawler::EpollCrawler(int tid, SharedState &state, SharedEpollState &epoll_state,
+                           int refill_fd, std::atomic<bool> &refill_flag, int shutdown_fd,
+                           int max_inflight)
+    : EpollLoop(max_inflight), tid(tid), shared_state(state), epoll_state(epoll_state),
       refill_requested(refill_flag), wait_trigger(-1), max_inflight(max_inflight),
-      refill_fd(refill_fd), shutdown_fd(shutdown_fd),
+      refill_fd(refill_fd), shutdown_fd(shutdown_fd), total_buffered_bytes(0),
       connections([](const int a, const int b) { return a == b; },
                   [](const int key) { return static_cast<uint64_t>(std::hash<int>{}(key)); },
                   max_inflight * 2),
       ban_list([](const Self::string_view &a, const Self::string_view &b) { return a == b; },
                [](const Self::string_view &key) { return strHash(key); },
-               num_file_extensions * 1.5) {
+               num_file_extensions * 1.5),
+      ranked(max_inflight) {
+    SPDLOG_INFO("[EpollCrawler][tid={}] started", tid);
     for (const auto &ext :
          {".3g2",  ".3gp", ".7z",   ".aac",  ".abw",  ".arc",  ".avi",  ".azw",   ".bin",   ".bz",
           ".bz2",  ".csh", ".css",  ".csv",  ".doc",  ".docx", ".eot",  ".epub",  ".gif",   ".ico",
@@ -60,7 +64,7 @@ Self::string EpollCrawler::makeConnectionCacheKey(bool is_ssl, const Self::strin
 EpollCrawler::~EpollCrawler() { ::close(wait_trigger); }
 
 void EpollCrawler::stop() {
-    SPDLOG_INFO("[EpollCrawler] stop requested");
+    SPDLOG_INFO("[EpollCrawler][tid={}] stop requested", tid);
     EpollLoop::stop();
     EpollLoop::wake();
 }
@@ -114,6 +118,12 @@ void EpollCrawler::onError(int fd) { drop(fd); }
 void EpollCrawler::onIdle() { spawnPending(); }
 
 void EpollCrawler::drop(int fd) {
+    auto *entry = connections.Find(fd);
+    if (entry) {
+        auto &r = entry->value;
+        size_t bytes = r.response_header.size() + r.response_body.size();
+        total_buffered_bytes -= std::min(total_buffered_bytes, bytes);
+    }
     remove(fd);            // unregister from epoll
     connections.erase(fd); // destructor closes socket + SSL
 }
@@ -178,12 +188,14 @@ void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int r
             return;
         }
         if (entry->reject_all) {
-            SPDLOG_DEBUG("[EpollCrawler] robots reject_all url={}", discovered_link.link.cstr());
+            SPDLOG_DEBUG("[EpollCrawler][tid={}] robots reject_all url={}", tid,
+                         discovered_link.link.cstr());
 
             return;
         }
         if (!entry->isAllowed(URL.path)) {
-            SPDLOG_DEBUG("[EpollCrawler] robots disallowed url={}", discovered_link.link.cstr());
+            SPDLOG_DEBUG("[EpollCrawler][tid={}] robots disallowed url={}", tid,
+                         discovered_link.link.cstr());
             return;
         }
     }
@@ -202,13 +214,14 @@ void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int r
                 fd, false, std::move(discovered_link), std::move(URL), redirect_count,
                 std::move(pooled_entry.socket), NetworkStates::Sending, std::move(request));
             if (inflight_entry == nullptr) {
-                SPDLOG_ERROR("[EpollCrawler] failed to emplace reused fd={} connections.size={}",
-                             fd, connections.size());
+                SPDLOG_ERROR(
+                    "[EpollCrawler][tid={}] failed to emplace reused fd={} connections.size={}",
+                    tid, fd, connections.size());
                 return;
             }
             add(fd, EPOLLOUT, DefaultFdType::Default);
-            SPDLOG_DEBUG("[EpollCrawler] connection reused: [{}]",
-                         inflight_entry->value.link.link.data());
+            SPDLOG_INFO("[EpollCrawler][tid={}] connection reused: [{}]", tid,
+                        inflight_entry->value.link.link.data());
             return;
         }
     }
@@ -237,7 +250,7 @@ void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int r
     } else {
         AddrInfoWrapper addr_info(URL.host.data(), URL.port.data());
         if (addr_info.status != 0 || !addr_info.head_addr) {
-            SPDLOG_DEBUG("[EpollCrawler] DNS resolve failed host={} port={} status={}",
+            SPDLOG_DEBUG("[EpollCrawler][tid={}] DNS resolve failed host={} port={} status={}", tid,
                          URL.host.data(), URL.port.data(), addr_info.status);
             return;
         }
@@ -253,14 +266,14 @@ void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int r
                 }
                 break;
             }
-            SPDLOG_WARN("[EpollCrawler] connect failed for {}: {}", URL.host.data(),
+            SPDLOG_WARN("[EpollCrawler][tid={}] connect failed for {}: {}", tid, URL.host.data(),
                         strerror(errno));
         }
     }
 
     if (!connected) {
-        SPDLOG_DEBUG("[EpollCrawler] unable to connect host={} port={}", URL.host.data(),
-                     URL.port.data());
+        SPDLOG_DEBUG("[EpollCrawler][tid={}] unable to connect host={} port={}", tid,
+                     URL.host.data(), URL.port.data());
         return;
     }
 
@@ -273,7 +286,7 @@ void EpollCrawler::createInFlightRequest(DiscoveredLink &&discovered_link, int r
                                       redirect_count, std::move(socket_wrapper),
                                       NetworkStates::Connecting, std::move(request));
     if (entry == nullptr) {
-        SPDLOG_ERROR("[EpollCrawler] failed to emplace fd={} connections.size={}", fd,
+        SPDLOG_ERROR("[EpollCrawler][tid={}] failed to emplace fd={} connections.size={}", tid, fd,
                      connections.size());
         return;
     }
@@ -296,7 +309,7 @@ void EpollCrawler::handshake(int fd, InFlightRequest &req) {
         mod(fd, EPOLLOUT);
         return;
     default:
-        SPDLOG_DEBUG("[EpollCrawler] ssl handshake failed fd={} err={}", fd,
+        SPDLOG_DEBUG("[EpollCrawler][tid={}] ssl handshake failed fd={} err={}", tid, fd,
                      SSL_get_error(req.socket_wrapper->ssl, rc));
         drop(fd);
         return;
@@ -315,8 +328,9 @@ void EpollCrawler::readHeader(int fd, InFlightRequest &req) {
                           n); // unfortunately we have to search buffer and not buf
                               // since header can be read in different chunks
             if (req.response_header.size() > InFlightRequest::MAX_BYTES_ALLOWED) [[unlikely]] {
-                SPDLOG_WARN("[crawler] dropping connection [{}]: MAX_BYTES_ALLOWED exceeded",
-                            Self::string(req.url.host + '/' + req.url.path).cstr());
+                SPDLOG_WARN(
+                    "[EpollCrawler][tid={}] dropping connection [{}]: MAX_BYTES_ALLOWED exceeded",
+                    tid, Self::string(req.url.host + '/' + req.url.path).cstr());
                 drop(fd);
                 return;
             }
@@ -345,7 +359,7 @@ void EpollCrawler::readHeader(int fd, InFlightRequest &req) {
                 return;
             }
             // otherwise we drop and ignore
-            SPDLOG_WARN("[crawler] dropping connection [{}]: SSL error",
+            SPDLOG_WARN("[EpollCrawler][tid={}] dropping connection [{}]: SSL error", tid,
                         Self::string(req.url.host + '/' + req.url.path).cstr());
             drop(fd);
             return;
@@ -413,7 +427,8 @@ void EpollCrawler::parseHeader(int fd, InFlightRequest &req, int body_offset) {
                 DiscoveredLink link = std::move(req.link);
                 link.link = std::move(next);
                 drop(fd);
-                SPDLOG_DEBUG("[EpollCrawler] robots redirect fd={} -> {}", fd, link.link.cstr());
+                SPDLOG_DEBUG("[EpollCrawler][tid={}] robots redirect fd={} -> {}", tid, fd,
+                             link.link.cstr());
                 ParsedUrl next_url(link.link);
                 if (!next_url.valid) {
                     invalidateRobots(next_url.host);
@@ -431,7 +446,7 @@ void EpollCrawler::parseHeader(int fd, InFlightRequest &req, int body_offset) {
             break; // continue to ReadingBody
         default:
             // 5xx, 403, 429 etc — deny all
-            SPDLOG_DEBUG("[EpollCrawler] robots non-200 host={}", req.url.host.data());
+            SPDLOG_DEBUG("[EpollCrawler][tid={}] robots non-200 host={}", tid, req.url.host.data());
             invalidateRobots(req.url.host);
             drop(fd);
             return;
@@ -465,14 +480,15 @@ void EpollCrawler::parseHeader(int fd, InFlightRequest &req, int body_offset) {
         case HttpResponseCode::OK:
             break;
         case HttpResponseCode::TOO_MANY_REQUESTS:
-            SPDLOG_INFO("Crawler has been rate limited on link: {}", req.link.link.cstr());
+            SPDLOG_INFO("[EpollCrawler][tid={}] Crawler has been rate limited on link: {}", tid,
+                        req.link.link.cstr());
             [[fallthrough]];
         default:
             drop(fd);
             return;
         }
         if (req.parsed_header->content_type == ContentType::Unknown) {
-            SPDLOG_DEBUG("[EpollCrawler] non-html/xml content dropped fd={}", fd);
+            SPDLOG_DEBUG("[EpollCrawler][tid={}] non-html/xml content dropped fd={}", tid, fd);
             drop(fd);
             return;
         }
@@ -488,6 +504,8 @@ void EpollCrawler::parseHeader(int fd, InFlightRequest &req, int body_offset) {
 void EpollCrawler::readBody(int fd, InFlightRequest &req) {
     auto &parsed_header = *req.parsed_header;
     char buf[4096];
+    const size_t body_limit =
+        req.is_robot ? max_robot_file_len : InFlightRequest::MAX_BYTES_ALLOWED;
 
     // transfer-encoding takes priority over content-length
     if (!parsed_header.transfer_encoding.empty()) {
@@ -496,10 +514,14 @@ void EpollCrawler::readBody(int fd, InFlightRequest &req) {
                 int n = req.socket_wrapper->recv_wrapper(buf, sizeof(buf));
                 if (n > 0) {
                     req.response_body.append(buf, n);
-                    if (req.response_body.size() > InFlightRequest::MAX_BYTES_ALLOWED) {
+                    if (req.response_body.size() > body_limit) {
+                        if (req.is_robot) {
+                            invalidateRobots(req.url.host);
+                        }
                         drop(fd);
                         return;
                     }
+
                     size_t size = req.response_body.size();
                     if (size >= 5 && req.response_body[size - 5] == '0' &&
                         req.response_body[size - 4] == '\r' &&
@@ -525,10 +547,14 @@ void EpollCrawler::readBody(int fd, InFlightRequest &req) {
                 int n = req.socket_wrapper->recv_wrapper(buf, sizeof(buf));
                 if (n > 0) {
                     req.response_body.append(buf, n);
-                    if (req.response_body.size() > InFlightRequest::MAX_BYTES_ALLOWED) {
+                    if (req.response_body.size() > body_limit) {
+                        if (req.is_robot) {
+                            invalidateRobots(req.url.host);
+                        }
                         drop(fd);
                         return;
                     }
+
                 } else if (n == 0) {
                     queueResults(fd, req, EncodingType::Gzip);
                     return;
@@ -552,14 +578,19 @@ void EpollCrawler::readBody(int fd, InFlightRequest &req) {
     // content-length path
     if (parsed_header.content_length > 0) {
         auto content_length = parsed_header.content_length;
-        if (content_length >= InFlightRequest::MAX_BYTES_ALLOWED) {
+        if (content_length >= body_limit) {
+            if (req.is_robot)
+                invalidateRobots(req.url.host);
             drop(fd);
             return;
         }
 
         // may have overflow bytes from header
         int bytes_recv = req.bytes > 0 ? req.bytes : req.response_body.size();
-        req.response_body.resize(content_length);
+        if (req.bytes == 0) {
+            // first entry: account for the full allocation
+            req.response_body.resize(content_length);
+        }
         if (bytes_recv >= content_length) {
             queueResults(fd, req, EncodingType::None);
             return;
@@ -594,7 +625,8 @@ void EpollCrawler::connect(int fd, InFlightRequest &req) {
     socklen_t len = sizeof(err);
     getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len);
     if (err != 0) {
-        SPDLOG_WARN("[EpollCrawler] connect failed for {}: {}", req.url.host.data(), strerror(err));
+        SPDLOG_WARN("[EpollCrawler][tid={}] connect failed for {}: {}", tid, req.url.host.data(),
+                    strerror(err));
         drop(fd);
         return;
     }
@@ -635,14 +667,24 @@ void EpollCrawler::send(int fd, InFlightRequest &req) {
 }
 
 void EpollCrawler::queueResults(int fd, InFlightRequest &req, EncodingType enc_type) {
+    // capture before any moves empty the buffers
+    const size_t buffered = req.response_header.size() + req.response_body.size();
+
     if (req.is_robot) {
         if (enc_type == EncodingType::Chunked && !chunkedDecode(req.response_body)) {
-            SPDLOG_WARN("[EpollCrawler] failed to decode chunked robots fd={}", fd);
+            SPDLOG_WARN("[EpollCrawler][tid={}] failed to decode chunked robots fd={}", tid, fd);
             invalidateRobots(req.url.host);
             drop(fd);
             return;
         }
-        SPDLOG_INFO("[EpollCrawler] robots.txt fetched fd={} host={} bytes={}", fd,
+        if (req.response_body.size() > max_robot_file_len) {
+            SPDLOG_WARN("[EpollCrawler][tid={}] dropping long len={} robots fd={}", tid,
+                        req.response_body.size(), fd);
+            invalidateRobots(req.url.host);
+            drop(fd);
+            return;
+        }
+        SPDLOG_INFO("[EpollCrawler][tid={}] robots.txt fetched fd={} host={} bytes={}", tid, fd,
                     req.url.host.data(), req.response_body.size());
         auto robots = Self::UniquePtr<RobotsTxt>(new RobotsTxt(
             reinterpret_cast<const Utf8 *>(req.response_body.data()), req.response_body.size()));
@@ -693,20 +735,21 @@ void EpollCrawler::queueResults(int fd, InFlightRequest &req, EncodingType enc_t
             shared_state.selection_queues.insert(to_requeue.pull());
         }
     } else {
-        const auto index = strHash(req.link.link) % num_worker_threads;
-        auto &q = shared_state.result_queues.queues[index];
-        Self::LockGuard guard(q.mutex);
-        q.results.push(EPollCrawlResult{enc_type, req.parsed_header->content_type,
-                                        std::move(req.link), std::move(req.response_body)});
-        q.cv.signal();
+        SPDLOG_INFO("[EpollCrawler][tid={}] page fetched fd={} url={} bytes={}", tid, fd,
+                    req.link.link.cstr(), req.response_body.size());
+        pushResult(EPollCrawlResult{enc_type, req.parsed_header->content_type, std::move(req.link),
+                                    std::move(req.response_body)});
     }
 
+    total_buffered_bytes -= std::min(total_buffered_bytes, buffered);
+
     if (req.parsed_header.has_value() && req.parsed_header->connection_close) {
-        SPDLOG_INFO("[EpollCrawler] connection closed [{}]", req.url.host.data());
-        drop(fd);
+        SPDLOG_INFO("[EpollCrawler][tid={}] connection closed [{}]", tid, req.url.host.data());
+        remove(fd);
+        connections.erase(fd);
         return;
     }
-    SPDLOG_INFO("[EpollCrawler] connection kept-alive [{}]", req.url.host.data());
+    SPDLOG_INFO("[EpollCrawler][tid={}] connection kept-alive [{}]", tid, req.url.host.data());
 
     auto origin_key =
         makeConnectionCacheKey(req.socket_wrapper->is_ssl, req.url.host, req.url.port);
@@ -718,10 +761,32 @@ void EpollCrawler::queueResults(int fd, InFlightRequest &req, EncodingType enc_t
     connections.erase(fd);
 }
 
+void EpollCrawler::drainPendingResults() {
+    while (pending_results.size() > 0) {
+        int target = pickSmallestResultQueue();
+        auto &q = shared_state.result_queues.queues[target];
+        Self::LockGuard guard(q.mutex);
+        if (q.results.size() >= max_result_queue_size) {
+            SPDLOG_INFO(
+                "[EpollCrawler][tid={}] result queue full (drainPending) for worker={} url={}", tid,
+                target, pending_results[0].link.link.cstr());
+            return;
+        }
+        q.results.push(std::move(pending_results[0]));
+        pending_results.pop();
+        q.approx_size.fetch_add(1, std::memory_order_relaxed);
+        q.cv.signal();
+    }
+}
+
 void EpollCrawler::spawnPending() {
+    drainPendingResults();
     // pull from selection queue and create InFlightRequests
     // may need to request from main to refill
-    for (size_t i = connections.size(); i < static_cast<size_t>(max_inflight); ++i) {
+    const size_t effective_max = max_in_flight_epoll > pending_results.size()
+                                     ? max_in_flight_epoll - pending_results.size()
+                                     : 0;
+    for (size_t i = connections.size(); i < effective_max; ++i) {
         auto next = shared_state.selection_queues.getNext();
         if (!next.has_value()) {
             if (!refill_requested.exchange(true, std::memory_order_acq_rel)) {
@@ -737,12 +802,13 @@ void EpollCrawler::spawnPending() {
 
 void EpollCrawler::run() {
     EpollLoop::run();
-    SPDLOG_INFO("[EpollCrawler] dropping {} remaining connections", connections.size());
+    SPDLOG_INFO("[EpollCrawler][tid={}] dropping {} remaining connections", tid,
+                connections.size());
     for (auto it = connections.begin(); it != connections.end(); ++it) {
         remove(it->key); // NOTE: can't use drop since that erases from connections too
     }
     connections.clear();
-    SPDLOG_INFO("[EpollCrawler] dropped remaining connections, exiting");
+    SPDLOG_INFO("[EpollCrawler][tid={}] dropped remaining connections, exiting", tid);
 }
 
 void EpollCrawler::createRobotsRequest(ParsedUrl &&URL, DiscoveredLink &&discovered_link,
@@ -817,4 +883,37 @@ void EpollCrawler::invalidateRobots(const Self::string_view &host) {
             entry->reject_all = true;
         }
     }
+}
+
+void EpollCrawler::pushResult(EPollCrawlResult &&result) {
+    // pick smallest queue
+    size_t min_size = SIZE_MAX;
+    int target = pickSmallestResultQueue();
+
+    auto &q = shared_state.result_queues.queues[target];
+    Self::LockGuard guard(q.mutex);
+    if (q.results.size() >= max_result_queue_size) {
+        SPDLOG_WARN("[EpollCrawler][tid={}] result queue full (pushResult) for worker={} url={}",
+                    tid, target, result.link.link.cstr());
+        guard.unlock();
+        pending_results.push(std::move(result));
+        return;
+    }
+    q.results.push(std::move(result));
+    q.approx_size.fetch_add(1, std::memory_order_relaxed);
+    q.cv.signal();
+}
+
+int EpollCrawler::pickSmallestResultQueue() {
+    size_t min_size =
+        shared_state.result_queues.queues[0].approx_size.load(std::memory_order_relaxed);
+    int target = 0;
+    for (int i = 1; i < num_worker_threads; ++i) {
+        size_t s = shared_state.result_queues.queues[i].approx_size.load(std::memory_order_relaxed);
+        if (s < min_size) {
+            min_size = s;
+            target = i;
+        }
+    }
+    return target;
 }

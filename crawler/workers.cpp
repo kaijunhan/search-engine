@@ -1,6 +1,7 @@
 #include "workers.h"
 #include "LinuxGet.h"
 #include "XMLParser.h"
+#include "gzip.h"
 #include "link_data.h"
 #include "link_payload.h"
 #include "lock.h"
@@ -8,6 +9,7 @@
 #include "robots_cache.h"
 #include "signals.h"
 #include "types.h"
+#include <atomic>
 #include <cassert>
 #include <netdb.h>
 #include <pthread.h>
@@ -28,6 +30,7 @@ void *workerThread(void *arg) {
     SPDLOG_INFO("[thread {}] started", tid);
 
     EPollCrawlResult curr;
+    GzipSignal gzipper;
 
     while (true) {
         {
@@ -41,6 +44,7 @@ void *workerThread(void *arg) {
                 }
 
                 curr = std::move(result_queue.results.pull());
+                result_queue.approx_size.fetch_sub(1, std::memory_order_relaxed);
             }
 
             switch (curr.enc_type) {
@@ -142,6 +146,7 @@ void *workerThread(void *arg) {
             assert(curr.con_type == ContentType::HTML);
             HtmlParser parser(curr.content);
             if (!parser.valid || parser.min_shingles_hash == 0) [[unlikely]] {
+                SPDLOG_INFO("[thread {}] rejected html [{}]", tid, curr.link.link.cstr());
                 continue;
             }
 
@@ -162,7 +167,8 @@ void *workerThread(void *arg) {
             auto action = shared.checkpoint_manager.addParsedPage(
                 std::move(parser),
                 StoredLink{PostCrawlData{curr.link.data.dist_from_seed, has_robots, has_sitemaps},
-                           std::move(curr.link.link)});
+                           std::move(curr.link.link)},
+                gzipper.compress_size(curr.content.data(), curr.content.size()));
             bool should_exit = false;
             switch (action) {
             case WorkerAction::ExitAndSignal: {

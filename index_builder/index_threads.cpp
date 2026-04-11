@@ -116,6 +116,7 @@ void calculateStaticRank(ParsedHTMLDataView &view, IndexedLink &link) {
         .num_incoming_links = 0,
         .num_outgoing_links = 0,
         .num_header_tags = view.num_header_tags,
+        .gzip_to_original_ratio = (static_cast<float>(view.gzip_size) / view.html_len),
         .HTML_to_words_ratio = static_cast<float>(static_cast<double>(view.html_len) / total_words),
         .unique_to_total_words_ratio = 0,
         .two_shingle_score = 0,
