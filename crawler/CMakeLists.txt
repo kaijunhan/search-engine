@@ -35,3 +35,28 @@ target_link_libraries(crawl
 set_target_properties(crawl PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
 )
+
+
+add_executable(crawl_tester tester.cpp parsed_html_data.cpp)
+target_include_directories(crawl_tester PRIVATE
+    ${CMAKE_SOURCE_DIR}/common
+    ${CMAKE_SOURCE_DIR}/common/disk_queue
+    ${CMAKE_SOURCE_DIR}/common/string_lib
+    ${CMAKE_SOURCE_DIR}/crawler
+)
+
+
+target_link_libraries(crawl_tester
+    PRIVATE
+        common
+        disk_queue
+        spdlog::spdlog
+        OpenSSL::SSL
+        ZLIB::ZLIB
+        parsers
+        frontier_queue
+)
+
+set_target_properties(crawl_tester PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+)
