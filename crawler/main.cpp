@@ -114,17 +114,21 @@ int main(int argc, char *argv[]) {
     };
 
     SharedEpollState epoll_state = {
-        .connection_cache = ConnectionCache(LRUCache<ConnectionCache::Entry>::max_cache_size * 2),
-        .dns_cache = DNSCache(LRUCache<ConnectionCache::Entry>::max_cache_size * 2),
-        .robots_cache = RobotsCache(LRUCache<ConnectionCache::Entry>::max_cache_size * 2),
+        .connection_cache = ConnectionCache(LRUCache<ConnectionCache::Entry>::max_cache_size),
+        .dns_cache = DNSCache(LRUCache<ConnectionCache::Entry>::max_cache_size * 4),
+        .robots_cache = RobotsCache(LRUCache<ConnectionCache::Entry>::max_cache_size * 4),
     };
 
     if (!seed_list.empty() && fileExists(seed_list.c_str())) {
+        SPDLOG_INFO("[main] inserting seed list links from {}", seed_list);
         if (!insertSeedListLinks(seed_list, state.frontier_store, state.frontier_bloom_filter)) {
+            SPDLOG_ERROR("[main] insertSeedListLinks failed");
             return 1;
         }
+        SPDLOG_INFO("[main] insertSeedListLinks succeeded");
     }
     SPDLOG_INFO("[main] starting frontier store size: {}", state.frontier_store.size());
+    SPDLOG_INFO("[main] calling refillSelectionQueues");
 
     const auto refillSelectionQueues = [&]() {
         auto batch = min(state.frontier_store.size(), num_per_batch);
@@ -171,7 +175,8 @@ int main(int argc, char *argv[]) {
         return true;
     };
 
-    refillSelectionQueues();
+    bool refill_result = refillSelectionQueues();
+    SPDLOG_INFO("[main] refillSelectionQueues returned {}", refill_result);
 
     int refill_fd = eventfd(0, EFD_CLOEXEC);
     int shutdown_fd = eventfd(0, EFD_CLOEXEC);

@@ -116,6 +116,7 @@ struct alignas(4) StaticRankingData {
     uint16_t num_incoming_links;
     uint16_t num_outgoing_links;
     uint32_t num_header_tags;          // header (h1-6) imply better structure
+    float gzip_to_original_ratio;      // lower -> more compression -> more repeated structures
     float HTML_to_words_ratio;         // higher means more spam, less info
     float unique_to_total_words_ratio; // low => repeated words => bad
     float two_shingle_score; // # 2-shingle hits of body to title / (length of title + body)
@@ -143,10 +144,11 @@ struct alignas(4) StaticRankingData {
     uint8_t encodingSize() const { return sizeof(StaticRankingData); }
 
     float score() const {
-        return calc_static_ranking_score(packed.dist_from_seed(), packed.has_robots_file(),
-                                         packed.has_sitemap_file(), HTML_to_words_ratio,
-                                         unique_to_total_words_ratio, std::min(num_incoming_links, MAX_INCOMING_ALLOWED),
-                                         std::min(num_outgoing_links, MAX_OUTGOING_ALLOWED), 0.0f, title_length, desc_length);
+        return calc_static_ranking_score(
+            packed.dist_from_seed(), packed.has_robots_file(), packed.has_sitemap_file(),
+            HTML_to_words_ratio, unique_to_total_words_ratio,
+            std::min(num_incoming_links, MAX_INCOMING_ALLOWED),
+            std::min(num_outgoing_links, MAX_OUTGOING_ALLOWED), 0.0f, title_length, desc_length);
     }
 
     friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {
@@ -171,7 +173,7 @@ struct alignas(4) StaticRankingData {
 // we want aligned access so we store aligned on disk
 static_assert(sizeof(PreCrawlData) == 1);
 static_assert(sizeof(PostCrawlData) == 1);
-static_assert(sizeof(StaticRankingData) == 28);
+static_assert(sizeof(StaticRankingData) == 32);
 static_assert(alignof(StaticRankingData) == 4);
 static_assert(sizeof(StaticRankingData) + sizeof(uint8_t) + MAX_URL_LENGTH_ALLOWED <= UINT8_MAX);
 static_assert(std::is_trivially_copyable_v<StaticRankingData>);

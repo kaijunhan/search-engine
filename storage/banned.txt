@@ -639,3 +639,6 @@ he.symbolab.com
 ar.symbolab.com
 tr.wikinews.org
 he.wikibooks.org
+ta.wiktionary.org
+aladin666.bet
+af.wiktionary.org

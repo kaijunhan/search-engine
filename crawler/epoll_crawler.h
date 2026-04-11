@@ -30,7 +30,7 @@ enum class NetworkStates {
 
 // HTTP reqeust state
 struct InFlightRequest {
-    static constexpr uint32_t MAX_BYTES_ALLOWED = 1000000;
+    static constexpr uint32_t MAX_BYTES_ALLOWED = 1024 * 1024; // 1MB
     static_assert(MAX_BYTES_ALLOWED < DiskQueue<DiscoveredLink>::DEFAULT_FILESIZE *
                                               DiskQueue<DiscoveredLink>::FILEBLOCK_SIZE -
                                           sizeof(SingleChunkMetadata));
@@ -100,7 +100,6 @@ class EpollCrawler : public EpollLoop<DefaultFdType> {
                                                const Self::string_view &port);
 
     void drop(int fd);
-    bool addBufferedBytes(int fd, size_t added);
     bool isBanned(const ParsedUrl &URL);
     void createInFlightRequest(DiscoveredLink &&discovered_link, int redirect_count);
     void handshake(int fd, InFlightRequest &req);

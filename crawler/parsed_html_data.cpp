@@ -151,7 +151,8 @@ uint32_t ParsedHTMLData::encodingSize() const {
     assert(data.encodingSize() != 0); // we should have a valid link always
 
     total += sizeof(uint32_t); // num_header_tags
-    total += sizeof(uint64_t); // html_length
+    total += sizeof(uint32_t); // html_length
+    total += sizeof(uint32_t); // gzip size
     total += sizeof(uint64_t); // this represents min_shingles_hash
 
     total += sizeof(uint8_t); // size of title words vector
@@ -225,15 +226,20 @@ uint32_t ParsedHTMLData::write(char *out, const char *end) const {
     std::memcpy(out, &parsed_html_owned.num_header_tags, sizeof(uint32_t));
     out += sizeof(uint32_t);
 
-    // Write uint64_t html_len
-    std::memcpy(out, &parsed_html_owned.original_html_size, sizeof(uint64_t));
-    out += sizeof(uint64_t);
+    // Write uint32_t html_len
+    std::memcpy(out, &parsed_html_owned.original_html_size, sizeof(uint32_t));
+    out += sizeof(uint32_t);
+
+    // Write uint32_t gzip size
+    std::memcpy(out, &gzip_size, sizeof(uint32_t));
+    out += sizeof(uint32_t);
 
     // Write uint64_t min_shingles_hash
     std::memcpy(out, &parsed_html_owned.min_shingles_hash, sizeof(uint64_t));
     out += sizeof(uint64_t);
+
     assert((out - start) == sizeof(uint8_t) + stored_link_size + sizeof(uint32_t) +
-                                sizeof(uint64_t) + sizeof(uint64_t));
+                                sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint64_t));
     uint32_t curr_total =
         sizeof(uint8_t) + stored_link_size + sizeof(uint32_t) + sizeof(uint64_t) + sizeof(uint64_t);
     // num title words
@@ -355,8 +361,12 @@ ParsedHTMLDataView ParsedHTMLDataView::read(const char *start, const char *end) 
     start += sizeof(uint32_t);
 
     // html length
-    memcpy(&res.html_len, start, sizeof(uint64_t));
-    start += sizeof(uint64_t);
+    memcpy(&res.html_len, start, sizeof(uint32_t));
+    start += sizeof(uint32_t);
+
+    // gzip size
+    memcpy(&res.gzip_size, start, sizeof(uint32_t));
+    start += sizeof(uint32_t);
 
     // min shingles hash
     memcpy(&res.min_shingles_hash, start, sizeof(uint64_t));

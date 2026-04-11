@@ -269,7 +269,7 @@ CheckpointManager::CheckpointManager(const Self::string &folder, const Config &c
     SPDLOG_INFO("[CheckpointManager] restored num_links_crawled={}", num_links_crawled.load());
 }
 
-WorkerAction CheckpointManager::addParsedPage(HtmlParser &&parser, StoredLink &&discovered_link) {
+WorkerAction CheckpointManager::addParsedPage(HtmlParser &&parser, StoredLink &&discovered_link, uint32_t gzip_size) {
     if (num_links_crawled.load(std::memory_order_acquire) >= config.total_num_links) {
         return WorkerAction::Exit; // no need to signal here
     }
@@ -285,6 +285,7 @@ WorkerAction CheckpointManager::addParsedPage(HtmlParser &&parser, StoredLink &&
     ParsedHTMLData disk_output = {
         .data = std::move(discovered_link),
         .parsed_html_owned = std::move(parser),
+        .gzip_size = gzip_size
     };
 
     auto &writer = *disk_writers[index];

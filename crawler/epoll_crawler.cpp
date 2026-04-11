@@ -128,35 +128,6 @@ void EpollCrawler::drop(int fd) {
     connections.erase(fd); // destructor closes socket + SSL
 }
 
-bool EpollCrawler::addBufferedBytes(int fd, size_t added) {
-    total_buffered_bytes += added;
-    if (total_buffered_bytes <= max_epoll_buffered_bytes) {
-        return true;
-    }
-    int count = 0;
-    for (auto it = connections.begin(); it != connections.end(); ++it) {
-        size_t bytes = it->value.response_header.size() + it->value.response_body.size();
-        if (bytes == 0) {
-            continue;
-        }
-        ranked[count++] = {bytes, it->key};
-    }
-    std::sort(ranked.begin(), ranked.begin() + count,
-              [](const auto &a, const auto &b) { return a.first > b.first; });
-    bool res = true; // return false if own fd was dropped
-    for (int i = 0; i < count && total_buffered_bytes > max_epoll_buffered_bytes; ++i) {
-        SPDLOG_WARN("[EpollCrawler][tid={}] byte limit exceeded (total={} limit={}), evicting "
-                    "fd={} bytes={}",
-                    tid, total_buffered_bytes, max_epoll_buffered_bytes, ranked[i].second,
-                    ranked[i].first);
-        drop(ranked[i].second);
-        if (ranked[i].second == fd) {
-            res = false;
-        }
-    }
-    return res;
-}
-
 bool EpollCrawler::isBanned(const ParsedUrl &URL) {
     if (!URL.path.empty()) {
         int end = URL.path.size() - 1;
@@ -363,9 +334,6 @@ void EpollCrawler::readHeader(int fd, InFlightRequest &req) {
                 drop(fd);
                 return;
             }
-            if (!addBufferedBytes(fd, n)) {
-                return;
-            }
             // header can appear anywhere from [size - (n+3), size)
             char expected = '\r';
             int consecutive = 0;
@@ -536,7 +504,8 @@ void EpollCrawler::parseHeader(int fd, InFlightRequest &req, int body_offset) {
 void EpollCrawler::readBody(int fd, InFlightRequest &req) {
     auto &parsed_header = *req.parsed_header;
     char buf[4096];
-    const size_t body_limit = req.is_robot ? max_robot_len : InFlightRequest::MAX_BYTES_ALLOWED;
+    const size_t body_limit =
+        req.is_robot ? max_robot_file_len : InFlightRequest::MAX_BYTES_ALLOWED;
 
     // transfer-encoding takes priority over content-length
     if (!parsed_header.transfer_encoding.empty()) {
@@ -552,9 +521,7 @@ void EpollCrawler::readBody(int fd, InFlightRequest &req) {
                         drop(fd);
                         return;
                     }
-                    if (!addBufferedBytes(fd, n)) {
-                        return;
-                    }
+
                     size_t size = req.response_body.size();
                     if (size >= 5 && req.response_body[size - 5] == '0' &&
                         req.response_body[size - 4] == '\r' &&
@@ -587,9 +554,7 @@ void EpollCrawler::readBody(int fd, InFlightRequest &req) {
                         drop(fd);
                         return;
                     }
-                    if (!addBufferedBytes(fd, n)) {
-                        return;
-                    }
+
                 } else if (n == 0) {
                     queueResults(fd, req, EncodingType::Gzip);
                     return;
@@ -625,9 +590,6 @@ void EpollCrawler::readBody(int fd, InFlightRequest &req) {
         if (req.bytes == 0) {
             // first entry: account for the full allocation
             req.response_body.resize(content_length);
-            if (!addBufferedBytes(fd, content_length - bytes_recv)) {
-                return;
-            }
         }
         if (bytes_recv >= content_length) {
             queueResults(fd, req, EncodingType::None);
@@ -715,7 +677,7 @@ void EpollCrawler::queueResults(int fd, InFlightRequest &req, EncodingType enc_t
             drop(fd);
             return;
         }
-        if (req.response_body.size() > max_robot_len) {
+        if (req.response_body.size() > max_robot_file_len) {
             SPDLOG_WARN("[EpollCrawler][tid={}] dropping long len={} robots fd={}", tid,
                         req.response_body.size(), fd);
             invalidateRobots(req.url.host);
