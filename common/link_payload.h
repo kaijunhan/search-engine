@@ -148,7 +148,9 @@ struct alignas(4) StaticRankingData {
             packed.dist_from_seed(), packed.has_robots_file(), packed.has_sitemap_file(),
             HTML_to_words_ratio, unique_to_total_words_ratio,
             std::min(num_incoming_links, MAX_INCOMING_ALLOWED),
-            std::min(num_outgoing_links, MAX_OUTGOING_ALLOWED), 0.0f, title_length, desc_length);
+            std::min(num_outgoing_links, MAX_OUTGOING_ALLOWED),
+            std::min(two_shingle_score, MAX_TWO_SHINGLE_SCORE),
+            std::min(three_shingle_score, MAX_THREE_SHINGLE_SCORE), title_length, desc_length, gzip_to_original_ratio);
     }
 
     friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {

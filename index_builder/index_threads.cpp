@@ -128,7 +128,10 @@ void calculateStaticRank(ParsedHTMLDataView &view, IndexedLink &link) {
     Self::HashSet<Self::string_view> unique_words(
         [](const Self::string_view &a, const Self::string_view &b) { return a == b; },
         [](const Self::string_view &key) { return strHash(key); }, 2048);
-    Self::HashSet<uint64_t> shingles([](const uint64_t a, const uint64_t b) { return a == b; },
+    Self::HashTable<uint64_t, float> two_shingles_map([](const uint64_t a, const uint64_t b) { return a == b; },
+                                     [](const uint64_t key) { return key; },
+                                     (title_words == 0 ? 1 : title_words) * 2 * 1.5);
+    Self::HashTable<uint64_t, float> three_shingles_map([](const uint64_t a, const uint64_t b) { return a == b; },
                                      [](const uint64_t key) { return key; },
                                      (title_words == 0 ? 1 : title_words) * 2 * 1.5);
     StackCircularBuffer<uint64_t, 3> sliding_window;
@@ -166,8 +169,13 @@ void calculateStaticRank(ParsedHTMLDataView &view, IndexedLink &link) {
         };
     if (view.titleWords.size() >= 2) {
         processShinglesAndUniqueWords(
-            view.titleWords, [&](uint64_t shingle) { shingles.insert(shingle); },
-            [&](uint64_t shingle) { shingles.insert(shingle); });
+            view.titleWords, 
+            [&](uint64_t shingle) {
+                two_shingles_map[shingle] = 0;
+            },
+            [&](uint64_t shingle) {
+                three_shingles_map[shingle] = 0;
+            });
     } else {
         for (auto i = 0; i < view.titleWords.size(); ++i) {
             unique_words.insert(view.titleWords[i]);
@@ -178,15 +186,25 @@ void calculateStaticRank(ParsedHTMLDataView &view, IndexedLink &link) {
     processShinglesAndUniqueWords(
         view.words,
         [&](uint64_t shingle) {
-            if (shingles.contains(shingle)) {
-                static_data.two_shingle_score++;
+            if (two_shingles_map.Find(shingle)) {
+                two_shingles_map[shingle] = std::min(two_shingles_map[shingle] + 1, MAX_TWO_SHINGLE_SCORE);
             }
         },
         [&](uint64_t shingle) {
-            if (shingles.contains(shingle)) {
-                static_data.three_shingle_score++;
+            if (three_shingles_map.Find(shingle)) {
+                three_shingles_map[shingle] = std::min(three_shingles_map[shingle] + 1, MAX_THREE_SHINGLE_SCORE);
             }
         });
+
+    for(auto it : two_shingles_map) {
+        static_data.two_shingle_score += it.value;
+    }
+    for(auto it : three_shingles_map) {
+        static_data.three_shingle_score += it.value;
+    }
+
+    static_data.two_shingle_score = static_data.two_shingle_score / (two_shingles_map.size() * MAX_TWO_SHINGLE_SCORE);
+    static_data.three_shingle_score = static_data.three_shingle_score / (three_shingles_map.size() * MAX_THREE_SHINGLE_SCORE);
 
     static_data.unique_to_total_words_ratio =
         static_cast<float>(unique_words.size()) / static_cast<float>(total_words);

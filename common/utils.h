@@ -23,14 +23,14 @@ inline const float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier
 inline const float calc_static_ranking_score(uint8_t dist_from_seed, bool has_robots, bool has_sitemap,
                                           float HTML_to_words, float unique_to_total,
                                           uint16_t num_incoming, uint16_t num_outgoing,
-                                          float relevance, uint8_t title_length,
-                                          uint8_t desc_length) {
+                                          float two_shingle_score, float three_shingle_score, uint8_t title_length,
+                                          uint8_t desc_length, float gzip_ratio) {
     return (INDEXED_SEEDLIST_WEIGHT * ((MAX_DIST_ALLOWED - dist_from_seed)) +
             ROBOTS_WEIGHT * has_robots + SITEMAP_WEIGHT * has_sitemap +
             HTML_WORDS_WEIGHT * HTML_to_words + UNIQUE_TOTAL_WEIGHT * unique_to_total +
             NUM_INCOMING_WEIGHT * num_incoming + NUM_OUTGOING_WEIGHT * num_outgoing +
-            RELEVANCE_WEIGHT * relevance + TITLE_LENGTH_WEIGHT * title_length +
-            DESC_TAG_WEIGHT * desc_length);
+            TWO_SHINGLE_WEIGHT * two_shingle_score + THREE_SHINGLE_WEIGHT * three_shingle_score + TITLE_LENGTH_WEIGHT * title_length +
+            DESC_TAG_WEIGHT * desc_length + GZIP_RATIO_WEIGHT * gzip_ratio);
 }
 
 const float MAX_PRECRAWL_SCORE = PRE_SEEDLIST_WEIGHT * MAX_DIST_ALLOWED;
@@ -38,7 +38,7 @@ const float MAX_POSTCRAWL_SCORE = MAX_PRECRAWL_SCORE + ROBOTS_WEIGHT + SITEMAP_W
 
 // TODO: fix the magic numbers according to constants that are reflective of real world scenario
 const float MAX_STATIC_RANKING_SCORE =
-    calc_static_ranking_score(0, true, true, 0, 1, MAX_INCOMING_ALLOWED, MAX_OUTGOING_ALLOWED, 100, 0, 255);
+    calc_static_ranking_score(0, true, true, 0, 1, MAX_INCOMING_ALLOWED, MAX_OUTGOING_ALLOWED, 1, 1, 0, 255, 1);
 
 // a good link is smtg like "https://science.nasa.gov/earth/"
 const float MAX_LINKDATA_SCORE = calc_linkdata_score(31, LinkTierList::S_tier, 2, 0, 0, 0, 0);

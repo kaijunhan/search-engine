@@ -29,7 +29,9 @@ const float NUM_INCOMING_WEIGHT = weight_parser.weights["NUM_INCOMING_WEIGHT"];
 const float NUM_OUTGOING_WEIGHT = weight_parser.weights["NUM_OUTGOING_WEIGHT"];
 const float TITLE_LENGTH_WEIGHT = weight_parser.weights["TITLE_LENGTH_WEIGHT"];
 const float DESC_TAG_WEIGHT = weight_parser.weights["DESC_TAG_WEIGHT"];
-const float RELEVANCE_WEIGHT = weight_parser.weights["RELEVANCE_WEIGHT"];
+const float TWO_SHINGLE_WEIGHT = weight_parser.weights["TWO_SHINGLE_WEIGHT"];
+const float THREE_SHINGLE_WEIGHT = weight_parser.weights["THREE_SHINGLE_WEIGHT"];
+const float GZIP_RATIO_WEIGHT = weight_parser.weights["GZIP_RATIO_WEIGHT"];
 
 // shared
 const float ROBOTS_WEIGHT = weight_parser.weights["ROBOTS_WEIGHT"];
