@@ -1,6 +1,6 @@
 #pragma once
 
-#include <VectorLib.h>
+#include "../vector_lib/VectorLib.h"
 #include <cassert>
 #include <cstddef>  // for size_t
 #include <cstring>  // for memcpy
@@ -43,6 +43,23 @@ namespace Self {
             _capacity = n + 1;
             arr = new char[_capacity];
             memcpy(arr, cstr, n);
+            arr[_size] = '\0';
+        }
+
+        string(const char *cstr, const char *end) {
+            if (!cstr || !end || end < cstr) {
+                _size = 0;
+                _capacity = 1;
+                arr = new char[1];
+                arr[0] = '\0';
+                return;
+            }
+
+            auto len = static_cast<size_t>(end - cstr);
+            _size = len;
+            _capacity = len + 1;
+            arr = new char[_capacity];
+            memcpy(arr, cstr, len);
             arr[_size] = '\0';
         }
 
@@ -149,21 +166,26 @@ namespace Self {
             if (_capacity < new_size + 1) {
                 grow(new_size + 1);
             }
-
-            for (size_t i = 0; i < other._size; ++i) {
-                arr[_size + i] = other.arr[i];
-            }
-            arr[new_size] = '\0';
+            memcpy(arr + _size, other.arr, other._size);
             _size = new_size;
+            arr[_size] = '\0';
         }
 
         void operator+=(char c) { pushBack(c); }
 
         void operator+=(const char *cstr) {
             assert(cstr);
-            while (*cstr != '\0') {
-                pushBack(*cstr++);
+            size_t len = strlen(cstr);
+            if (len == 0) {
+                return;
             }
+            size_t new_size = _size + len;
+            if (_capacity < new_size + 1) {
+                grow(new_size + 1);
+            }
+            memcpy(arr + _size, cstr, len);
+            _size = new_size;
+            arr[_size] = '\0';
         }
 
         string &operator+=(const string_view &other);
@@ -251,63 +273,88 @@ namespace Self {
         // EFFECTS: Returns whether *this is lexigraphically less or equal to other
         bool operator>=(const string &other) const { return (other < *this || other == *this); }
 
+        size_t find_first_not_of(const string &str, size_t pos = 0) const {
+            for (size_t i = pos; i < _size; ++i) {
+                bool found = false;
+                for (size_t j = 0; j < str._size; ++j) {
+                    if (arr[i] == str.arr[j]) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    return i;
+                }
+            }
+
+            return npos;
+        }
+
+        size_t find_first_not_of(const char *s, size_t pos = 0) const {
+            assert(s);
+            for (size_t i = pos; i < _size; ++i) {
+                bool found = false;
+                for (size_t curr = 0; s[curr] != '\0'; ++curr) {
+                    if (arr[i] == s[curr]) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    return i;
+                }
+            }
+
+            return npos;
+        }
+
+      private:
+        size_t find(const char *s, size_t len, size_t pos) const {
+            if (pos > _size || len > _size - pos) {
+                return npos;
+            }
+            if (len == 0) {
+                return pos;
+            }
+
+            const char c = s[0];
+            // search for the first hit c, then search the rest
+            const char *curr = arr + pos;
+            const char *end = arr + (_size - len + 1);
+            const size_t tail_len = len - 1;
+
+            while (curr < end) {
+                const void *hit = memchr(curr, c, static_cast<size_t>(end - curr));
+                if (hit == nullptr) {
+                    return npos;
+                }
+
+                const char *potential = static_cast<const char *>(hit);
+                if (tail_len == 0 || memcmp(potential + 1, s + 1, tail_len) == 0) {
+                    return static_cast<size_t>(potential - arr);
+                }
+                curr = potential + 1;
+            }
+            return npos;
+        }
+
+      public:
         // Searches the string for the first occurrence of the sequence specified by its arguments.
         // REQUIRES:
         // MODIFIES:
         // EFFECTS:
         size_t find(const string &str, size_t pos = 0) const {
-            if (str._size > _size)
-                return npos;
-            if (str._size == 0)
-                return pos;
-
-            for (size_t i = pos; i <= _size - str._size; ++i) {
-                size_t curr = 0;
-                while (curr < str._size && arr[i + curr] == str.arr[curr]) {
-                    curr++;
-                }
-                if (curr == str._size) {
-                    return i;
-                }
-            }
-
-            return npos;
+            return find(str.arr, str._size, pos);
         }
 
-        size_t find(const char *s, size_t pos = 0) const {
-            if (s == nullptr)
-                return npos;
-
-            // get length of s
-            size_t s_len = 0;
-            while (s[s_len] != '\0')
-                ++s_len;
-
-            if (s_len == 0)
-                return pos;
-            if (s_len > _size)
-                return npos;
-
-            for (size_t i = pos; i <= _size - s_len; ++i) {
-                size_t curr = 0;
-                while (curr < s_len && arr[i + curr] == s[curr]) {
-                    ++curr;
-                }
-                if (curr == s_len)
-                    return i;
-            }
-
-            return npos;
-        }
+        size_t find(const char *s, size_t pos = 0) const { return find(s, strlen(s), pos); }
 
         size_t find(char c, size_t pos = 0) const {
-            for (size_t i = pos; i < _size; ++i) {
-                if (arr[i] == c) {
-                    return i;
-                }
+            const void *hit = memchr(arr + pos, c, static_cast<size_t>(_size - pos));
+            if (hit == nullptr) {
+                return npos;
             }
-
-            return npos;
+            return static_cast<const char *>(hit) - arr;
         }
 
         // Searches the string for the last occurrence of the sequence specified by its arguments.
@@ -434,6 +481,8 @@ namespace Self {
 
         bool empty() { return _size == 0; }
 
+        bool empty() const { return _size == 0; }
+
         void reserve(size_t new_capacity) {
             if (new_capacity > _capacity) {
                 grow(new_capacity);
@@ -472,6 +521,13 @@ namespace Self {
         }
 
         void clear() { resize(0); }
+
+        bool startsWith(const Self::string &str) const {
+            if (_size < str.size()) {
+                return false;
+            }
+            return memcmp(arr, str.arr, str.size()) == 0;
+        }
 
       private:
         size_t _size;
@@ -539,11 +595,16 @@ namespace Self {
         static const size_t npos = -1;
 
         string_view() : _data(nullptr), _size(0) {}
-        string_view(const char *data, size_t size) : _data(data), _size(size) {}
-        string_view(const char *cstr) : _data(cstr), _size(0) {
-            while (cstr[_size]) {
-                ++_size;
+        string_view(const char *data, size_t size) : _data(data), _size(size) {
+            if (size == 0) {
+                _data = nullptr;
             }
+        }
+        string_view(const char *cstr) : _data(nullptr), _size(strlen(cstr)) {
+            if (_size == 0) {
+                return;
+            }
+            _data = cstr;
         }
         string_view(const string &s) : _data(s.cstr()), _size(s.size()) {}
 
@@ -604,16 +665,27 @@ namespace Self {
             return npos;
         }
 
-        bool startsWith(string_view other) {
+        size_t rfind(char c, size_t pos = npos) const {
+            if (_size == 0) {
+                return npos;
+            }
+            size_t i = pos >= _size ? _size - 1 : pos;
+            for (; i > 0; --i) {
+                if (_data[i] == c) {
+                    return i;
+                }
+            }
+            return _data[0] == c ? 0 : npos;
+        }
+
+        bool startsWith(string_view other) const {
             if (other.size() > _size) {
                 return false;
             }
-            for (size_t i = 0; i < other.size(); ++i) {
-                if (_data[i] != other[i]) {
-                    return false;
-                }
+            if (other.size() == 0) {
+                return true;
             }
-            return true;
+            return memcmp(_data, other.data(), other.size()) == 0;
         }
 
       private:

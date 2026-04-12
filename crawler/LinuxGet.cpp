@@ -21,8 +21,7 @@ constexpr uint32_t MAX_BYTES_ALLOWED = 5000000;
 
 timeval timeout = {.tv_sec = TIMEOUT_SEC, .tv_usec = TIMEOUT_USEC};
 
-AddrInfoWrapper::AddrInfoWrapper(const char *host, const char *port) {
-    memset(&hints, 0, sizeof(addrinfo));
+AddrInfoWrapper::AddrInfoWrapper(const char *host, const char *port) : hints() {
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_STREAM;
     hints.ai_protocol = IPPROTO_TCP;
@@ -52,6 +51,23 @@ Self::string buildGetHTTPReq(const ParsedUrl &parsed_url) {
         req += "?";
         req += parsed_url.queries;
     }
+    req += " HTTP/1.1\r\n";
+    req += "Host: ";
+    req += parsed_url.host;
+    req += "\r\n";
+    req += "User-Agent: LinuxGetUrl/2.0 closedaiengine@umich.edu (Linux)\r\n";
+    req += "Accept: */*\r\n";
+    req += "Accept-Encoding: identity\r\n";
+    req += "Connection: keep-alive\r\n\r\n";
+    return req;
+}
+
+Self::string buildGetRobotsHTTPReq(const ParsedUrl &parsed_url) {
+    static constexpr auto base_header_size = 15 + 11 + 6 + 2 + 62 + 13 + 27 + 26;
+    Self::string req;
+    req.reserve(base_header_size + parsed_url.host.size());
+
+    req += "GET /robots.txt";
     req += " HTTP/1.1\r\n";
     req += "Host: ";
     req += parsed_url.host;
@@ -201,16 +217,15 @@ Self::string gzip_decompress(Self::string &buff) {
 
             have = CHUNK - strm.avail_out;
             decompressed.append(reinterpret_cast<char *>(out.data()), have);
+            if (decompressed.size() >= MAX_BYTES_ALLOWED) {
+                SPDLOG_WARN("[gzip] size of unzipped file exceeds MAX_BYTES_ALLOWED");
+                return "";
+            }
 
         } while (strm.avail_out == 0);
     } while (ret != Z_STREAM_END);
 
     inflateEnd(&strm);
-
-    if (decompressed.size() >= MAX_BYTES_ALLOWED) {
-        SPDLOG_WARN("[gzip] size of unzipped file exceeds MAX_BYTES_ALLOWED");
-        return "";
-    }
 
     return decompressed;
 }
@@ -307,8 +322,14 @@ bool HttpHeaderParser::parse() {
             default:
                 return false;
             }
-        } else if (header[i] == '4' && header[i + 1] == '2' && header[i + 2] == '9') {
-            status_code = HttpResponseCode::TOO_MANY_REQUESTS;
+        } else if (header[i] == '4') {
+            if (header[i + 1] == '2' && header[i + 2] == '9') {
+                status_code = HttpResponseCode::TOO_MANY_REQUESTS;
+            } else if (header[i + 1] == '0' && header[i + 2] == '4') {
+                status_code = HttpResponseCode::NOT_FOUND;
+            } else if (header[i + 1] == '1' && header[i + 2] == '0') {
+                status_code = HttpResponseCode::GONE;
+            }
         }
 
         else {
@@ -363,18 +384,28 @@ bool HttpHeaderParser::parse() {
         }
 
         if (key_lower == "content-length") {
-            content_length = (uint32_t)std::atoi(value.data());
+            uint32_t result = 0;
+            for (size_t j = 0; j < value.size() && value[j] >= '0' && value[j] <= '9'; ++j) {
+                result = result * 10 + (value[j] - '0');
+            }
+            content_length = result;
         } else if (key_lower == "transfer-encoding") {
             transfer_encoding = value;
         } else if (key_lower == "content-encoding") {
             content_encoding = value;
         } else if (key_lower == "content-type") {
-            content_type = value;
+            // NOTE: not the best way of parsing, ideally one check and done
+            if (value.startsWith("text/html")) {
+                content_type = ContentType::HTML;
+            } else if (value.startsWith("application/xhtml+xml") || value.startsWith("text/xml") ||
+                       value.startsWith("application/xml")) {
+                content_type = ContentType::XML;
+            }
         } else if (key_lower == "location") {
             location = value;
         } else if (key_lower == "connection") {
-            if (value.startsWith("keep-alive")) {
-                connection_close = false;
+            if (value.startsWith("close")) {
+                connection_close = true;
             }
         }
     }

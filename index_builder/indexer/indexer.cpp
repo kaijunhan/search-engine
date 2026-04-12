@@ -2,9 +2,9 @@
 #include "Common.h"
 #include "GenericHashBlob.h"
 #include "HashTable.h"
-#include "HtmlParser.h"
 #include "StringLib.h"
 #include "VectorLib.h"
+#include "hashset.h"
 #include "index_types.h"
 #include "parsed_html_data.h"
 #include "types.h"
@@ -12,14 +12,11 @@
 #include <cstdint>
 #include <cstdio>
 
-class Link;
-
 IndexChunkWriter::IndexChunkWriter(uint32_t expected_num_links_per_chunk)
     : num_tokens(0), doc_ends(), indexed_links(),
-      accumulated_data(
-          [](const Self::string_view &a, const Self::string_view &b) { return a == b; },
-          [](const Self::string_view &key) { return strHash(key); },
-          expected_num_links_per_chunk * hashtable_load_factor),
+      accumulated_data([](const Self::string &a, const Self::string &b) { return a == b; },
+                       [](const Self::string &key) { return strHash(key); },
+                       expected_num_links_per_chunk * hashtable_load_factor),
       anchor_text_check(
           [](uint64_t a, uint64_t b) { return a == b; }, [](uint64_t key) { return key; },
           expected_num_links_per_chunk * average_outgoing_links_per_page * hashtable_load_factor),
@@ -34,11 +31,17 @@ IndexChunkWriter::IndexChunkWriter(uint32_t expected_num_links_per_chunk)
 
 IndexChunkWriter::~IndexChunkWriter() {}
 
-bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object) {
-    const auto num_words = parsed_object.titleWords.size() + parsed_object.words.size();
-
+bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object, IndexedLink &link_info) {
     // we use 0-index for doc_num
     const DocumentNumber doc_num = static_cast<DocumentNumber>(indexed_links.size());
+    
+    // creates a copy of link and pushes it into indexed_links vector
+    indexed_links.pushBack(
+        parsed_object.data.getLink()); // uses full url since writeLinks expects full URL
+    const auto &curr_link = indexed_links.back();
+
+    // get the number of words
+    const auto num_words = parsed_object.titleWords.size() + parsed_object.words.size();
 
     // to count num unique within this doc
     const auto keys_before = inverted_word_index.GetUniqueKeys();
@@ -57,35 +60,33 @@ bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object) {
     // we incr to keep doc end as its own token for phrase ISR to work
     doc_ends.insertDocEnd(num_tokens++, doc_num);
 
-    // Process outgoing links to update their incoming link counts and anchor text
-    auto &curr_link = parsed_object.data.link;
-    for (const auto &outgoing_link : parsed_object.links) {
-        if (!addAnchorText(outgoing_link, curr_link)) {
-            num_links_to_page[outgoing_link.URL]++;
-        }
-    }
     auto &entry = accumulated_data[curr_link];
 
-    // Update StaticRankingData
-    entry.static_ranking.dist_from_seed = parsed_object.data.data->dist_from_seed;
-    // TODO: make sure to update other static ranking data member variables.
+    // Create StaticRankingData for this page and store into accumulated_data
+    entry.static_ranking = std::move(link_info.data);
 
-    // move the title and description vectors
-    entry.title = std::move(parsed_object.titleWords);
-    entry.description = std::move(parsed_object.description);
+    // copy the title and description vectors - we cannot std::move because titlewords and
+    // description are string views and disk queue viewer will be destructed thereby rendering the
+    // string view invalid
+    entry.title.reserve(parsed_object.titleWords.size());
+    for (const auto &sv : parsed_object.titleWords) {
+        entry.title.pushBack(Self::string(sv));
+    }
 
-    // add this link to the list of indexed links
-    indexed_links.pushBack(curr_link);
+    entry.description.reserve(parsed_object.description.size());
+    for (const auto &sv : parsed_object.description) {
+        entry.description.pushBack(Self::string(sv));
+    }
 
     return true;
 }
 
 bool IndexChunkWriter::addAnchorText(const LinkView &to, const Self::string_view &from) {
     auto key = strHash(from, to.URL); // hash the concatenated string value
-    if (anchor_text_check.Find(key) != nullptr) {
+    if (anchor_text_check.contains(key)) {
         return false;
     }
-    anchor_text_check[key] = true;
+    anchor_text_check.insert(key);
     accumulated_data[to.URL].static_ranking.num_incoming_links++;
     auto &anchors = accumulated_data[to.URL].anchor_phrases;
     auto anchor_phrase = joinWithNull(to.anchorText);
@@ -93,23 +94,11 @@ bool IndexChunkWriter::addAnchorText(const LinkView &to, const Self::string_view
     return true;
 }
 
-// TODO: might have to reset all the data structures for IndexChunkWriter here -> provided the logic
-// does not already exist
 void IndexChunkWriter::write(const Self::string &folder) {
     writeRegularDictionary(folder);
     writeAnchorDictionary(folder);
     // NOTE: write anchor before links, links is committing and changes internal state
     writeLinks(folder);
-}
-
-void IndexChunkWriter::reset() {
-    num_tokens = 0;
-    doc_ends.reset();
-    indexed_links.clear();
-    accumulated_data.clear();
-    anchor_text_check.clear();
-    num_links_to_page.clear();
-    inverted_word_index.clear();
 }
 
 void IndexChunkWriter::writeLinks(const Self::string &folder) {
@@ -125,7 +114,7 @@ void IndexChunkWriter::writeLinks(const Self::string &folder) {
     const uint32_t num_links = static_cast<uint32_t>(indexed_links.size());
     fwrite(&num_links, sizeof(uint32_t), 1, f);
 
-    auto strVecSize = [](const Self::vector<Self::string_view> &vec) {
+    auto strVecSize = [](const Self::vector<Self::string> &vec) {
         uint32_t size = sizeof(uint8_t); // count field
         for (const auto &w : vec) {
             // [uint8_t len][uint8_t w.data()]
@@ -145,13 +134,13 @@ void IndexChunkWriter::writeLinks(const Self::string &folder) {
         data.static_ranking.num_incoming_links = num_links_to_page[link];
         fwrite(&byte_offset, sizeof(Fileoffset), 1, f);
         indexed_links_to_write.emplaceBack(std::move(data.static_ranking), std::move(link));
-        byte_offset += sizeof(uint16_t) + indexed_links_to_write.back().encodingSize() +
+        byte_offset += sizeof(uint8_t) + indexed_links_to_write.back().encodingSize() +
                        strVecSize(data.title) + strVecSize(data.description);
     }
     fwrite(&byte_offset, sizeof(Fileoffset), 1, f);
 
     // write entries
-    auto writeStrVec = [&](const Self::vector<Self::string_view> &vec) {
+    auto writeStrVec = [&](const Self::vector<Self::string> &vec) {
         assert(vec.size() < UINT8_MAX);
         const uint8_t count = static_cast<uint8_t>(vec.size());
         fwrite(&count, sizeof(uint8_t), 1, f);
@@ -164,9 +153,10 @@ void IndexChunkWriter::writeLinks(const Self::string &folder) {
     char buf[2048];
     for (size_t i = 0; i < indexed_links_to_write.size(); ++i) {
         auto &link_data = indexed_links_to_write[i];
-        const uint16_t size = link_data.encodingSize();
-        fwrite(&size, sizeof(uint16_t), 1, f);
-        uint16_t written = link_data.write(buf, buf + sizeof(buf));
+        const auto size = link_data.encodingSize();
+        assert(size <= UINT8_MAX);
+        fwrite(&size, sizeof(size), 1, f);
+        auto written = link_data.write(buf, buf + sizeof(buf));
         assert(written > 0);
         fwrite(buf, sizeof(char), written, f);
         writeStrVec(accumulated_data[link_data.link].title);

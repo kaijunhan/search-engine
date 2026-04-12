@@ -3,6 +3,7 @@
  */
 #include "cxxopts.hpp"
 #include "disk_queue.h"
+#include "link_data.h"
 #include "types.h"
 #include <cassert>
 #include <csignal>

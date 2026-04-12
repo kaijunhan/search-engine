@@ -2,8 +2,178 @@
 #include "ConstraintSolver.h"
 #include "helpers.h"
 #include <algorithm>
-#include <unistd.h>
+#include <arpa/inet.h>
+#include <netdb.h>
 #include <spdlog/spdlog.h>
+#include <sys/socket.h>
+#include <sys/types.h>
+#include <unistd.h>
+#include <utility>
+
+LocalRankedResults execute_local_query(const Self::string &query) {
+    LocalRankedResults local;
+
+    SharedState request_state;
+    request_state.query = &query;
+    request_state.chunk_paths = &index_locations;
+    request_state.ranker = Self::SharedPtr<QueryRanker>::make(query, index_locations.size());
+
+    constexpr size_t max_worker_threads = 8;
+    const auto worker_count = std::min(max_worker_threads, index_locations.size());
+    Self::vector<pthread_t> threads(worker_count);
+
+    auto start = std::chrono::high_resolution_clock::now();
+
+    for (size_t i = 0; i < worker_count; ++i) {
+        pthread_create(&threads[i], nullptr, worker_thread, &request_state);
+    }
+
+    request_state.ranker->start_timer();
+
+    for (size_t i = 0; i < worker_count; ++i) {
+        pthread_join(threads[i], nullptr);
+    }
+
+    auto end = std::chrono::high_resolution_clock::now();
+    auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(end - start);
+    SPDLOG_INFO("[execute_local_query] local workers joined after {}ms (time limit: {}ms)", elapsed.count(), TIMELIMIT*1000);
+
+    local.total_matches = request_state.total_matches;
+    local.ranked_results = request_state.ranker->get_results();
+
+    SPDLOG_INFO("[execute_local_query] local query done successful tasks={} total_matches={} ranked_results={}",
+                request_state.successful_tasks, request_state.total_matches,
+                local.ranked_results.size());
+
+    return local;
+}
+
+Self::vector<RemoteRankedResult>
+convert_local_ranked_results(Self::vector<Self::UniquePtr<RankedDocument>> &ranked_results) {
+    Self::vector<RemoteRankedResult> results;
+    results.resize(ranked_results.size());
+
+    for(size_t i = 0; i < ranked_results.size(); ++i) {
+        results[i] = {ranked_results[i]->url, ranked_results[i]->score};
+    }
+
+    // while (!ranked_results.empty()) {
+    //     auto ranked = ranked_results.popBack();
+    //     RemoteRankedResult item;
+    //     item.url = Self::string(ranked->url.data());
+    //     item.score = ranked->score;
+    //     SPDLOG_INFO("[convert_local_ranked_results] item url = {}, item score = {}", item.url.cstr(), item.score);
+    //     results.emplaceBack(item);
+    //     SPDLOG_INFO("[convert_local_ranked_results] finished pushing into globally ranked results");
+    // }
+
+    SPDLOG_INFO("[convert_local_ranked_results] finished");
+
+    std::sort(
+        results.begin(), results.end(),
+        [](const RemoteRankedResult &a, const RemoteRankedResult &b) { return a.score > b.score; });
+    return results;
+}
+
+void *shard_task_thread(void *arg) {
+    auto *task = reinterpret_cast<ShardTask *>(arg);
+    if (!task) {
+        return nullptr;
+    }
+
+    task->ok = false;
+    task->total_matches = 0;
+    task->results.clear();
+
+    Self::string host;
+    Self::string port;
+    if (!parse_endpoint(task->endpoint, host, port)) {
+        SPDLOG_WARN("[coordinator] invalid shard endpoint={}", task->endpoint.cstr());
+        return nullptr;
+    }
+
+    addrinfo hints{};
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+
+    addrinfo *addr_list = nullptr;
+    if (getaddrinfo(host.cstr(), port.cstr(), &hints, &addr_list) != 0) {
+        SPDLOG_WARN("[coordinator] getaddrinfo failed endpoint={}", task->endpoint.cstr());
+        return nullptr;
+    }
+
+    int sock = -1;
+    for (addrinfo *node = addr_list; node != nullptr; node = node->ai_next) {
+        sock = socket(node->ai_family, node->ai_socktype, node->ai_protocol);
+        if (sock < 0) {
+            continue;
+        }
+        if (connect(sock, node->ai_addr, node->ai_addrlen) == 0) {
+            break;
+        }
+        close(sock);
+        sock = -1;
+    }
+    freeaddrinfo(addr_list);
+
+    if (sock < 0) {
+        SPDLOG_WARN("[coordinator] connect failed endpoint={}", task->endpoint.cstr());
+        return nullptr;
+    }
+
+    const Self::string encoded_query = url_encode_query_value(task->query);
+    Self::string request = "GET /_internal/search?q=";
+    request += encoded_query;
+    request += "&k=";
+    request += Self::to_string(task->top_k);
+    request += " HTTP/1.1\r\nHost: ";
+    request += host;
+    request += "\r\nConnection: close\r\n\r\n";
+
+    try {
+        sendall(sock, request);
+    } catch (...) {
+        SPDLOG_WARN("[coordinator] failed to send request to endpoint={}", task->endpoint.cstr());
+        close(sock);
+        return nullptr;
+    }
+
+    Self::string raw_response;
+    char buffer[4096];
+    while (true) {
+        const ssize_t n = recv(sock, buffer, sizeof(buffer), 0);
+        if (n <= 0) {
+            break;
+        }
+        raw_response.append(buffer, static_cast<size_t>(n));
+    }
+
+    close(sock);
+
+    const auto header_end = raw_response.find("\r\n\r\n");
+    if (header_end == Self::string::npos) {
+        SPDLOG_WARN("[coordinator] malformed HTTP response endpoint={}", task->endpoint.cstr());
+        return nullptr;
+    }
+
+    const auto status_end = raw_response.find("\r\n");
+    const Self::string status_line =
+        status_end == Self::string::npos ? raw_response : raw_response.substr(0, status_end);
+    if (status_line.find("200") == Self::string::npos) {
+        SPDLOG_WARN("[coordinator] shard returned non-200 endpoint={} status='{}'",
+                    task->endpoint.cstr(), status_line.cstr());
+        return nullptr;
+    }
+
+    const Self::string body = raw_response.substr(header_end + 4);
+    if (!parse_internal_body(body, task->total_matches, task->results)) {
+        SPDLOG_WARN("[coordinator] unable to parse shard body endpoint={}", task->endpoint.cstr());
+        return nullptr;
+    }
+
+    task->ok = true;
+    return nullptr;
+}
 
 void *worker_thread(void *arg) {
     auto *state = reinterpret_cast<SharedState *>(arg);
@@ -24,41 +194,43 @@ void *worker_thread(void *arg) {
         }
 
         const Self::string &chunk_path = (*state->chunk_paths)[chunk_idx];
-        SPDLOG_INFO("[worker] starting chunk={} query='{}'", chunk_path.cstr(), state->query->cstr());
+        SPDLOG_INFO("[worker] starting chunk={} query='{}'", chunk_path.cstr(),
+                    state->query->cstr());
 
         ConstraintSolver constraint_solver(*state->query, chunk_path, state->ranker);
         size_t local_match_count = constraint_solver.getLocalMatchCount();
         double time_taken = constraint_solver.getTime();
-        
+
         pthread_mutex_lock(&state->state_mutex);
         state->successful_tasks++;
         state->total_matches += local_match_count;
         pthread_mutex_unlock(&state->state_mutex);
 
-        SPDLOG_INFO("[worker] finished chunk={} matched_docs={} time={}ms", chunk_path.cstr(), local_match_count, time_taken);
+        SPDLOG_INFO("[worker] finished chunk={} matched_docs={} time={}ms", chunk_path.cstr(),
+                    local_match_count, time_taken);
     }
 
     return nullptr;
 }
 
-void *handle_request(void *arg) {
+void *handle_request_thread(void *arg) {
     auto *socket_ptr = reinterpret_cast<int *>(arg);
     const int talk_socket = *socket_ptr;
     delete socket_ptr;
 
-    SPDLOG_INFO("[main] accepted socket={}", talk_socket);
+    SPDLOG_INFO("[handle_request_thread] accepted socket={}", talk_socket);
 
     Self::string request_line;
     if (!read_request_line(talk_socket, request_line)) {
-        SPDLOG_WARN("[main] failed reading request line socket={}", talk_socket);
+        SPDLOG_WARN("[handle_request_thread] failed reading request line socket={}", talk_socket);
         close(talk_socket);
         return nullptr;
     }
-    SPDLOG_INFO("[main] request line='{}'", request_line.cstr());
+    SPDLOG_INFO("[handle_request_thread] request line='{}'", request_line.cstr());
 
     const auto first_space = request_line.find(" ");
     if (first_space == Self::string::npos) {
-        SPDLOG_WARN("[main] malformed request line");
+        SPDLOG_WARN("[handle_request_thread] malformed request line");
         close(talk_socket);
         return nullptr;
     }
@@ -72,11 +244,11 @@ void *handle_request(void *arg) {
     const auto search_query =
         query_pos == Self::string::npos ? Self::string() : remaining.substr(query_pos + 1);
 
-    SPDLOG_INFO("[main] parsed action={} path={} raw_query='{}'", action.cstr(), path.cstr(),
+    SPDLOG_INFO("[handle_request_thread] parsed action={} path={} raw_query='{}'", action.cstr(), path.cstr(),
                 search_query.cstr());
 
     if (action != "GET" || !SafePath(path.cstr())) {
-        SPDLOG_INFO("[main] rejected request action/path");
+        SPDLOG_INFO("[handle_request_thread] rejected request action/path");
         close(talk_socket);
         return nullptr;
     }
@@ -84,50 +256,90 @@ void *handle_request(void *arg) {
     const auto query_items = parse_query_items(search_query);
     const auto maybe_query = decode_query_value(query_items, "q");
     if (!maybe_query.has_value()) {
-        SPDLOG_INFO("[main] GET request did not include 'q' parameter");
+        SPDLOG_INFO("[handle_request_thread] GET request did not include 'q' parameter");
+        send_http_error_response(talk_socket, 400, "Bad Request", "Missing q parameter\n");
         close(talk_socket);
         return nullptr;
     }
 
     const auto query = maybe_query.value();
-    SPDLOG_INFO("[main] decoded query='{}'", query.cstr());
+    SPDLOG_INFO("[handle_request_thread] decoded query='{}'", query.cstr());
 
-    SharedState request_state;
-    request_state.query = &query;
-    request_state.chunk_paths = &index_locations;
-    request_state.ranker = Self::SharedPtr<QueryRanker>::make(query);
-
-    constexpr size_t max_worker_threads = 1;
-    const auto worker_count = std::min(max_worker_threads, index_locations.size());
-    Self::vector<pthread_t> threads(worker_count);
-
-    for (size_t i = 0; i < worker_count; ++i) {
-        pthread_create(&threads[i], nullptr, worker_thread, &request_state);
-    }
-    for (size_t i = 0; i < worker_count; ++i) {
-        pthread_join(threads[i], nullptr);
+    bool is_internal_request = (path == "/_internal/search");
+    size_t requested_k = MAX_RESULTS;
+    if (const auto maybe_k = decode_query_value(query_items, "k"); maybe_k.has_value()) {
+        requested_k = static_cast<size_t>(std::strtoull(maybe_k.value().cstr(), nullptr, 10));
+        if (requested_k == 0) {
+            requested_k = MAX_RESULTS;
+        }
     }
 
-    SPDLOG_INFO("[main] All worker threads joined, sleeping for {} seconds to let ranker finish up", TIMELIMIT);
-    sleep(TIMELIMIT);
-    Self::vector<Self::UniquePtr<RankedDocument>> results = request_state.ranker->get_results();
+    if (distributed_query_mode && !is_internal_request) {
+        SPDLOG_INFO("[coordinator] fanout query='{}' shard_count={} top_k={}", query.cstr(),
+                    shard_endpoints.size(), requested_k);
 
-    SPDLOG_INFO("[main] workers done successful tasks={} total_matches={} ranked_results={}",
-                request_state.successful_tasks, request_state.total_matches, results.size());
+        Self::vector<ShardTask> tasks;
+        tasks.reserve(shard_endpoints.size());
+        for (size_t i = 0; i < shard_endpoints.size(); ++i) {
+            ShardTask task;
+            task.endpoint = shard_endpoints[i];
+            task.query = query;
+            task.top_k = requested_k;
+            tasks.pushBack(std::move(task));
+        }
 
-    const Self::string body = build_response_body(request_state.total_matches, std::move(results));
-    Self::string response;
-    response += "HTTP/1.1 200 OK\r\n";
-    response += "Content-Type: text/plain\r\n";
-    response += "Content-Length: " + std::to_string(body.size()) + "\r\n";
-    response += "Access-Control-Allow-Origin: *\r\n";
-    response += "Connection: close\r\n\r\n";
-    response += body;
+        Self::vector<pthread_t> shard_threads(tasks.size());
+        for (size_t i = 0; i < tasks.size(); ++i) {
+            pthread_create(&shard_threads[i], nullptr, shard_task_thread, &tasks[i]);
+        }
+        for (size_t i = 0; i < tasks.size(); ++i) {
+            pthread_join(shard_threads[i], nullptr);
+        }
 
-    sendall(talk_socket, response);
-    SPDLOG_INFO("[main] response sent bytes={}", response.size());
+        size_t total_matches = 0;
+        Self::vector<RemoteRankedResult> merged;
+        size_t successful_shards = 0;
+        for (const auto &task : tasks) {
+            if (!task.ok) {
+                continue;
+            }
+            successful_shards++;
+            total_matches += task.total_matches;
+            for (const auto &result : task.results) {
+                merged.pushBack(result);
+            }
+        }
+
+        if (successful_shards == 0) {
+            SPDLOG_WARN("[coordinator] all shard requests failed");
+            send_http_error_response(talk_socket, 502, "Bad Gateway",
+                                     "No shard query responses available\n");
+            close(talk_socket);
+            return nullptr;
+        }
+
+        std::sort(merged.begin(), merged.end(),
+                  [](const RemoteRankedResult &a, const RemoteRankedResult &b) {
+                      return a.score > b.score;
+                  });
+
+        const Self::string body = build_external_response_body(total_matches, merged, requested_k);
+        send_http_ok_response(talk_socket, body);
+    } else {
+        LocalRankedResults local = execute_local_query(query);
+        Self::vector<RemoteRankedResult> flattened =
+            convert_local_ranked_results(local.ranked_results);
+
+        SPDLOG_INFO("[handle_request_thread] back in workers");
+
+        const Self::string body =
+            is_internal_request
+                ? build_internal_response_body(local.total_matches, flattened, requested_k)
+                : build_external_response_body(local.total_matches, flattened, requested_k);
+        send_http_ok_response(talk_socket, body);
+    }
 
     close(talk_socket);
-    SPDLOG_INFO("[main] closed socket={}", talk_socket);
+    SPDLOG_INFO("[handle_request_thread] closed socket={}", talk_socket);
     return nullptr;
 }

@@ -1,5 +1,5 @@
 #pragma once
-#include "StringLib.h"
+#include "../string_lib/StringLib.h"
 #include <concepts>
 #include <cstdint>
 #include <fcntl.h>

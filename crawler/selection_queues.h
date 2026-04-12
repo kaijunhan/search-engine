@@ -2,9 +2,12 @@
 #include "Common.h"
 #include "circular_buffer.h"
 #include "config.h"
+#include "frontier_store.h"
 #include "lock.h"
 #include "types.h"
 #include <cstdint>
+#include <cstring>
+#include <netinet/in.h>
 #include <optional>
 #include <sys/socket.h>
 
@@ -14,32 +17,47 @@ hit a domain
 */
 class SelectionQueues {
   public:
-    SelectionQueues(uint32_t machine_id, uint32_t total_num_machines)
+    SelectionQueues(uint32_t machine_id, uint32_t total_num_machines, FrontierStore &s)
         : machine_id(machine_id), total_num_machines(total_num_machines),
-          num_global_queues(num_selection_queues * total_num_machines), index(0), remote_buckets() {
+          num_global_queues(num_selection_queues * total_num_machines), index(0), buckets(),
+          remote_buckets(), store(s) {
+        buckets.reserve(num_selection_queues);
+        for (uint32_t i = 0; i < num_selection_queues; ++i) {
+            buckets.emplaceBack(max_selection_queue_size);
+        }
         // NOTE: we have 1 extra space here since this machine itself has a "remote bucket", but we
         // keep it for easier indexing
-        remote_buckets.resize(total_num_machines);
+        remote_buckets.reserve(total_num_machines);
+        for (uint32_t i = 0; i < total_num_machines; ++i) {
+            remote_buckets.emplaceBack(max_remote_selection_queue_size);
+        }
     }
 
     // Insert to local buckets if hash falls in range, otherwise insert to remote buckets
     void insert(DiscoveredLink &&link) {
+        assert(link.getLinkTier() != LinkTierList::Valid_Count);
+        if (link.getLinkTier() == LinkTierList::Discard) [[unlikely]] {
+            return;
+        }
         const uint32_t global_q = strHash(link.getHostname()) % num_global_queues;
         const uint32_t target = static_cast<uint32_t>(global_q / num_selection_queues);
         if (target == machine_id) {
             const uint32_t local_q = global_q % num_selection_queues;
             Self::LockGuard guard(buckets[local_q].mut);
+            if (buckets[local_q].queue.size() >= max_selection_queue_size) {
+                // keep track of these links
+                store.insert(link);
+                return;
+            }
             buckets[local_q].queue.push(std::move(link));
         } else {
             Self::LockGuard guard(remote_buckets[target].mut);
+            if (remote_buckets[target].queue.size() >= max_remote_selection_queue_size) {
+                // discard links that don't belong to us
+                return;
+            }
             remote_buckets[target].queue.push(std::move(link));
         }
-    }
-
-    void insertLocal(DiscoveredLink &&link) {
-        const uint32_t local_q = strHash(link.getHostname()) % num_selection_queues;
-        Self::LockGuard guard(buckets[local_q].mut);
-        buckets[local_q].queue.push(std::move(link));
     }
 
     bool isLocal(const Self::string_view hostname) const {
@@ -48,9 +66,19 @@ class SelectionQueues {
     }
 
     void insertRemote(DiscoveredLink &&link) {
+        assert(link.getLinkTier() != LinkTierList::Valid_Count);
+        if (link.getLinkTier() == LinkTierList::Discard) [[unlikely]] {
+            return;
+        }
         const uint32_t global_q = strHash(link.getHostname()) % num_global_queues;
         const uint32_t target = static_cast<uint32_t>(global_q / num_selection_queues);
         Self::LockGuard guard(remote_buckets[target].mut);
+        if (remote_buckets[target].queue.size() >= max_remote_selection_queue_size) {
+            guard.unlock();
+            Self::LockGuard remote_guard(store.remote_mutex);
+            store.remote_queue->push(link);
+            return;
+        }
         remote_buckets[target].queue.push(std::move(link));
     }
 
@@ -59,39 +87,45 @@ class SelectionQueues {
         return remote_buckets[target].queue.size();
     }
 
-    /**
-     * drain remote_buckets[target] and send over an already-connected fd.
-     * format: [uint16_t count] then per link: [uint16_t encoded_size][encoded bytes]
-     */
-    // void drainAndSend(uint32_t target, int fd) {
-    //     uint16_t count;
-    //     {
-    //         Self::LockGuard guard(remote_buckets[target].mut);
-    //         count = static_cast<uint16_t>(remote_buckets[target].queue.size());
-    //     }
-    //     if (count == 0) {
-    //         return;
-    //     }
-    //     sendAll(fd, reinterpret_cast<const char *>(&count), sizeof(uint16_t));
-    //     char buf[2048];
-    //     DiscoveredLink link;
-    //     for (size_t i = 0; i < count; ++i) {
-    //         {
-    //             Self::LockGuard guard(remote_buckets[target].mut);
-    //             link = remote_buckets[target].queue.pull();
-    //         }
-    //         uint16_t sz = link.encodingSize();
-    //         uint16_t written = link.write(buf, buf + sizeof(buf));
-    //         assert(written > 0);
-    //         sendAll(fd, reinterpret_cast<const char *>(&sz), sizeof(uint16_t));
-    //         sendAll(fd, buf, sz);
-    //     }
-    // }
+    void refillRemoteFromDisk() {
+        Self::LockGuard remote_guard(store.remote_mutex);
+        static constexpr size_t max_remote_amt = 4096;
+        size_t to_pull = std::min(store.remote_queue->size(), max_remote_amt);
 
-    uint16_t serializeRemoteFirstLink(uint32_t target, char *buffer, const char *end) {
+        for (size_t i = 0; i < to_pull; ++i) {
+            auto link = store.remote_queue->pop();
+            const uint32_t global_q = strHash(link.getHostname()) % num_global_queues;
+            const uint32_t target = global_q / num_selection_queues;
+
+            Self::LockGuard bucket_guard(remote_buckets[target].mut);
+            if (remote_buckets[target].queue.size() >= max_remote_selection_queue_size) {
+                bucket_guard.unlock();
+                store.remote_queue->push(link);
+                return; // stop; avoid pulling more we can't place
+            }
+            remote_buckets[target].queue.push(std::move(link));
+        }
+    }
+
+    uint32_t serializeRemoteLinksBatch(uint32_t target, char *buffer, const char *end) {
         Self::LockGuard guard(remote_buckets[target].mut);
-        auto tmp = remote_buckets[target].queue.pull();
-        return tmp.write(buffer, end);
+        uint32_t out_bytes = 0;
+        const auto start = buffer;
+        buffer += sizeof(uint32_t); // reserve for the batch size header
+        while (remote_buckets[target].queue.size() > 0) {
+            auto next = remote_buckets[target].queue[0].encodingSize();
+            if (buffer + next + sizeof(uint8_t) > end) {
+                break;
+            }
+            *buffer++ = next;
+            auto tmp = remote_buckets[target].queue.pull();
+            tmp.write(buffer, end);
+            buffer += next;
+            out_bytes += next + sizeof(uint8_t);
+        }
+        uint32_t out_bytes_n = htonl(out_bytes);
+        memcpy(start, &out_bytes_n, sizeof(uint32_t));
+        return out_bytes > 0 ? out_bytes + sizeof(uint32_t) : 0;
     }
 
     std::optional<DiscoveredLink> getNext() {
@@ -114,15 +148,17 @@ class SelectionQueues {
     const uint32_t total_num_machines;
     const uint32_t num_global_queues;
 
-    alignas(64) std::atomic<int> index;
+    alignas(L1CacheSize) std::atomic<int> index;
 
-    struct alignas(64) QueueBucket {
+    struct alignas(L1CacheSize) QueueBucket {
         Self::Mutex mut;
         CircularBuffer<DiscoveredLink> queue;
+        QueueBucket(size_t max_size) : mut(), queue(max_size) {}
     };
 
-    QueueBucket buckets[num_selection_queues];
+    Self::vector<QueueBucket> buckets;
     Self::vector<QueueBucket> remote_buckets;
+    FrontierStore &store;
 
     static constexpr int thread_range = num_selection_queues / num_worker_threads;
 

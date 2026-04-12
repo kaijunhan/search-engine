@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cassert>
 #include <cstdint>
 #include <new>
@@ -8,14 +9,49 @@
 template <class T>
 class CircularBuffer {
   public:
-    static constexpr auto START_CAPACITY = 32;
-
-    CircularBuffer(uint32_t initial_capacity)
-        : front(0), back(0), capacity(initial_capacity), _size(0) {
-        buffer = static_cast<T *>(operator new[](capacity * sizeof(T)));
+    CircularBuffer(uint32_t initial_capacity = 0)
+        : front(0), back(0), capacity(initial_capacity), _size(0), buffer(nullptr) {
+        if (initial_capacity > 0) {
+            buffer = static_cast<T *>(operator new[](capacity * sizeof(T)));
+        }
     }
 
-    CircularBuffer() : CircularBuffer(START_CAPACITY) {}
+    CircularBuffer(const CircularBuffer &) = delete;
+    CircularBuffer &operator=(const CircularBuffer &) = delete;
+
+    CircularBuffer(CircularBuffer &&other) noexcept
+        : front(other.front), back(other.back), capacity(other.capacity), _size(other._size),
+          buffer(other.buffer) {
+        other.front = 0;
+        other.back = 0;
+        other.capacity = 0;
+        other._size = 0;
+        other.buffer = nullptr;
+    }
+
+    CircularBuffer &operator=(CircularBuffer &&other) noexcept {
+        if (this == &other) {
+            return *this;
+        }
+
+        for (uint32_t i = 0; i < _size; ++i) {
+            buffer[(front + i) % capacity].~T();
+        }
+        operator delete[](buffer);
+
+        front = other.front;
+        back = other.back;
+        capacity = other.capacity;
+        _size = other._size;
+        buffer = other.buffer;
+
+        other.front = 0;
+        other.back = 0;
+        other.capacity = 0;
+        other._size = 0;
+        other.buffer = nullptr;
+        return *this;
+    }
 
     ~CircularBuffer() {
         for (uint32_t i = 0; i < _size; ++i) {
@@ -29,6 +65,12 @@ class CircularBuffer {
     T &operator[](uint32_t index) {
         assert(index < _size);
         return buffer[(front + index) % capacity];
+    }
+
+    void reserve(uint32_t new_capacity) {
+        if (new_capacity > capacity) {
+            reallocate(new_capacity);
+        }
     }
 
     void resize(uint32_t new_size) {
@@ -103,7 +145,7 @@ class CircularBuffer {
         reallocate(new_capacity);
     }
 
-    void doubleBufferCapacity() { reallocate(capacity * 2); }
+    void doubleBufferCapacity() { growCapacity(capacity * 2); }
 
     void reallocate(uint32_t new_capacity) {
         T *new_buffer = static_cast<T *>(operator new[](new_capacity * sizeof(T)));
@@ -117,4 +159,83 @@ class CircularBuffer {
         front = 0;
         back = _size;
     }
+};
+
+template <class T, size_t Capacity>
+class StackCircularBuffer {
+  public:
+    StackCircularBuffer() : start(0), end(0), _size(0) {}
+
+    void push(const T &val) {
+        if (_size == Capacity)
+            throw std::runtime_error("overflow");
+        data[end] = val;
+        end = (end + 1) % Capacity;
+        ++_size;
+    }
+
+    void pop() {
+        if (_size == 0) {
+            throw std::runtime_error("StackCircularBuffer underflow");
+        }
+        start = (start + 1) % Capacity;
+        --_size;
+    }
+
+    T &front() {
+        if (_size == 0) {
+            throw std::runtime_error("StackCircularBuffer is empty");
+        }
+        return data[start];
+    }
+
+    const T &front() const {
+        if (_size == 0) {
+            throw std::runtime_error("StackCircularBuffer is empty");
+        }
+        return data[start];
+    }
+
+    T &back() {
+        if (_size == 0) {
+            throw std::runtime_error("StackCircularBuffer is empty");
+        }
+        size_t idx = (end == 0 ? Capacity - 1 : end - 1);
+        return data[idx];
+    }
+
+    const T &back() const {
+        if (_size == 0) {
+            throw std::runtime_error("StackCircularBuffer is empty");
+        }
+        size_t idx = (end == 0 ? Capacity - 1 : end - 1);
+        return data[idx];
+    }
+
+    T &operator[](size_t index) {
+        if (index >= _size) {
+            throw std::out_of_range("StackCircularBuffer index out of range");
+        }
+        return data[(start + index) % Capacity];
+    }
+
+    const T &operator[](size_t index) const {
+        if (index >= _size) {
+            throw std::out_of_range("StackCircularBuffer index out of range");
+        }
+        return data[(start + index) % Capacity];
+    }
+
+    size_t size() const { return _size; }
+    bool empty() const { return _size == 0; }
+
+    void clear() {
+        start = 0;
+        end = 0;
+        _size = 0;
+    }
+
+  private:
+    std::array<T, Capacity> data;
+    uint32_t start, end, _size;
 };

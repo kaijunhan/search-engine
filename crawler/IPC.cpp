@@ -1,94 +1,85 @@
+
 #include "IPC.h"
-#include "LinuxGet.h"
 #include "epoll.h"
 #include "frontier_store.h"
+#include "hashset.h"
+#include "smart_ptr.h"
+#include "spdlog/spdlog.h"
+#include "types.h"
 #include <arpa/inet.h>
+#include <atomic>
+#include <cstdint>
 #include <netinet/in.h>
+#include <sys/epoll.h>
 
-void PeerConnection::reset() {
-    if (fd != -1) {
-        ::close(fd);
-    }
-    fd = -1;
-    state = PeerState::Disconnected;
-    resetSend();
-}
+IPCWorker::IPCWorker(int machine_id, const Self::vector<PeerInfo> &peers, SharedState &state)
+    : EpollLoop<DefaultFdType>(peers.size()), machine_id(machine_id),
+      estimated_connections(peers.size() *
+                            (peers[0].port_range.second - peers[0].port_range.first)),
+      listen_fds([](const int a, const int b) { return a == b; },
+                 [](const int k) { return static_cast<uint64_t>(k); },
+                 (peers[machine_id].port_range.second - peers[machine_id].port_range.first) * 2),
+      peer_connections(), inbound_connections([](const int a, const int b) { return a == b; },
+                                              [](const int k) { return static_cast<uint64_t>(k); },
+                                              estimated_connections * 1.5),
+      outbound_connections([](const int a, const int b) { return a == b; },
+                           [](const int k) { return static_cast<uint64_t>(k); },
+                           estimated_connections * 1.5),
+      selection_queues(state.selection_queues), frontier_store(state.frontier_store),
+      result_queues(state.ipc_results_queues) {
 
-void PeerConnection::resetSend() {
-    send_state = SendState::Idle;
-    num_links_left = 0;
-    size = 0;
-    bytes = 0;
-}
-
-IPCWorker::IPCWorker(int machine_id, Self::vector<PeerInfo> &&peers, SelectionQueues &queues,
-                     FrontierStore &store)
-    : EpollLoop<DefaultFdType>(peers.size()), machine_id(machine_id), send_trigger_fd(-1),
-      listen_fd(-1), peer_infos(std::move(peers)), peer_connections(),
-      fd_to_peers([](const int a, const int b) { return a == b; },
-                  [](const int k) { return static_cast<uint64_t>(std::hash<int>{}(k)); },
-                  peer_infos.size() * 2),
-      inbound_connections([](const int a, const int b) { return a == b; },
-                          [](const int k) { return static_cast<uint64_t>(std::hash<int>{}(k)); },
-                          peer_infos.size() * 2),
-      selection_queues(queues), frontier_store(store) {
-    // send trigger eventfd
-    send_trigger_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
-    if (send_trigger_fd < 0) {
-        throw std::runtime_error("IPCWorker: eventfd failed");
-    }
-    add(send_trigger_fd, EPOLLIN, DefaultFdType::Default);
-
-    // listen on our own port
-    int lfd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (lfd < 0) {
-        throw std::runtime_error("IPCWorker: socket failed");
-    }
-
-    int opt = 1;
-    setsockopt(lfd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
-    fcntl(lfd, F_SETFL, O_NONBLOCK);
-
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = INADDR_ANY;
-    SPDLOG_DEBUG("[IPCWorker] listening on port: {}", peer_infos[machine_id].port.data());
-    addr.sin_port = htons(std::stoi(peer_infos[machine_id].port.data()));
-
-    if (bind(lfd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) < 0) {
-        throw std::runtime_error("IPCWorker: bind failed");
-    }
-    if (::listen(lfd, 128) < 0) {
-        throw std::runtime_error("IPCWorker: listen failed");
-    }
-
-    add(lfd, EPOLLIN, DefaultFdType::Default);
-    listen_fd = lfd;
-
-    // init peer ips
-    for (int i = 0; i < (int)peer_infos.size(); ++i) {
-        if (i == machine_id) {
-            peer_infos[i].ip = 0;
-            continue;
+    // listen on our own range of ports
+    const auto &my_ports = peers[machine_id].port_range;
+    int port_start = my_ports.first;
+    int port_end = my_ports.second;
+    for (int port = port_start; port < port_end; ++port) {
+        int lfd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (lfd < 0) {
+            throw std::runtime_error("IPCWorker: socket failed");
         }
-        AddrInfoWrapper addr_info(peer_infos[i].host.data(), peer_infos[i].port.data());
-        if (addr_info.status != 0 || !addr_info.head_addr) {
-            peer_infos[i].ip = 0;
-            continue;
+        int opt = 1;
+        setsockopt(lfd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+        fcntl(lfd, F_SETFL, O_NONBLOCK);
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_addr.s_addr = INADDR_ANY;
+        // addr.sin_addr.s_addr = peers[machine_id].ip;
+        addr.sin_port = htons(port);
+        SPDLOG_DEBUG("[IPCWorker] listening on port: {}", port);
+        if (::bind(lfd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) < 0) {
+            throw std::runtime_error("IPCWorker: bind failed");
         }
-        auto *ipv4 = reinterpret_cast<sockaddr_in *>(addr_info.head_addr->ai_addr);
-        peer_infos[i].ip = ipv4->sin_addr.s_addr;
+        if (::listen(lfd, 128) < 0) {
+            throw std::runtime_error("IPCWorker: listen failed");
+        }
+        add(lfd, EPOLLIN, DefaultFdType::Default);
+        listen_fds.insert(lfd);
     }
 
-    // init peers and attempt to connect (non-blockingly)
-    peer_connections.reserve(peer_infos.size());
-    for (int i = 0; i < peer_infos.size(); ++i) {
-        if (i == machine_id) {
-            peer_connections.emplaceBack(listen_fd, 0, 0, 0, PeerState::Self, SendState::Idle);
-            continue;
+    // init peer connections
+    peer_connections.reserve(peers.size());
+    for (int i = 0; i < peers.size(); ++i) {
+        PeerConnection peer_conn{
+            .ip = peers[i].ip,
+            .retry_ports = Self::HashSet<uint16_t>(
+                [](const uint16_t a, const uint16_t b) { return a == b; },
+                [](const uint16_t k) { return static_cast<uint64_t>(std::hash<uint16_t>{}(k)); },
+                (port_end - port_start) * 1.5),
+            .idle_fds = Self::HashSet<int>([](const int a, const int b) { return a == b; },
+                                           [](const int k) { return static_cast<uint64_t>(k); },
+                                           (port_end - port_start) * 1.5),
+            .next_retry = std::chrono::steady_clock::time_point{},
+            .backoff_ms = PeerConnection::initial_backoff_ms,
+        };
+        if (i != machine_id) {
+            int port_start = peers[i].port_range.first;
+            int port_end = peers[i].port_range.second;
+            // fill retry_ports with all ports in the range
+            for (int port = port_start; port < port_end; ++port) {
+                peer_conn.retry_ports.insert(static_cast<uint16_t>(port));
+            }
         }
-        peer_connections.emplaceBack(-1, 0, 0, 0, PeerState::Self, SendState::Idle);
-        tryConnect(i);
+        peer_connections.pushBack(std::move(peer_conn));
     }
 }
 
@@ -107,99 +98,38 @@ void IPCWorker::stop() {
     EpollLoop::wake();
 }
 
-void IPCWorker::triggerSend() {
-    SPDLOG_INFO("[IPCWorker] triggered send");
-    uint64_t val = 1;
-    write(send_trigger_fd, &val, sizeof(val));
-}
-
 void IPCWorker::onReadable(int fd) {
-    if (fd == send_trigger_fd) {
-        clearSendTrigger();
-        for (int i = 0; i < peer_connections.size(); ++i) {
-            if (i == machine_id) {
-                continue;
-            }
-            auto &peer = peer_connections[i];
-            switch (peer.state) {
-            case PeerState::Disconnected:
-                if (!tryConnect(i)) {
-                    assert(peer.fd == -1);
-                    continue;
-                }
-                // if success, we must be in either connecting or connected
-                [[fallthrough]];
-            case PeerState::Connecting:
-                [[fallthrough]];
-            case PeerState::Connected:
-                assert(peer.fd != -1);
-                if (peer.send_state == SendState::Idle) {
-                    // trigger sending if possible
-                    peer.bytes = 0;
-                    peer.num_links_left = selection_queues.remoteBucketSize(i);
-                    if (peer.num_links_left == 0) {
-                        continue;
-                    }
-                    peer.send_state = SendState::SendingSize;
-                    pullNextLink(i);
-                    mod(peer.fd, EPOLLOUT | EPOLLRDHUP);
-                } else {
-                    // not idle means we still have pending messages
-                    assert(peer.num_links_left > 0);
-                    // update with + 1 for the current pending message
-                    peer.num_links_left = selection_queues.remoteBucketSize(i) + 1;
-                }
-                break;
-            case PeerState::Self:
-                assert(false); // should not be in this case
-                break;
-            }
-        }
-        return;
-    } else if (fd == listen_fd) {
-        // incoming connection
+    if (listen_fds.contains(fd)) {
+        // incoming connection on any listen fd
         sockaddr_in peer_addr{};
         socklen_t peer_len = sizeof(peer_addr);
-        int connection_fd = accept(listen_fd, reinterpret_cast<sockaddr *>(&peer_addr), &peer_len);
+        int connection_fd = accept(fd, reinterpret_cast<sockaddr *>(&peer_addr), &peer_len);
         if (connection_fd < 0) {
             SPDLOG_WARN("[IPCWorker] accept failed: {}", strerror(errno));
             return;
         }
-        // check if its a known peer
-        bool found = false;
-        for (int i = 0; i < (int)peer_infos.size(); ++i) {
+        // check if it's a known peer by IP, probably ok since only 6 checks
+        for (int i = 0; i < peer_connections.size(); ++i) {
             if (i == machine_id) {
                 continue;
             }
-            if (peer_infos[i].ip == peer_addr.sin_addr.s_addr) {
-                found = true;
-                break;
-            } else if (peer_infos[i].ip == 0) {
-                // no ip cached, we try again
-                AddrInfoWrapper addr_info(peer_infos[i].host.data(), peer_infos[i].port.data());
-                if (addr_info.status != 0 || !addr_info.head_addr) {
-                    continue;
-                }
-                auto *ipv4 = reinterpret_cast<sockaddr_in *>(addr_info.head_addr->ai_addr);
-                if (ipv4->sin_addr.s_addr == peer_addr.sin_addr.s_addr) {
-                    found = true;
-                    peer_infos[i].ip = ipv4->sin_addr.s_addr;
-                    break;
-                }
+            if (peer_connections[i].ip == peer_addr.sin_addr.s_addr) {
+                auto flags = fcntl(connection_fd, F_GETFL, 0);
+                fcntl(connection_fd, F_SETFL, flags | O_NONBLOCK);
+                add(connection_fd, EPOLLIN | EPOLLRDHUP, DefaultFdType::Default);
+                SPDLOG_INFO("[IPCWorker] accepted connection from peer {}, {}:{}", i,
+                            inet_ntoa(peer_addr.sin_addr), ntohs(peer_addr.sin_port));
+                // add to our connection
+                inbound_connections[connection_fd] =
+                    InboundConnection{connection_fd, ReadState::ReadingSize, 0, 0};
+                return;
             }
         }
-        if (!found) {
-            SPDLOG_WARN("[IPCWorker] rejected connection from unknown peer {}",
-                        inet_ntoa(peer_addr.sin_addr));
-            close(connection_fd);
-            return;
-        }
-        auto flags = fcntl(fd, F_GETFL, 0);
-        fcntl(connection_fd, F_SETFL, flags | O_NONBLOCK);
-        add(connection_fd, EPOLLIN | EPOLLRDHUP, DefaultFdType::Default);
-        SPDLOG_INFO("[IPCWorker] accepted connection from {}:{}", inet_ntoa(peer_addr.sin_addr),
-                    ntohs(peer_addr.sin_port));
-        inbound_connections[connection_fd] = InboundConnection{ReadState::ReadingSize, 0, 0};
+
+        SPDLOG_WARN("[IPCWorker] rejected connection from unknown peer {}",
+                    inet_ntoa(peer_addr.sin_addr));
+        ::close(connection_fd);
+        return;
     } else {
         // incoming reading
         readIncomingLinks(fd);
@@ -207,76 +137,53 @@ void IPCWorker::onReadable(int fd) {
 }
 
 void IPCWorker::onWritable(int fd) {
-    auto *entry = fd_to_peers.Find(fd);
-    if (!entry) {
+    auto *conn = outbound_connections.Find(fd);
+    if (!conn) {
         onError(fd);
         return;
     }
-    auto &peer = peer_connections[entry->value];
-
-    if (peer.state == PeerState::Connecting) {
-        if (!finishConnect(fd, entry->value)) {
+    auto &connection = conn->value;
+    if (connection->conn_state == ConnectionState::Connecting) {
+        if (!finishConnect(fd)) {
             return;
         }
-        if (peer.send_state == SendState::Idle) {
+        connection->conn_state = ConnectionState::Connected;
+        if (connection->send_state == SendState::Idle) {
             mod(fd, EPOLLRDHUP);
+            peer_connections[conn->value->peer_num].idle_fds.insert(fd);
             return;
         }
-        assert(peer.send_state == SendState::SendingSize);
-        // ready to write if has been triggered
+        // ready to write if has been armed
     }
 
     while (true) {
-        switch (peer.send_state) {
+        switch (connection->send_state) {
         case SendState::Idle:
-            mod(fd, EPOLLRDHUP); // don't keep waking this until trigger
+            resetOutboundConnection(connection); // done, give back for re-arm
             return;
-        case SendState::SendingSize: {
-            if (peer.num_links_left == 0) {
-                peer.resetSend();
-                mod(fd, EPOLLRDHUP);
-                return;
-            }
-            uint16_t network_size = htons(peer.size);
-            int n = send(fd, reinterpret_cast<char *>(&network_size) + peer.bytes,
-                         sizeof(uint16_t) - peer.bytes, MSG_NOSIGNAL);
-            if (n <= 0) {
+        case SendState::Sending: {
+            int n = send(fd, connection->buffer + connection->bytes_sent,
+                         connection->data_size - connection->bytes_sent, MSG_NOSIGNAL);
+            if (n < 0) {
                 if (errno == EAGAIN) {
                     return;
                 }
-                onError(fd);
+                if (errno != 0) {
+                    onError(fd);
+                }
+                return;
+            } else if (n == 0) {
+                // Peer closed connection cleanly
+                SPDLOG_INFO("[IPCWorker] peer closed connection for send fd={}", fd);
+                drop(fd);
                 return;
             }
-            peer.bytes += n;
-            if (peer.bytes == sizeof(uint16_t)) {
-                peer.bytes = 0;
-                peer.send_state = SendState::SendingData;
-            }
-            break;
-        }
-        case SendState::SendingData: {
-            int n = send(fd, peer.buffer + peer.bytes, peer.size - peer.bytes, MSG_NOSIGNAL);
-            if (n <= 0) {
-                if (errno == EAGAIN) {
+            connection->bytes_sent += n;
+            if (connection->bytes_sent == connection->data_size) {
+                if (!rearmOutboundConnection(connection)) {
+                    // ntg to serialize
+                    resetOutboundConnection(connection);
                     return;
-                }
-                if (n == 0) {
-                    SPDLOG_INFO("[IPCWorker] peer closed connection for send fd={}", fd);
-                } else {
-                    SPDLOG_WARN("[IPCWorker] send error fd={}: {}", fd, strerror(errno));
-                }
-                onError(fd);
-                return;
-            }
-            peer.bytes += n;
-            if (peer.bytes == peer.size) {
-                --peer.num_links_left;
-                peer.bytes = 0;
-                if (peer.num_links_left > 0) {
-                    peer.send_state = SendState::SendingSize;
-                    pullNextLink(entry->value);
-                } else {
-                    peer.send_state = SendState::Idle;
                 }
             }
             break;
@@ -286,107 +193,147 @@ void IPCWorker::onWritable(int fd) {
 }
 
 void IPCWorker::onError(int fd) {
-    if (fd == listen_fd || fd == send_trigger_fd) {
+    int so_error = 0;
+    socklen_t len = sizeof(so_error);
+    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &so_error, &len) < 0) {
+        SPDLOG_INFO("[IPCWorker] onError fd={} getsockopt failed: {}", fd, strerror(errno));
+    } else {
+        SPDLOG_INFO("[IPCWorker] onError fd={} so_error={} ({})", fd, so_error, strerror(so_error));
+    }
+    if (listen_fds.contains(fd)) {
         SPDLOG_ERROR("[IPCWorker] critical fd error fd={}", fd);
         return; // don't close these
     }
-    if (fd_to_peers.Find(fd)) {
-        drop(fd);
-    } else {
-        dropInbound(fd);
+    drop(fd);
+}
+
+void IPCWorker::onIdle() {
+    const auto now = std::chrono::steady_clock::now();
+
+    // try to connect all ports to each peer (with backoff)
+    for (int i = 0; i < peer_connections.size(); ++i) {
+        auto &peer = peer_connections[i];
+        if (peer.retry_ports.size() == 0) {
+            continue;
+        }
+        if (now < peer.next_retry) {
+            continue;
+        }
+
+        tryConnect(i);
+
+        int jitter = rand() % (peer.backoff_ms / 4 + 1);
+        peer.next_retry = now + std::chrono::milliseconds(peer.backoff_ms + jitter);
+        peer.backoff_ms = std::min(peer.backoff_ms * 2, PeerConnection::max_backoff_ms);
+    }
+
+    // for any connected, we rearm them
+    for (int i = 0; i < peer_connections.size(); ++i) {
+        if (i == machine_id || selection_queues.remoteBucketSize(i) == 0) {
+            continue;
+        }
+        auto &peer = peer_connections[i];
+        Self::vector<int> to_move;
+        for (auto it = peer.idle_fds.begin(); it != peer.idle_fds.end(); ++it) {
+            to_move.pushBack(*it);
+        }
+        for (int fd : to_move) {
+            auto *entry = outbound_connections.Find(fd);
+            if (!entry) {
+                continue;
+            }
+            if (rearmOutboundConnection(entry->value)) {
+                peer.idle_fds.erase(fd);
+            }
+        }
     }
 }
 
-void IPCWorker::onIdle() {}
-
 void IPCWorker::drop(int fd) {
-    auto *entry = fd_to_peers.Find(fd);
-    if (entry == nullptr) {
+    if (listen_fds.contains(fd)) {
+        SPDLOG_ERROR("[IPCWorker] Drop called on listen fds -> CRITICAL ERROR, Ignoring");
         return;
     }
+    auto *entry = inbound_connections.Find(fd);
+    if (entry != nullptr) {
+        return dropInbound(fd);
+    }
+    dropOutbound(fd);
+}
+
+void IPCWorker::dropOutbound(int fd) {
     remove(fd);
-    close(fd);
-    peer_connections[entry->value].reset();
-    fd_to_peers.erase(fd);
+    ::close(fd);
+    auto *entry = outbound_connections.Find(fd);
+    if (entry == nullptr) {
+        SPDLOG_ERROR("[IPCWorker] Could not find outbound fd={}", fd);
+        return;
+    }
+    int peer = entry->value->peer_num;
+    peer_connections[peer].retry_ports.insert(entry->value->port);
+    peer_connections[peer].idle_fds.erase(fd);
+    outbound_connections.erase(fd);
 }
 
 void IPCWorker::dropInbound(int fd) {
     remove(fd);
-    close(fd);
+    ::close(fd);
     inbound_connections.erase(fd);
 }
 
-void IPCWorker::resetPeer(int index) {
+void IPCWorker::tryConnect(int index) {
     auto &peer = peer_connections[index];
-    if (peer.fd != -1) {
-        remove(peer.fd);
-        close(peer.fd);
-        fd_to_peers.erase(peer.fd);
-    }
-    peer.reset();
-}
-
-bool IPCWorker::tryConnect(int index) {
-    auto &peer = peer_connections[index];
-    if (peer.fd != -1) {
-        resetPeer(index);
+    // copy ports to try (avoid iterator invalidation)
+    Self::vector<uint16_t> ports_to_try;
+    ports_to_try.reserve(peer.retry_ports.size());
+    for (const auto &port : peer.retry_ports) {
+        ports_to_try.pushBack(port);
     }
 
-    peer.fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (peer.fd == -1) {
-        SPDLOG_WARN("[IPCWorker] socket() failed for peer {}: {}", index, strerror(errno));
-        return false;
-    }
-
-    int flags = fcntl(peer.fd, F_GETFL, 0);
-    fcntl(peer.fd, F_SETFL, flags | O_NONBLOCK);
-
-    const auto &info = peer_infos[index];
-    AddrInfoWrapper addr_info(info.host.data(), info.port.data());
-    if (addr_info.status != 0 || !addr_info.head_addr) {
-        SPDLOG_WARN("[IPCWorker] DNS failed for peer {}: [{}:{}]", index, info.host.data(),
-                    info.port.data());
-        resetPeer(index);
-        return false;
-    }
-
-    for (addrinfo *curr = addr_info.head_addr; curr != nullptr; curr = curr->ai_next) {
-        int ret = ::connect(peer.fd, curr->ai_addr, curr->ai_addrlen);
-        if (ret == 0) {
-            peer.state = PeerState::Connected;
-            fd_to_peers[peer.fd] = index;
-            add(peer.fd, EPOLLRDHUP, DefaultFdType::Default);
-            SPDLOG_INFO("[IPCWorker] connected to peer {}: [{}:{}]", index, info.host.data(),
-                        info.port.data());
-            return true;
+    for (uint16_t port : ports_to_try) {
+        int fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (fd < 0) {
+            SPDLOG_WARN("[IPCWorker] socket() failed for peer {} port {}: {}", index, port,
+                        strerror(errno));
+            continue;
         }
-        if (errno == EINPROGRESS) {
-            peer.state = PeerState::Connecting;
-            fd_to_peers[peer.fd] = index;
-            add(peer.fd, EPOLLOUT | EPOLLRDHUP, DefaultFdType::Default);
-            SPDLOG_INFO("[IPCWorker] connecting to peer {}: [{}:{}]", index, info.host.data(),
-                        info.port.data());
-            return true;
+        fcntl(fd, F_SETFL, O_NONBLOCK);
+
+        // // bind source IP to our own loopback address
+        // sockaddr_in local_addr{};
+        // local_addr.sin_family = AF_INET;
+        // local_addr.sin_addr.s_addr = peer_connections[machine_id].ip;
+        // local_addr.sin_port = 0;
+        // if (::bind(fd, reinterpret_cast<sockaddr *>(&local_addr), sizeof(local_addr)) < 0) {
+        //     SPDLOG_WARN("[IPCWorker] bind source IP failed for peer {}: {}", index,
+        //                 strerror(errno));
+        //     ::close(fd);
+        //     continue;
+        // }
+
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_addr.s_addr = peer.ip;
+        addr.sin_port = htons(port);
+
+        int res = ::connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr));
+        if (res == 0) {
+            SPDLOG_INFO("[IPCWorker] connected to peer {}:{} (fd={})", index, port, fd);
         }
-        // this address failed, try next one
-        SPDLOG_DEBUG("[IPCWorker] address failed for peer {}: {}", index, strerror(errno));
+        if (res == 0 || errno == EINPROGRESS) {
+            // success or in progress
+            peer.retry_ports.erase(port);
+            auto conn = Self::UniquePtr<OutboundConnection>::make(
+                fd, ConnectionState::Connecting, SendState::Idle, index, port, 0, 0);
+            outbound_connections[fd] = std::move(conn);
+            add(fd, EPOLLOUT | EPOLLRDHUP, DefaultFdType::Default);
+            SPDLOG_INFO("[IPCWorker] initiated connection to peer {}:{} (fd={})", index, port, fd);
+        } else {
+            SPDLOG_WARN("[IPCWorker] connect() failed for peer {} port {}: {}", index, port,
+                        strerror(errno));
+            ::close(fd);
+        }
     }
-
-    SPDLOG_WARN("[IPCWorker] all addresses failed for peer {}: [{}:{}]", index, info.host.data(),
-                info.port.data());
-    resetPeer(index);
-    return false;
-}
-
-void IPCWorker::clearSendTrigger() {
-    uint64_t val = 1;
-    read(send_trigger_fd, &val, sizeof(val));
-}
-
-void IPCWorker::pullNextLink(int index) {
-    auto &peer = peer_connections[index];
-    peer.size = selection_queues.serializeRemoteFirstLink(index, peer.buffer,
-                                                          peer.buffer + sizeof(peer.buffer));
 }
 
 void IPCWorker::readIncomingLinks(int fd) {
@@ -397,39 +344,38 @@ void IPCWorker::readIncomingLinks(int fd) {
         return;
     }
     auto &connection = entry->value;
-
     while (true) {
         switch (connection.read_state) {
         case ReadState::ReadingSize: {
             int n =
                 recv(fd, reinterpret_cast<char *>(&connection.current_size) + connection.bytes_read,
-                     sizeof(uint16_t) - connection.bytes_read, 0);
-            if (n <= 0) {
+                     sizeof(uint32_t) - connection.bytes_read, 0);
+            if (n < 0) {
                 if (errno == EAGAIN) {
                     return;
                 }
-                if (n == 0) {
-                    SPDLOG_INFO("[IPCWorker] peer closed connection for read fd={}", fd);
-                } else {
+                if (errno != 0) {
                     SPDLOG_WARN("[IPCWorker] recv error fd={}: {}", fd, strerror(errno));
+                    onError(fd);
                 }
-                onError(fd);
+                return;
+            } else if (n == 0) {
+                SPDLOG_INFO("[IPCWorker] peer closed connection for read fd={}", fd);
+                drop(fd);
                 return;
             }
             connection.bytes_read += n;
-            if (connection.bytes_read == sizeof(uint16_t)) {
-                connection.current_size = ntohs(connection.current_size);
+            if (connection.bytes_read == sizeof(uint32_t)) {
+                connection.current_size = ntohl(connection.current_size);
                 SPDLOG_DEBUG("[IPCWorker] read size {} from fd={}", connection.current_size, fd);
-                connection.bytes_read = 0;
-
                 if (connection.current_size == 0 ||
                     connection.current_size > sizeof(connection.buffer)) {
-                    SPDLOG_ERROR(
-                        "[IPCWorker] invalid frame size {} on fd={}, dropping inbound connection",
-                        connection.current_size, fd);
+                    SPDLOG_ERROR("[IPCWorker] invalid frame size {} on fd={}",
+                                 connection.current_size, fd);
                     onError(fd);
                     return;
                 }
+                connection.bytes_read = 0;
                 connection.read_state = ReadState::ReadingData;
             }
             break;
@@ -451,10 +397,7 @@ void IPCWorker::readIncomingLinks(int fd) {
             }
             connection.bytes_read += n;
             if (connection.bytes_read == connection.current_size) {
-                auto link = DiscoveredLink::read(connection.buffer,
-                                                 connection.buffer + connection.current_size);
-                SPDLOG_DEBUG("[IPCWorker] read link [{}] from fd={}", link.link.data(), fd);
-                frontier_store.insert(link, link.getLinkTier());
+                processLinks(connection.buffer, connection.buffer + connection.current_size);
                 connection.bytes_read = 0;
                 connection.read_state = ReadState::ReadingSize;
             }
@@ -464,7 +407,7 @@ void IPCWorker::readIncomingLinks(int fd) {
     }
 }
 
-bool IPCWorker::finishConnect(int fd, int peer_index) {
+bool IPCWorker::finishConnect(int fd) {
     int so_error = 0;
     socklen_t len = sizeof(so_error);
 
@@ -475,39 +418,100 @@ bool IPCWorker::finishConnect(int fd, int peer_index) {
     }
 
     if (so_error != 0) {
-        SPDLOG_WARN("[IPCWorker] connect failed for peer {} fd={}: {}", peer_index, fd,
-                    strerror(so_error));
+        SPDLOG_WARN("[IPCWorker] connect failed for fd={}: {}", fd, strerror(so_error));
         drop(fd);
         return false;
     }
-
-    peer_connections[peer_index].state = PeerState::Connected;
+    auto *entry = outbound_connections.Find(fd);
+    if (entry) {
+        int peer_idx = entry->value->peer_num;
+        uint16_t port = entry->value->port;
+        SPDLOG_INFO("[IPCWorker] finishConnect: connected to peer {}:{} (fd={})", peer_idx, port,
+                    fd);
+        peer_connections[peer_idx].backoff_ms = PeerConnection::initial_backoff_ms;
+        peer_connections[peer_idx].next_retry = std::chrono::steady_clock::time_point{};
+    }
     return true;
 }
 
 void IPCWorker::shutdownAll() {
-    if (listen_fd != -1) {
-        remove(listen_fd);
-        ::close(listen_fd);
-        listen_fd = -1;
+    // close all listening fds
+    for (auto it = listen_fds.begin(); it != listen_fds.end(); ++it) {
+        int lfd = *it;
+        remove(lfd);
+        ::close(lfd);
     }
+    listen_fds.clear();
 
-    if (send_trigger_fd != -1) {
-        remove(send_trigger_fd);
-        ::close(send_trigger_fd);
-        send_trigger_fd = -1;
-    }
-
+    // close all inbound connections
     for (auto it = inbound_connections.begin(); it != inbound_connections.end(); ++it) {
-        remove(it->key);
-        ::close(it->key);
+        int fd = it->key;
+        shutdown(fd, SHUT_RDWR);
+        remove(fd);
+        ::close(fd);
     }
     inbound_connections.clear();
 
+    // close all outbound connections and reset peers
     for (int i = 0; i < peer_connections.size(); ++i) {
         if (i == machine_id) {
             continue;
         }
-        resetPeer(i);
+        auto &peer = peer_connections[i];
+
+        for (auto it = outbound_connections.begin(); it != outbound_connections.end(); ++it) {
+            if (it->value->peer_num == i) {
+                int fd = it->key;
+                shutdown(fd, SHUT_RDWR);
+                remove(fd);
+                ::close(fd);
+            }
+        }
     }
+    outbound_connections.clear();
+}
+
+void IPCWorker::resetOutboundConnection(Self::UniquePtr<OutboundConnection> &connection) {
+    connection->send_state = SendState::Idle;
+    connection->data_size = 0;
+    connection->bytes_sent = 0;
+    const int fd = connection->fd;
+    mod(fd, EPOLLRDHUP);
+    peer_connections[connection->peer_num].idle_fds.insert(fd);
+}
+
+bool IPCWorker::rearmOutboundConnection(Self::UniquePtr<OutboundConnection> &connection) {
+    int peer_index = connection->peer_num;
+    connection->data_size = selection_queues.serializeRemoteLinksBatch(
+        peer_index, connection->buffer, connection->buffer + sizeof(connection->buffer));
+    if (connection->data_size == 0) {
+        // no more data to send
+        return false;
+    }
+    connection->send_state = SendState::Sending;
+    connection->bytes_sent = 0;
+    mod(connection->fd, EPOLLOUT | EPOLLRDHUP);
+    return true;
+}
+
+void IPCWorker::processLinks(const char *buffer, const char *end) {
+    auto index = pickSmallestResultQueue();
+    auto &q = result_queues.queues[index];
+    Self::LockGuard guard(q.mutex);
+    q.results->push({buffer, end});
+    q.cv.signal();
+    q.size.fetch_add(1, std::memory_order_relaxed);
+}
+
+int IPCWorker::pickSmallestResultQueue() {
+    size_t min_size = result_queues.queues[0].size.load(std::memory_order_relaxed);
+    int target = 0;
+    for (int i = 1; i < num_ipc_worker_threads; ++i) {
+        size_t s = result_queues.queues[i].size.load(std::memory_order_relaxed);
+        if (s < min_size) {
+            min_size = s;
+            target = i;
+        }
+    }
+    return target;
 }

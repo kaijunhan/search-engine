@@ -3,6 +3,7 @@
  */
 #include "cxxopts.hpp"
 #include "disk_queue.h"
+#include "link_data.h"
 #include "types.h"
 #include <cassert>
 #include <dirent.h>
@@ -98,13 +99,13 @@ void testLargeVolume(const string &base) {
     DiskQueue<DiscoveredLink> q(folder);
     const int N = 1000;
     for (int i = 0; i < N; ++i) {
-        q.push(DiscoveredLink{{static_cast<uint8_t>(i % 256)},
+        q.push(DiscoveredLink{{static_cast<uint8_t>(i % MAX_DIST_ALLOWED)},
                               "https://testurl" + to_string(i) + ".com"});
     }
     assert(q.size() == N);
     for (int i = 0; i < N; ++i) {
         DiscoveredLink out = q.pop();
-        assert(out.data.dist_from_seed == static_cast<uint8_t>(i % 256));
+        assert(out.data.dist_from_seed == static_cast<uint8_t>(i % MAX_DIST_ALLOWED));
         assert(out.link == "https://testurl" + to_string(i) + ".com");
     }
     assert(q.size() == 0);
@@ -173,13 +174,13 @@ void testMultipleChunks(const string &base) {
     const int entry_size = sizeof(uint32_t) + sample.encodingSize();
     const int N = (DiskQueue<DiscoveredLink>::DEFAULT_FILESIZE / entry_size) * 3; // 3 chunks worth
     for (int i = 0; i < N; ++i) {
-        q.push(DiscoveredLink{{static_cast<uint8_t>(i % 256)},
+        q.push(DiscoveredLink{{static_cast<uint8_t>(i % MAX_DIST_ALLOWED)},
                               "https://chunk" + to_string(i) + ".com"});
     }
     assert(q.size() == (size_t)N);
     for (int i = 0; i < N; ++i) {
         DiscoveredLink out = q.pop();
-        assert(out.data.dist_from_seed == static_cast<uint8_t>(i % 256));
+        assert(out.data.dist_from_seed == static_cast<uint8_t>(i % MAX_DIST_ALLOWED));
         assert(out.link == "https://chunk" + to_string(i) + ".com");
     }
     assert(q.size() == 0);

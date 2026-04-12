@@ -29,14 +29,14 @@ Self::string indentation(size_t indent) {
     return s;
 }
 
-UniquePtr<ISR> Constraint::genISR(const DictionaryView &dict) const {
+UniquePtr<ISR> Constraint::genISR(const DictionaryViewWrapper &dict, const char decorator) const {
     if (left == right && left) {
-        return left->genISR(dict);
+        return left->genISR(dict, decorator);
     }
 
     Self::vector<UniquePtr<ISR>> v;
     for (Node *node = left; node != nullptr; node = node->next) {
-        if (auto isr = node->genISR(dict)) {
+        if (auto isr = node->genISR(dict, decorator)) {
             v.pushBack(std::move(isr));
         }
     }
@@ -59,16 +59,16 @@ Self::string Constraint::debugString(size_t indent) const {
     return s;
 }
 
-UniquePtr<ISR> BaseConstraint::genISR(const DictionaryView &dict) const {
+UniquePtr<ISR> BaseConstraint::genISR(const DictionaryViewWrapper &dict, const char decorator) const {
     if (left == right && left && !static_cast<SimpleConstraint *>(left)->isNegated()) {
-        return left->genISR(dict);
+        return left->genISR(dict, decorator);
     }
 
     Self::vector<UniquePtr<ISR>> contained;
     Self::vector<UniquePtr<ISR>> excluded;
     for (Node *node = left; node != nullptr; node = node->next) {
         SimpleConstraint *sc_node = static_cast<SimpleConstraint *>(node);
-        auto isr = sc_node->genISR(dict);
+        auto isr = sc_node->genISR(dict, decorator);
         if (sc_node->isNegated()) {
             if (!isr) {
                 continue;
@@ -104,8 +104,8 @@ Self::string BaseConstraint::debugString(size_t indent) const {
     return s;
 }
 
-UniquePtr<ISR> SimpleConstraint::genISR(const DictionaryView &dict) const {
-    return content->genISR(dict);
+UniquePtr<ISR> SimpleConstraint::genISR(const DictionaryViewWrapper &dict, const char decorator) const {
+    return content->genISR(dict, decorator);
 }
 
 bool SimpleConstraint::isNegated() const { return type == NotType || type == MinusType; }
@@ -129,14 +129,14 @@ Self::string SimpleConstraint::debugString(size_t indent) const {
     return s;
 }
 
-UniquePtr<ISR> Phrase::genISR(const DictionaryView &dict) const {
+UniquePtr<ISR> Phrase::genISR(const DictionaryViewWrapper &dict, const char decorator) const {
     if (left == right && left) {
-        return left->genISR(dict);
+        return left->genISR(dict, decorator);
     }
 
     Self::vector<UniquePtr<ISR>> v;
     for (Node *node = left; node != nullptr; node = node->next) {
-        if (auto isr = node->genISR(dict)) {
+        if (auto isr = node->genISR(dict, decorator)) {
             v.pushBack(std::move(isr));
         } else {
             return UniquePtr<ISR>();
@@ -161,10 +161,14 @@ Self::string Phrase::debugString(size_t indent) const {
     return s;
 }
 
-UniquePtr<ISR> SearchWord::genISR(const DictionaryView &dict) const {
-    auto isr = dict.openISR(text.cstr());
+UniquePtr<ISR> SearchWord::genISR(const DictionaryViewWrapper &dict, const char decorator) const {
+    Self::string s = text;
+    if (decorator != '\0'){
+        s.pushBack(decorator);
+    }
+    auto isr = dict.openISR(s.cstr());
     if (!isr) {
-        std::cerr << "Failed to open ISR for " << text << std::endl;
+        std::cerr << "Failed to open ISR for " << s << std::endl;
         return UniquePtr<ISR>();
     }
     return UniquePtr<WordISR>::make(std::move(*isr));
@@ -177,8 +181,8 @@ Self::string SearchWord::debugString(size_t indent) const {
     return s;
 }
 
-UniquePtr<ISR> NestedConstraint::genISR(const DictionaryView &dict) const {
-    return content->genISR(dict);
+UniquePtr<ISR> NestedConstraint::genISR(const DictionaryViewWrapper &dict, const char decorator) const {
+    return content->genISR(dict, decorator);
 }
 
 Self::string NestedConstraint::debugString(size_t indent) const {

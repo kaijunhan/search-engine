@@ -112,7 +112,7 @@ void testWriteAndRead(const string &base) {
     bf.insert(Self::string("https://google.com"));
     bf.write(Self::string(filepath.c_str()));
 
-    Bloomfilter loaded(Self::string(filepath.c_str()));
+    Bloomfilter loaded(Self::string(filepath.c_str()), 1000);
     assert(loaded.contains(Self::string("https://example.com")));
     assert(loaded.contains(Self::string("https://google.com")));
     assert(!loaded.contains(Self::string("https://notinserted.com")));
@@ -129,7 +129,7 @@ void testWriteAndReadLarge(const string &base) {
     }
     bf.write(Self::string(filepath.c_str()));
 
-    Bloomfilter loaded(Self::string(filepath.c_str()));
+    Bloomfilter loaded(Self::string(filepath.c_str()), N);
     for (int i = 0; i < N; ++i) {
         assert(loaded.contains(Self::string(("https://large" + to_string(i) + ".com").c_str())));
     }
@@ -147,7 +147,7 @@ void testReadCorruptFile(const string &base) {
 
     bool threw = false;
     try {
-        Bloomfilter loaded(Self::string(filepath.c_str()));
+        Bloomfilter loaded(Self::string(filepath.c_str()), 12);
     } catch (const std::runtime_error &) {
         threw = true;
     }
@@ -187,7 +187,7 @@ void testCrashDuringWrite(const string &base, int iterations) {
             // file may be in partial state — either old good file or new incomplete file
             // if magic number is wrong, reading should throw
             try {
-                Bloomfilter loaded(Self::string(filepath.c_str()));
+                Bloomfilter loaded(Self::string(filepath.c_str()), 100000);
                 // if it loaded successfully, it must not have false negatives
                 // for whatever was fully committed
                 cerr << "  iter=" << iter << " killed, file loaded successfully\n";
@@ -202,7 +202,7 @@ void testCrashDuringWrite(const string &base, int iterations) {
             }
         } else {
             // completed normally — verify
-            Bloomfilter loaded(Self::string(filepath.c_str()));
+            Bloomfilter loaded(Self::string(filepath.c_str()), 100000);
             for (int i = 0; i < 100000; ++i) {
                 assert(loaded.contains(
                     Self::string(("https://crash" + to_string(i) + ".com").c_str())));
@@ -231,7 +231,7 @@ void testCrashDuringInsert(const string &base, int iterations) {
 
         bool was_killed = runAndMaybeKill(
             [&]() {
-                Bloomfilter bf(Self::string(filepath.c_str()));
+                Bloomfilter bf(Self::string(filepath.c_str()), 1000000);
                 for (int i = 0; i < 1000000; ++i) {
                     bf.insert(Self::string(("https://insert" + to_string(i) + ".com").c_str()));
                 }
@@ -244,13 +244,13 @@ void testCrashDuringInsert(const string &base, int iterations) {
             // the write may have been incomplete — file may be corrupt
             // just verify we can detect it and recover
             try {
-                Bloomfilter loaded(Self::string(filepath.c_str()));
+                Bloomfilter loaded(Self::string(filepath.c_str()), 1000000);
                 cerr << "    file still valid after crash\n";
             } catch (const std::runtime_error &) {
                 cerr << "    file corrupt after crash (expected)\n";
             }
         } else {
-            Bloomfilter loaded(Self::string(filepath.c_str()));
+            Bloomfilter loaded(Self::string(filepath.c_str()), 1000000);
             // known urls must still be present
             for (const auto &url : known_urls) {
                 assert(loaded.contains(Self::string(url.c_str())));
@@ -269,6 +269,8 @@ void testMagicNumberCommit(const string &base) {
         assert(f);
         uint32_t placeholder = 0; // no magic number — simulates crash before commit
         fwrite(&placeholder, sizeof(uint32_t), 1, f);
+        int num_obj = 100;
+        fwrite(&num_obj, sizeof(int), 1, f);
         uint32_t num_hash = 7;
         fwrite(&num_hash, sizeof(uint32_t), 1, f);
         size_t num_bits = 9585;
@@ -280,7 +282,7 @@ void testMagicNumberCommit(const string &base) {
 
     bool threw = false;
     try {
-        Bloomfilter loaded(Self::string(filepath.c_str()));
+        Bloomfilter loaded(Self::string(filepath.c_str()), 100);
     } catch (const std::runtime_error &) {
         threw = true;
     }
@@ -335,7 +337,7 @@ void testClearWriteRead(const string &base) {
     bf.insert(Self::string("https://after-clear.com"));
     bf.write(Self::string(filepath.c_str()));
 
-    Bloomfilter loaded(Self::string(filepath.c_str()));
+    Bloomfilter loaded(Self::string(filepath.c_str()), 1000);
     assert(!loaded.contains(Self::string("https://example.com")));
     assert(loaded.contains(Self::string("https://after-clear.com")));
     cout << "testClearWriteRead passed\n";

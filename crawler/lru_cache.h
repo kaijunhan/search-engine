@@ -3,6 +3,7 @@
 #include "Common.h"
 #include "HashTable.h"
 #include "StringLib.h"
+#include "config.h"
 #include "lock.h"
 #include <concepts>
 #include <cstddef>
@@ -15,7 +16,7 @@ concept HostCacheValue = requires(T v) {
 template <HostCacheValue T>
 class LRUCache {
   public:
-    static constexpr auto max_cache_size = 10000;
+    static constexpr auto max_cache_size = num_epoll_threads * max_in_flight_epoll;
     static constexpr auto load_factor = 1.5;
 
     struct Node {
@@ -42,27 +43,25 @@ class LRUCache {
         }
     }
 
-    const T *find(const Self::string_view &host) {
-        Self::LockGuard guard(mutex);
-        auto *entry = table.Find(host);
-        if (entry == nullptr) {
-            return nullptr;
-        }
-        moveToFront(entry->value);
-        return &entry->value->data;
-    }
+    bool contains(const Self::string_view &host) const { return table.Find(host) != nullptr; }
 
     void insert(const T &data) {
         T copy = data;
         insert(std::move(copy));
     }
 
+    void updateLimit(size_t new_size) {
+        max_size = new_size;
+        while (curr_size > max_size) {
+            evictLRU();
+        }
+    }
+
     void insert(T &&data) {
-        Self::LockGuard guard(mutex);
         const Self::string_view host_key(data.host.data(), data.host.size());
         auto *entry = table.Find(host_key);
         if (entry) {
-            eraseUnlocked(host_key);
+            erase(host_key);
         } else if (curr_size >= max_size) {
             evictLRU();
         }
@@ -74,12 +73,29 @@ class LRUCache {
     }
 
     bool erase(const Self::string_view &host) {
-        Self::LockGuard guard(mutex);
-        return eraseUnlocked(host);
+        auto *entry = table.Find(host);
+        if (entry == nullptr) {
+            return false;
+        }
+
+        Node *node = entry->value;
+        if (node->prev) {
+            node->prev->next = node->next;
+        } else {
+            head = node->next;
+        }
+        if (node->next) {
+            node->next->prev = node->prev;
+        } else {
+            tail = node->prev;
+        }
+        table.erase(host);
+        delete node;
+        --curr_size;
+        return true;
     }
 
     bool take(const Self::string_view &host, T &out) {
-        Self::LockGuard guard(mutex);
         auto *entry = table.Find(host);
         if (entry == nullptr) {
             return false;
@@ -87,17 +103,25 @@ class LRUCache {
 
         Node *node = entry->value;
         out = std::move(node->data);
-        eraseUnlocked(host);
+        erase(host);
         return true;
+    }
+
+    T *find(const Self::string_view &host) {
+        auto *entry = table.Find(host);
+        if (entry == nullptr) {
+            return nullptr;
+        }
+        moveToFront(entry->value);
+        return &entry->value->data;
     }
 
     size_t size() const { return curr_size; }
 
   private:
-    mutable Self::Mutex mutex;
     Self::HashTable<Self::string_view, Node *> table;
     size_t curr_size;
-    const size_t max_size;
+    size_t max_size;
 
     Node *head = nullptr;
     Node *tail = nullptr;
@@ -135,34 +159,11 @@ class LRUCache {
         head = node;
     }
 
-    bool eraseUnlocked(const Self::string_view &host) {
-        auto *entry = table.Find(host);
-        if (entry == nullptr) {
-            return false;
-        }
-
-        Node *node = entry->value;
-        if (node->prev) {
-            node->prev->next = node->next;
-        } else {
-            head = node->next;
-        }
-        if (node->next) {
-            node->next->prev = node->prev;
-        } else {
-            tail = node->prev;
-        }
-        table.erase(host);
-        delete node;
-        --curr_size;
-        return true;
-    }
-
     void evictLRU() {
         if (!tail) {
             return;
         }
         const Self::string_view key(tail->data.host.data(), tail->data.host.size());
-        eraseUnlocked(key);
+        erase(key);
     }
 };

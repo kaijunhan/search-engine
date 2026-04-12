@@ -56,7 +56,8 @@ namespace Self {
         template <class U>
         UniquePtr<T> &operator=(UniquePtr<U> &&other) noexcept {
             if (data != nullptr)
-                Deleter{}(data);;
+                Deleter{}(data);
+            ;
             data = other.release();
             return *this;
         }
@@ -67,6 +68,8 @@ namespace Self {
         }
 
         operator bool() const { return data != nullptr; }
+        bool operator==(std::nullptr_t) const { return data == nullptr; }
+        bool operator!=(std::nullptr_t) const { return data != nullptr; }
 
         explicit UniquePtr(T *ptr) : data(ptr) {}
 

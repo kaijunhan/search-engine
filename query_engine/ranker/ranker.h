@@ -9,6 +9,7 @@
 #include <lock.h>
 #include <pthread.h>
 #include <unistd.h>
+#include <chrono>
 
 // NOTE: SET THIS MANUALLY
 inline constexpr uint64_t TIMELIMIT = 3;
@@ -35,10 +36,16 @@ class CalculateScore {
 
 class QueryRanker {
   private:
+    std::atomic<size_t> num_constraint_solvers_working;
+    std::atomic<size_t> num_currently_computing_score;
+    Self::CV done_cv;
+
     std::atomic<bool> is_dead;
     Self::string flattened_query;
 
-    Self::Mutex buffer_mutex;
+    Self::Mutex pq_mutex;
+
+    Self::Mutex mutex;
     Self::CV buffer_cv;
 
     Self::vector<pthread_t> threads;
@@ -52,7 +59,7 @@ class QueryRanker {
     Self::priority_queue<Self::UniquePtr<RankedDocument>, CalculateScore> pq;
 
   public:
-    QueryRanker(const Self::string &query, uint16_t pool_size = 1, uint16_t num_results = 100);
+    QueryRanker(const Self::string &query, size_t num_constraint_solver, uint16_t pool_size = 1, uint16_t num_results = 100);
 
     /*
     This function will pop an PageObject from the buffer, calculate its score,
@@ -61,4 +68,9 @@ class QueryRanker {
     void populate();
     void push_page(Self::UniquePtr<PageObject> &&page_ptr);
     Self::vector<Self::UniquePtr<RankedDocument>> get_results();
+
+    bool alive() const;
+
+    void dec_num_solvers();
+    void start_timer();
 };

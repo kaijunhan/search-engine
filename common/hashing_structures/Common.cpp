@@ -63,6 +63,10 @@ uint64_t strHash(const Self::string_view key1, const Self::string_view key2) {
     return h;
 }
 
+void hash_combine(uint64_t &seed, uint64_t value) {
+    seed ^= value + 0x9e3779b97f4a7c15ULL + (seed << 12) + (seed >> 4);
+}
+
 bool CompareEqual(const char *word1, const char *word2) {
     const char *p1 = word1;
     const char *p2 = word2;

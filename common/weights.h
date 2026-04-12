@@ -1,34 +1,51 @@
 #pragma once
-
+#include "weight_parser.h"
+#include <cstdlib>
 // Weights for static scoring:
-constexpr float PRE_SEEDLIST_WEIGHT = 0.75;
-constexpr float URL_LENGTH_WEIGHT = 0.3;
-constexpr float TLD_TIER_WEIGHT = 0.4;
-constexpr float RESOURCE_NEST_WEIGHT = 0.5;
-constexpr float NON_ALPHANUM_WEIGHT = -0.5;
-constexpr float NON_ASCII_WEIGHT = -0.5;
-constexpr float QUERY_SIZE_WEIGHT = -0.5;
-constexpr float BAD_PERCENT_ENCODING_WEIGHT = -0.5;
-constexpr float POST_SEEDLIST_WEIGHT = 0.75;
-constexpr float ROBOTS_WEIGHT = 0.4;
-constexpr float SITEMAP_WEIGHT = 0.4;
-constexpr float HTML_WORDS_WEIGHT = 0.4;
-constexpr float UNIQUE_TOTAL_WEIGHT = 0.4;
-constexpr float NUM_INCOMING_WEIGHT = 0.4;
-constexpr float NUM_OUTGOING_WEIGHT = 0.4;
-constexpr float TITLE_LENGTH_WEIGHT = 0.4;
-constexpr float DESC_TAG_WEIGHT = 0.4;
-constexpr float RELEVANCE_WEIGHT = 0.4;
+inline const char *env_path = std::getenv("WEIGHTS_PATH");
+inline const char * weights_path = env_path ? env_path : "../storage/weights";
+inline WeightParser weight_parser(weights_path);
+
+// links
+const float URL_LENGTH_WEIGHT = weight_parser.weights["URL_LENGTH_WEIGHT"];
+const float TLD_TIER_WEIGHT = weight_parser.weights["TLD_TIER_WEIGHT"];
+const float RESOURCE_NEST_WEIGHT = weight_parser.weights["RESOURCE_NEST_WEIGHT"];
+const float NON_ALPHANUM_WEIGHT = weight_parser.weights["NON_ALPHANUM_WEIGHT"];
+const float NON_ASCII_WEIGHT = weight_parser.weights["NON_ASCII_WEIGHT"];
+const float QUERY_SIZE_WEIGHT = weight_parser.weights["QUERY_SIZE_WEIGHT"];
+const float BAD_PERCENT_ENCODING_WEIGHT = weight_parser.weights["BAD_PERCENT_ENCODING_WEIGHT"];
+
+// precrawl
+const float PRE_SEEDLIST_WEIGHT = weight_parser.weights["PRE_SEEDLIST_WEIGHT"];
+
+// postcrawl
+const float POST_SEEDLIST_WEIGHT = weight_parser.weights["POST_SEEDLIST_WEIGHT"];
+
+// indexed
+const float INDEXED_SEEDLIST_WEIGHT = weight_parser.weights["INDEXED_SEEDLIST_WEIGHT"];
+const float HTML_WORDS_WEIGHT = weight_parser.weights["HTML_WORDS_WEIGHT"];
+const float UNIQUE_TOTAL_WEIGHT = weight_parser.weights["UNIQUE_TOTAL_WEIGHT"];
+const float NUM_INCOMING_WEIGHT = weight_parser.weights["NUM_INCOMING_WEIGHT"];
+const float NUM_OUTGOING_WEIGHT = weight_parser.weights["NUM_OUTGOING_WEIGHT"];
+const float TITLE_LENGTH_WEIGHT = weight_parser.weights["TITLE_LENGTH_WEIGHT"];
+const float DESC_TAG_WEIGHT = weight_parser.weights["DESC_TAG_WEIGHT"];
+const float TWO_SHINGLE_WEIGHT = weight_parser.weights["TWO_SHINGLE_WEIGHT"];
+const float THREE_SHINGLE_WEIGHT = weight_parser.weights["THREE_SHINGLE_WEIGHT"];
+const float GZIP_RATIO_WEIGHT = weight_parser.weights["GZIP_RATIO_WEIGHT"];
+
+// shared
+const float ROBOTS_WEIGHT = weight_parser.weights["ROBOTS_WEIGHT"];
+const float SITEMAP_WEIGHT = weight_parser.weights["SITEMAP_WEIGHT"];
 
 // weights for BM25 scoring
-constexpr float k = 1.5;
-constexpr float b = 0.75;
+const float k = weight_parser.weights["k"];
+const float b = weight_parser.weights["b"];
 
 // weights for dynamic ranking
-constexpr float DISTANCE_SCORE_WEIGHT = 0.4;
-constexpr float EXACT_PHRASE_WEIGHT = 25;
-constexpr float IN_ORDER_WEIGHT = 15;
+const float DISTANCE_SCORE_WEIGHT = weight_parser.weights["DISTANCE_SCORE_WEIGHT"];
+const float EXACT_PHRASE_WEIGHT = weight_parser.weights["EXACT_PHRASE_WEIGHT"];
+const float IN_ORDER_WEIGHT = weight_parser.weights["IN_ORDER_WEIGHT"];
 
 // weights for total scoring
-constexpr float STATIC_WEIGHT = 0.3;
-constexpr float DYNAMIC_WEIGHT = 0.9;
+const float STATIC_WEIGHT = weight_parser.weights["STATIC_WEIGHT"];
+const float DYNAMIC_WEIGHT = weight_parser.weights["DYNAMIC_WEIGHT"];

@@ -1,16 +1,17 @@
 #pragma once
 
+#include "BloomFilter.h"
 #include "HashTable.h"
 #include "LinuxGet.h"
-#include "circular_buffer.h"
 #include "config.h"
-#include "connection_cache.h"
-#include "dns_cache.h"
+#include "disk_queue.h"
 #include "epoll.h"
-#include "lock.h"
+#include "frontier_store.h"
+#include "link_data.h"
 #include "selection_queues.h"
 #include "smart_ptr.h"
 #include "types.h"
+#include "workers.h"
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -29,7 +30,11 @@ enum class NetworkStates {
 
 // HTTP reqeust state
 struct InFlightRequest {
-    static constexpr uint32_t MAX_BYTES_ALLOWED = 5000000;
+    static constexpr uint32_t MAX_BYTES_ALLOWED = 1024 * 1024; // 1MB
+    static_assert(MAX_BYTES_ALLOWED < DiskQueue<DiscoveredLink>::DEFAULT_FILESIZE *
+                                              DiskQueue<DiscoveredLink>::FILEBLOCK_SIZE -
+                                          sizeof(SingleChunkMetadata));
+    bool is_robot;
     DiscoveredLink link;
     ParsedUrl url;
     int redirect_count;
@@ -45,39 +50,16 @@ struct InFlightRequest {
     std::optional<HttpHeaderParser> parsed_header;
 };
 
-enum class EncodingType {
-    None,
-    Chunked,
-    Gzip,
-    ChunkedGzip,
-};
-
 enum class CrawlerSignal : uint64_t {
     Refill = 1,
     Shutdown = 2,
 };
 
-struct EPollCrawlResult {
-    EncodingType type;
-    DiscoveredLink link;
-    Self::string content;
-};
-
-struct alignas(64) EPollCrawlResultQueue {
-    Self::Mutex mutex;
-    Self::CV cv;
-    CircularBuffer<EPollCrawlResult> results;
-    bool stopped;
-};
-
-struct EPollCrawlResultQueues {
-    EPollCrawlResultQueue queues[num_worker_threads];
-};
-
 class EpollCrawler : public EpollLoop<DefaultFdType> {
   public:
-    EpollCrawler(SelectionQueues &q, EPollCrawlResultQueues &res_q, DNSCache &cache, int refill_fd,
-                 int shutdown_fd, int max_inflight = max_in_flight_epoll);
+    EpollCrawler(int tid, SharedState &state, SharedEpollState &epoll_state, int refill_fd,
+                 std::atomic<bool> &refill_flag,
+                 int max_inflight = max_in_flight_epoll);
 
     ~EpollCrawler();
 
@@ -94,24 +76,25 @@ class EpollCrawler : public EpollLoop<DefaultFdType> {
     void run() override;
     void stop() override;
 
-    void refillDone();
-
   private:
+    int tid;
     static constexpr int redirect_limit = 5;
+    static constexpr int robots_redirect_limit = 2;
     static constexpr auto num_file_extensions = 64;
     static constexpr auto longest_ext = 8;
-    SelectionQueues &selection_queues;     // to pull connections from
-    EPollCrawlResultQueues &result_queues; // to push results to
-    DNSCache &dns_cache;                   // to cache lookups
-    ConnectionCache connection_cache;      // to cache reusable sockets
+    SharedState &shared_state;
+    SharedEpollState &epoll_state;
 
-    std::atomic<bool> refill_requested;
+    std::atomic<bool> &refill_requested;
     int wait_trigger;
     int max_inflight;
     int refill_fd;
     int shutdown_fd;
     Self::HashTable<int, InFlightRequest> connections;
-    Self::HashTable<Self::string_view, bool> ban_list;
+    size_t total_buffered_bytes;
+    CircularBuffer<EPollCrawlResult> pending_results;
+    Self::HashSet<Self::string_view> ban_list;
+    Self::vector<std::pair<size_t, int>> ranked;
 
     static Self::string makeConnectionCacheKey(bool is_ssl, const Self::string_view &host,
                                                const Self::string_view &port);
@@ -126,5 +109,12 @@ class EpollCrawler : public EpollLoop<DefaultFdType> {
     void connect(int fd, InFlightRequest &req);
     void send(int fd, InFlightRequest &req);
     void queueResults(int fd, InFlightRequest &req, EncodingType type);
+    void drainPendingResults();
     void spawnPending();
+    void createRobotsRequest(ParsedUrl &&URL, DiscoveredLink &&discovered_link, bool is_ssl,
+                             int redirect_count);
+    void invalidateRobots(const Self::string_view &host);
+
+    void pushResult(EPollCrawlResult &&result);
+    int pickSmallestResultQueue();
 };

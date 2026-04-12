@@ -3,36 +3,59 @@
 #include "StringLib.h"
 #include "checkpoint_manager.h"
 #include "config.h"
+#include "connection_cache.h"
 #include "dns_cache.h"
 #include "epoll_crawler.h"
 #include "frontier/frontier_store.h"
 #include "helpers.h"
+#include "hostname_penalty_cache.h"
 #include "lock.h"
+#include "lru_cache.h"
+#include "robots_cache.h"
 #include "selection_queues.h"
 #include "smart_ptr.h"
-#include "timer_thread.h"
 #include "types.h"
 #include "workers.h"
 #include <arpa/inet.h>
+#include <atomic>
 #include <csignal>
 #include <cstdint>
 #include <cstdlib>
 #include <ctime>
 #include <cxxopts.hpp>
 #include <dirent.h>
+#include <execinfo.h>
 #include <iostream>
+#include <malloc.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <pthread.h>
+#include <signal.h>
 #include <spdlog/spdlog.h>
 #include <sys/socket.h>
+#include <unistd.h>
+
+void signal_handler(int sig) {
+    void *array[50];
+    int size = backtrace(array, 50);
+    char msg[64];
+    int len = snprintf(msg, sizeof(msg), "\n=== SIGNAL %d ===\n", sig);
+    write(STDERR_FILENO, msg, len);
+    backtrace_symbols_fd(array, size, STDERR_FILENO);
+    write(STDERR_FILENO, "=== END ===\n", 12);
+    _exit(1);
+}
 
 using namespace std;
 using namespace Self;
 
 int main(int argc, char *argv[]) {
     signal(SIGPIPE, SIG_IGN);
+    signal(SIGSEGV, signal_handler);
+    signal(SIGABRT, signal_handler);
+    signal(SIGBUS, signal_handler);
+
     auto start = std::chrono::steady_clock::now();
     std::srand(std::time(0));
 
@@ -62,40 +85,56 @@ int main(int argc, char *argv[]) {
     const auto hosts_file = result["hosts"].as<std::string>();
 
     auto hosts = parseHostFile(hosts_file, machine_id);
-    const int total_num_machines = hosts.empty() ? 1 : static_cast<int>(hosts.size());
+    const int total_num_machines = hosts.empty() ? 1 : static_cast<int>(hosts[0].size());
 
     Config config(machine_id, total_num_machines, total_num_links, working_folder);
     spdlog::set_pattern("[%H:%M:%S.%e] [%^%l%$] %v");
     spdlog::set_level(spdlog::level::debug);
+    SPDLOG_DEBUG("MAX_LINKDATA_SCORE={}", MAX_LINKDATA_SCORE);
+    SPDLOG_DEBUG("MAX_PRECRAWL_SCORE={}", MAX_PRECRAWL_SCORE);
+    SPDLOG_DEBUG("MAX_POSTCRAWL_SCORE={}", MAX_POSTCRAWL_SCORE);
 
     config.print();
 
     // Handle rare case when we want a small index to test, we might create too many otherwise
     const auto num_threads = std::min(num_worker_threads, config.total_num_links);
-
+    auto &store = FrontierStore::make(config.frontier_folder);
     SharedState state = {
-        .frontier_store = FrontierStore::make(config.frontier_folder),
-        .selection_queues = SelectionQueues(machine_id, total_num_machines),
+        .frontier_store = store,
+        .selection_queues = SelectionQueues(machine_id, total_num_machines, store),
         .frontier_bloom_mutex = {},
         .frontier_bloom_filter = Bloomfilter(
             config.total_num_links / (1 - expected_link_rejection_rate), bloom_filter_fp_rate),
         .checkpoint_manager = {config.working_folder, config},
         .result_queues = EPollCrawlResultQueues(),
-        .dns_cache = DNSCache(),
+        .ipc_results_queues = IPCResultQueues(config.ipc_queues),
+        .host_penalty_cache = HostnamePenaltyCache(
+            LRUCache<HostnamePenaltyCache::Entry>::max_cache_size / total_num_machines),
         .banned_domain_list = parseBanListFile(banned_list),
     };
 
+    SharedEpollState epoll_state = {
+        .connection_cache = ConnectionCache(131072),
+        .dns_cache = DNSCache(LRUCache<ConnectionCache::Entry>::max_cache_size * 16),
+        .robots_cache = RobotsCache(LRUCache<ConnectionCache::Entry>::max_cache_size * 16),
+    };
+
     if (!seed_list.empty() && fileExists(seed_list.c_str())) {
+        SPDLOG_INFO("[main] inserting seed list links from {}", seed_list);
         if (!insertSeedListLinks(seed_list, state.frontier_store, state.frontier_bloom_filter)) {
+            SPDLOG_ERROR("[main] insertSeedListLinks failed");
             return 1;
         }
+        SPDLOG_INFO("[main] insertSeedListLinks succeeded");
     }
     SPDLOG_INFO("[main] starting frontier store size: {}", state.frontier_store.size());
+    SPDLOG_INFO("[main] calling refillSelectionQueues");
 
     const auto refillSelectionQueues = [&]() {
         auto batch = min(state.frontier_store.size(), num_per_batch);
         SPDLOG_INFO("[main] refilling selection queues, batch size={}", batch);
         if (batch == 0) {
+            state.selection_queues.refillRemoteFromDisk();
             return false; // nothing in frontier store
         }
         static constexpr auto num_tiers = static_cast<int>(LinkTierList::Valid_Count);
@@ -127,22 +166,28 @@ int main(int argc, char *argv[]) {
             for (int j = 0; j < distribution[i]; ++j) {
                 auto data = state.frontier_store.get(static_cast<LinkTierList>(i));
                 assert(data.has_value());
+                assert(data->getLinkTier() != LinkTierList::Discard);
+                SPDLOG_DEBUG("[main] [{}]: tier={} score={}", data.value().link.cstr(),
+                             toString(data.value().getLinkTier()).cstr(), data.value().score());
                 state.selection_queues.insert(std::move(data.value()));
             }
         }
+        state.selection_queues.refillRemoteFromDisk();
         SPDLOG_INFO("[main] refill complete");
         return true;
     };
 
-    refillSelectionQueues();
+    bool refill_result = refillSelectionQueues();
+    SPDLOG_INFO("[main] refillSelectionQueues returned {}", refill_result);
 
     int refill_fd = eventfd(0, EFD_CLOEXEC);
     int shutdown_fd = eventfd(0, EFD_CLOEXEC);
+    alignas(L1CacheSize) std::atomic<bool> refill_flag(false);
 
     Self::UniquePtr<EpollCrawler> crawlers[num_epoll_threads];
     for (int i = 0; i < num_epoll_threads; ++i) {
-        crawlers[i] = Self::UniquePtr<EpollCrawler>::make(
-            state.selection_queues, state.result_queues, state.dns_cache, refill_fd, shutdown_fd);
+        crawlers[i] =
+            Self::UniquePtr<EpollCrawler>::make(i, state, epoll_state, refill_fd, refill_flag);
     }
 
     // spawn epoll threads
@@ -167,6 +212,7 @@ int main(int argc, char *argv[]) {
             .tid = i,
             .config = config,
             .shared_state = state,
+            .robots = epoll_state.robots_cache,
             .shutdown_fd = shutdown_fd,
         };
         if (pthread_create(&worker_tids[i], nullptr, workerThread, args)) {
@@ -175,39 +221,40 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    // spawn epoll IPC thread + timer thread if needed
-    pthread_t ipc_tid;
-    pthread_t timer_thread;
-    Self::UniquePtr<IPCWorker> ipc;
-
-    const auto triggerRemoteBuckets = [&]() { ipc->triggerSend(); };
-    using TriggerFunc = decltype(triggerRemoteBuckets);
-    auto timer_args = TimerThreadArgs<TriggerFunc>{
-        .retry_delay_ms = 10000, // 10s timer
-        .shutdown_signal = false,
-        .callback = &triggerRemoteBuckets,
-    };
+    // spawn epoll IPC threads, and workers if needed
+    pthread_t ipc_tids[num_epoll_threads];
+    Self::UniquePtr<IPCWorker> ipc_threads[num_ipc_threads];
+    pthread_t ipc_worker_tids[num_ipc_worker_threads];
 
     if (total_num_machines > 1) {
-        ipc = Self::UniquePtr<IPCWorker>(new IPCWorker(
-            machine_id, std::move(hosts), state.selection_queues, state.frontier_store));
-        if (pthread_create(
-                &ipc_tid, nullptr,
-                +[](void *arg) -> void * {
-                    static_cast<IPCWorker *>(arg)->run();
-                    return nullptr;
-                },
-                ipc.get())) {
-            SPDLOG_ERROR("[main] failed to spawn IPC thread");
+        for (int i = 0; i < num_ipc_threads; ++i) {
+            ipc_threads[i] =
+                Self::UniquePtr<IPCWorker>::make(machine_id, std::move(hosts[i]), state);
+            if (pthread_create(
+                    &ipc_tids[i], nullptr,
+                    +[](void *arg) -> void * {
+                        static_cast<IPCWorker *>(arg)->run();
+                        return nullptr;
+                    },
+                    ipc_threads[i].get())) {
+                SPDLOG_ERROR("[main] failed to spawn IPC thread");
+                return -1;
+            }
         }
 
-        if (pthread_create(&timer_thread, nullptr, timerThread<TriggerFunc>, &timer_args) != 0) {
-            SPDLOG_ERROR("[main] failed to spawn timer thread");
-            return 1;
+        for (int i = 0; i < num_ipc_worker_threads; ++i) {
+            auto *args = new IPCThreadArgs{
+                .tid = i,
+                .config = config,
+                .shared_state = state,
+                .shutdown_fd = shutdown_fd,
+            };
+            if (pthread_create(&ipc_worker_tids[i], nullptr, ipcWorkerThread, args)) {
+                SPDLOG_ERROR("[main] failed to spawn ipc worker thread {}", i);
+                return 1;
+            }
         }
     }
-
-    SPDLOG_INFO("[main] all threads spawned, entering wait loop");
 
     int signal_epoll = epoll_create1(EPOLL_CLOEXEC);
     epoll_event ev{};
@@ -218,6 +265,10 @@ int main(int argc, char *argv[]) {
     epoll_ctl(signal_epoll, EPOLL_CTL_ADD, shutdown_fd, &ev);
 
     epoll_event fired[2];
+    SPDLOG_INFO("[main] all threads spawned, entering wait loop");
+
+    // sleep 15s and hope reqeusts come back in time
+    usleep(15000);
     while (true) {
         int n = epoll_wait(signal_epoll, fired, 2, -1);
         bool should_shutdown = false;
@@ -251,8 +302,8 @@ int main(int argc, char *argv[]) {
                 write(shutdown_fd, &val, sizeof(val));
                 break;
             }
+            refill_flag.store(false, std::memory_order_release);
             for (int i = 0; i < num_epoll_threads; ++i) {
-                crawlers[i]->refillDone();
                 crawlers[i]->wake();
             }
         }
@@ -272,14 +323,15 @@ int main(int argc, char *argv[]) {
     close(shutdown_fd);
     SPDLOG_INFO("[main] EPoll crawler threads joined");
 
-    // then stop timer & ipc
+    // then ipcs
     if (total_num_machines > 1) {
-        timer_args.shutdown_signal.store(true, std::memory_order_release);
-        ipc->stop();
-        pthread_join(timer_thread, nullptr);
-        SPDLOG_INFO("[main] Timer thread joined");
-        pthread_join(ipc_tid, nullptr);
-        SPDLOG_INFO("[main] IPC thread joined");
+        for (int i = 0; i < num_ipc_threads; ++i) {
+            ipc_threads[i]->stop();
+        }
+        for (int i = 0; i < num_ipc_threads; ++i) {
+            pthread_join(ipc_tids[i], nullptr);
+        }
+        SPDLOG_INFO("[main] IPC threads joined");
     }
 
     // signal and join workers
@@ -290,6 +342,15 @@ int main(int argc, char *argv[]) {
     }
     for (int i = 0; i < num_threads; ++i) {
         pthread_join(worker_tids[i], nullptr);
+    }
+
+    for (int i = 0; i < num_ipc_worker_threads; ++i) {
+        Self::LockGuard guard(state.ipc_results_queues.queues[i].mutex);
+        state.ipc_results_queues.queues[i].stopped = true;
+        state.ipc_results_queues.queues[i].cv.broadcast();
+    }
+    for (int i = 0; i < num_ipc_worker_threads; ++i) {
+        pthread_join(ipc_worker_tids[i], nullptr);
     }
 
     SPDLOG_INFO("[main] Worker threads joined");

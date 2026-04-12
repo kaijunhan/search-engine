@@ -2,22 +2,21 @@
 #include "StringLib.h"
 #include "workers.h"
 #include <algorithm>
+#include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
-#include <cerrno>
 #include <dirent.h>
-#include <sstream>
-#include <unistd.h>
 #include <spdlog/spdlog.h>
+#include <sstream>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #define MIME_SIZE 66
 
 static constexpr uint32_t INDEX_CHUNK_MAGIC = 0x0498EEC5;
-
 
 bool read_request_line(int talk_socket, Self::string &request_line) {
     char ch = '\0';
@@ -32,82 +31,20 @@ bool read_request_line(int talk_socket, Self::string &request_line) {
     return true;
 }
 
-// TODO: Directory structure of index changed so this needs to be updated \/
-// Self::vector<Self::string> get_index_chunk_files(const Self::string &root_directory) {
-//     Self::vector<Self::string> paths;
-
-//     constexpr const char chunk_prefix[] = "index_chunk";
-//     const Self::string dir_path = root_directory + "/storage/working/index";
-//     SPDLOG_INFO("[main] scanning index directory={} for chunk files", dir_path.cstr());
-
-//     DIR *dir = opendir(dir_path.cstr());
-//     if (!dir) {
-//         SPDLOG_INFO("[main] unable to open index directory={} errno={} err='{}'", dir_path.cstr(),
-//                     errno, strerror(errno));
-//         SPDLOG_INFO("[main] discovered {} index chunk files", paths.size());
-//         return paths;
-//     }
-
-//     struct dirent *entry;
-//     while ((entry = readdir(dir)) != nullptr) {
-//         if (entry->d_name[0] == '.') {
-//             continue;
-//         }
-
-//         if (strncmp(entry->d_name, chunk_prefix, sizeof(chunk_prefix) - 1) != 0) {
-//             continue;
-//         }
-
-//         Self::string full_path = dir_path + "/" + entry->d_name;
-
-//         struct stat st;
-//         if (stat(full_path.cstr(), &st) != 0 || !S_ISREG(st.st_mode)) {
-//             continue;
-//         }
-
-//         const int fd = open(full_path.cstr(), O_RDONLY);
-//         if (fd < 0) {
-//             continue;
-//         }
-
-//         uint32_t magic = 0;
-//         const auto bytes_read = read(fd, &magic, sizeof(magic));
-//         close(fd);
-
-//         if (bytes_read == static_cast<ssize_t>(sizeof(magic)) && magic == INDEX_CHUNK_MAGIC) {
-//             paths.pushBack(std::move(full_path));
-//             SPDLOG_INFO("[main] accepted index chunk file={}", paths[paths.size() - 1].cstr());
-//         }
-//     }
-
-//     closedir(dir);
-
-//     SPDLOG_INFO("[main] discovered {} index chunk files", paths.size());
-
-//     return paths;
-// }
-
-// This is mostly just a temporary solution so I can test
-// TODO: should probably make this more robust
-Self::vector<Self::string> get_index_chunk_files(const Self::string &root_directory) {
+Self::vector<Self::string> get_index_chunk_files(const Self::string &index_location_path) {
     Self::vector<Self::string> paths;
-    Self::vector<Self::string> tiers({
-        "S_tier",
-        "A_tier",
-        "B_tier",
-        "C_tier",
-        "D_tier"
-    });
+    Self::vector<Self::string> tiers({"S_tier", "A_tier", "B_tier", "C_tier", "D_tier"});
+    constexpr const char dict_prefix[] = "dict.dat";
 
     for (const auto &tier : tiers) {
-        for (size_t num = 0; ; num++){
-            // I'm guessing we're not supposed to use std::to_string but who knows
-            Self::string dir_path = root_directory + "/storage/working/index/" + tier + "/" + std::to_string(num) + "/";
+        for (size_t num = 0;; num++) {
+            Self::string dir_path =
+                index_location_path + tier + "/" + Self::to_string(num) + "/";
             SPDLOG_INFO("[main] scanning index directory={} for chunk files", dir_path.cstr());
             DIR *dir = opendir(dir_path.cstr());
             if (!dir) {
-                SPDLOG_INFO("[main] unable to open index directory={} errno={} err='{}'", dir_path.cstr(),
-                errno, strerror(errno));
+                SPDLOG_INFO("[main] unable to open index directory={} errno={} err='{}'",
+                            dir_path.cstr(), errno, strerror(errno));
                 break;
             }
 
@@ -116,9 +53,9 @@ Self::vector<Self::string> get_index_chunk_files(const Self::string &root_direct
                 if (entry->d_name[0] == '.') {
                     continue;
                 }
-
-                if (strcmp(entry->d_name, "dict.dat") != 0) {
+                if (strncmp(entry->d_name, dict_prefix, sizeof(dict_prefix) - 1) == 0) {
                     paths.pushBack(dir_path);
+                    SPDLOG_INFO("[main] discovered index chunk file={}", paths[paths.size() - 1].cstr());
                     break;
                 }
             }
@@ -159,7 +96,8 @@ Self::vector<SearchQuery> parse_query_items(Self::string search_query) {
     return query_items;
 }
 
-std::optional<Self::string> decode_query_value(const Self::vector<SearchQuery> &query_items, const char *key) {
+std::optional<Self::string> decode_query_value(const Self::vector<SearchQuery> &query_items,
+                                               const char *key) {
     for (const auto &item : query_items) {
         if (item.key != key) {
             continue;
@@ -177,8 +115,8 @@ std::optional<Self::string> decode_query_value(const Self::vector<SearchQuery> &
     return std::nullopt;
 }
 
-Self::string build_response_body(const size_t total_matches, 
-        Self::vector<Self::UniquePtr<RankedDocument>>&& results) {
+Self::string build_response_body(const size_t total_matches,
+                                 Self::vector<Self::UniquePtr<RankedDocument>> &&results) {
     std::ostringstream body_stream;
     body_stream << "total_matches: " << total_matches << "\n";
     body_stream << "ranked_results:\n";
@@ -257,4 +195,163 @@ void sendall(int sock, Self::string &msg) {
         }
         numSent += res;
     }
+}
+
+bool parse_endpoint(const Self::string &endpoint, Self::string &host, Self::string &port) {
+    const auto colon = endpoint.rfind(':');
+    if (colon == Self::string::npos || colon == 0 || colon + 1 >= endpoint.size()) {
+        return false;
+    }
+
+    host = endpoint.substr(0, colon);
+    port = endpoint.substr(colon + 1);
+    return true;
+}
+
+Self::string url_encode_query_value(const Self::string &value) {
+    static const char hex[] = "0123456789ABCDEF";
+    Self::string encoded;
+    for (size_t i = 0; i < value.size(); ++i) {
+        const unsigned char c = static_cast<unsigned char>(value[i]);
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+            c == '-' || c == '_' || c == '.' || c == '~') {
+            encoded.pushBack(static_cast<char>(c));
+            continue;
+        }
+        if (c == ' ') {
+            encoded.pushBack('+');
+            continue;
+        }
+        encoded.pushBack('%');
+        encoded.pushBack(hex[(c >> 4) & 0x0F]);
+        encoded.pushBack(hex[c & 0x0F]);
+    }
+    return encoded;
+}
+
+void send_http_ok_response(int talk_socket, const Self::string &body) {
+    Self::string response;
+    response += "HTTP/1.1 200 OK\r\n";
+    response += "Content-Type: text/plain\r\n";
+    response += "Content-Length: ";
+    response += Self::to_string(body.size());
+    response += "\r\n";
+    response += "Access-Control-Allow-Origin: *\r\n";
+    response += "Connection: close\r\n\r\n";
+    response += body;
+    sendall(talk_socket, response);
+    SPDLOG_INFO("[main] response sent bytes={}", response.size());
+}
+
+void send_http_error_response(int talk_socket, int status_code, const char *reason,
+                              const Self::string &message) {
+    Self::string response;
+    response += "HTTP/1.1 ";
+    response += Self::to_string(status_code);
+    response += " ";
+    response += Self::string(reason);
+    response += "\r\n";
+    response += "Content-Type: text/plain\r\n";
+    response += "Content-Length: ";
+    response += Self::to_string(message.size());
+    response += "\r\n";
+    response += "Connection: close\r\n\r\n";
+    response += message;
+    sendall(talk_socket, response);
+}
+
+bool parse_internal_body(const Self::string &body, size_t &total_matches,
+                         Self::vector<RemoteRankedResult> &results) {
+    total_matches = 0;
+    results.clear();
+
+    const Self::string total_prefix = "total_matches:";
+    const Self::string result_prefix = "result:";
+    bool saw_total = false;
+    size_t line_start = 0;
+
+    while (line_start < body.size()) {
+        size_t line_end = body.find('\n', line_start);
+        if (line_end == Self::string::npos) {
+            line_end = body.size();
+        }
+
+        Self::string line = body.substr(line_start, line_end - line_start);
+        if (!line.empty() && line[line.size() - 1] == '\r') {
+            line.popBack();
+        }
+
+        if (line.find(total_prefix) == 0) {
+            const Self::string count_text = line.substr(total_prefix.size());
+            total_matches = static_cast<size_t>(std::strtoull(count_text.cstr(), nullptr, 10));
+            saw_total = true;
+        } else if (line.find(result_prefix) == 0) {
+            const auto tab_pos = line.find('\t');
+            if (tab_pos != Self::string::npos && tab_pos >= result_prefix.size()) {
+                const Self::string score_text =
+                    line.substr(result_prefix.size(), tab_pos - result_prefix.size());
+                const uint32_t score =
+                    static_cast<uint32_t>(std::strtoul(score_text.cstr(), nullptr, 10));
+                const Self::string url = line.substr(tab_pos + 1);
+
+                RemoteRankedResult parsed;
+                parsed.score = score;
+                parsed.url = url;
+                results.pushBack(std::move(parsed));
+            }
+        }
+
+        if (line_end == body.size()) {
+            break;
+        }
+        line_start = line_end + 1;
+    }
+
+    return saw_total;
+}
+
+Self::string build_internal_response_body(size_t total_matches,
+                                          const Self::vector<RemoteRankedResult> &results,
+                                          size_t top_k) {
+    Self::string body;
+    body += "total_matches:";
+    body += Self::to_string(total_matches);
+    body += "\n";
+
+    const size_t limit = std::min(top_k, results.size());
+    for (size_t i = 0; i < limit; ++i) {
+        body += "result:";
+        body += Self::to_string(results[i].score);
+        body += "\t";
+        body += results[i].url;
+        body += "\n";
+    }
+
+    return body;
+}
+
+Self::string build_external_response_body(size_t total_matches,
+                                          const Self::vector<RemoteRankedResult> &results,
+                                          size_t top_k) {
+    Self::string body;
+    body += "total_matches: ";
+    body += Self::to_string(total_matches);
+    body += "\n";
+    body += "ranked_results:\n";
+
+    if (results.empty()) {
+        body += "(no matches)\n";
+    } else {
+        const size_t max_results = std::min(top_k, results.size());
+        for (size_t rank = 0; rank < max_results; ++rank) {
+            body += Self::to_string(rank + 1);
+            body += ". ";
+            body += results[rank].url;
+            body += " | score=";
+            body += Self::to_string(results[rank].score);
+            body += "\n";
+        }
+    }
+
+    return body;
 }

@@ -10,6 +10,6 @@ target_include_directories(indexer
 target_link_libraries(indexer
     PUBLIC
         common
-        html_parser
+        parsers
         crawler_lib
 )

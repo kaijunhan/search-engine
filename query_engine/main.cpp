@@ -16,6 +16,38 @@ using namespace Self;
 // curl -v "http://127.0.0.1:8080/search?q=cat+bird"
 
 Self::vector<Self::string> index_locations;
+Self::vector<Self::string> shard_endpoints;
+bool distributed_query_mode = false;
+
+static bool is_whitespace(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; }
+
+static Self::vector<Self::string> parse_shard_endpoints(const Self::string &csv) {
+    Self::vector<Self::string> endpoints;
+    Self::vector<Self::string> tokens = csv.split(',');
+
+    for (const auto &item : tokens) {
+        if (item.empty()) {
+            continue;
+        }
+
+        size_t start = 0;
+        while (start < item.size() && is_whitespace(item[start])) {
+            ++start;
+        }
+        if (start == item.size()) {
+            continue;
+        }
+
+        size_t end = item.size();
+        while (end > start && is_whitespace(item[end - 1])) {
+            --end;
+        }
+
+        endpoints.pushBack(item.substr(start, end - start));
+    }
+
+    return endpoints;
+}
 
 int main(int argc, char **argv) {
     spdlog::set_pattern("[%H:%M:%S.%e] [%^%l%$] %v");
@@ -23,10 +55,10 @@ int main(int argc, char **argv) {
 
     cxxopts::Options options("QueryEngine", "Serves search queries over HTTP");
     options.add_options()
-        ("h,help", "Print help")
-        ("p,port", "Port to listen on", cxxopts::value<int>())
-        ("r,rootdirectory", "root directory",
-        cxxopts::value<std::string>()->default_value("."));
+    ("h,help", "Print help")
+    ("p,port", "Port to listen on", cxxopts::value<int>())
+    ("s,shards", "List of machines (host:port,...) to distribute searches across",cxxopts::value<std::string>()->default_value(""))
+    ("i,indexlocation", "Index Location", cxxopts::value<std::string>());
 
     auto result = options.parse(argc, argv);
     if (result["help"].as<bool>()) {
@@ -35,14 +67,21 @@ int main(int argc, char **argv) {
     }
 
     const auto port = result["port"].as<int>();
-    auto root_directory = Self::string(result["rootdirectory"].as<std::string>().c_str());
-    if (!root_directory.empty() && root_directory[root_directory.size() - 1] == '/') {
-        root_directory.popBack();
+
+    auto index_location_path = Self::string(result["indexlocation"].as<std::string>().c_str());
+    if(index_location_path.empty()) {
+        throw std::runtime_error("Index Location needed\n");
     }
 
-    index_locations = get_index_chunk_files(root_directory);
+    // TODO: Change get_index_chunk_files() implementation to take input from cxxopts
+    index_locations = get_index_chunk_files(index_location_path);
+    shard_endpoints =
+        parse_shard_endpoints(Self::string(result["shards"].as<std::string>().c_str()));
+    distributed_query_mode = !shard_endpoints.empty();
     SPDLOG_INFO("[main] startup configuration port={} rootdirectory={} chunks={}", port,
-                root_directory.cstr(), index_locations.size());
+                index_location_path.cstr(), index_locations.size());
+    SPDLOG_INFO("[main] distributed_query_mode={} shard_count={}", distributed_query_mode,
+                shard_endpoints.size());
 
     auto listen_socket = socket(AF_INET, SOCK_STREAM, 0);
     if (listen_socket < 0) {
@@ -58,13 +97,15 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    struct sockaddr_in listen_address {};
+    struct sockaddr_in listen_address{};
     listen_address.sin_family = AF_INET;
     listen_address.sin_port = htons(port);
     listen_address.sin_addr.s_addr = htonl(INADDR_ANY);
 
-    if (::bind(listen_socket, reinterpret_cast<sockaddr *>(&listen_address), sizeof(listen_address)) < 0) {
-        SPDLOG_ERROR("[main] bind() failed port={} errno={} err='{}'", port, errno, strerror(errno));
+    if (::bind(listen_socket, reinterpret_cast<sockaddr *>(&listen_address),
+               sizeof(listen_address)) < 0) {
+        SPDLOG_ERROR("[main] bind() failed port={} errno={} err='{}'", port, errno,
+                     strerror(errno));
         close(listen_socket);
         return 1;
     }
@@ -85,7 +126,7 @@ int main(int argc, char **argv) {
 
         auto *socket_arg = new int(talk_socket);
         pthread_t request_thread;
-        if (pthread_create(&request_thread, nullptr, handle_request, socket_arg) != 0) {
+        if (pthread_create(&request_thread, nullptr, handle_request_thread, socket_arg) != 0) {
             SPDLOG_ERROR("[main] pthread_create() failed for socket={} errno={} err='{}'",
                          talk_socket, errno, strerror(errno));
             close(talk_socket);
@@ -98,5 +139,3 @@ int main(int argc, char **argv) {
     close(listen_socket);
     return 0;
 }
-
-//TODO: do we need to handle query parameters in URL that limit num results. sort, filter, etc?

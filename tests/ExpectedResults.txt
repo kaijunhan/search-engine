@@ -1,0 +1,63 @@
+The following sitemaps were found.
+https://foo.x:50/y.xml
+http://zork.com/map.xml
+Checking URL = http://x.y/foo
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/foo/bar
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/foo
+Access allowed, crawl delay = 67
+Checking URL = http://s.y/foo
+Access allowed, crawl delay = 67
+Checking URL = http://s.y/foo
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/foo
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/foo/zebrak
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/foo/zebrark
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/zoork
+Access denied
+Checking URL = http://z.y/zork
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/fubar
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/fuzzbar
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/tmp
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/tmp/
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/tmp.html
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/tmp/a.html
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/tmp
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/tmp/
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/tmp.html
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/tmp/a.html
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/z/.html
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/a%2fb.html
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/a/.html
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/a..bx
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/a%2e.bx
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/%61%2e.bx
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/ffadsfasd
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/tessa
+Access allowed, crawl delay = 67
+Checking URL = http://x.y/tessalee
+Access denied
+Checking URL = http://x.y/tessalee/
+Access denied

@@ -2,6 +2,7 @@
 #include "../circular_buffer/circular_buffer.h"
 #include "../string_lib/StringLib.h"
 #include "disk_type.h"
+#include "spdlog/spdlog.h"
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
@@ -17,14 +18,13 @@
 /*
 Handles reading & writing to disk in ascending chunks
 */
-template <typename T, typename SizeType = uint16_t>
+template <typename T, typename SizeType = uint8_t>
     requires DiskData<T, SizeType> // has read, write, dataEncoding
 class DiskQueue {
   public:
     static constexpr uint32_t MAGIC_NUM = 0xDABEAB13;
     static constexpr auto FILEBLOCK_SIZE = 4096; // typical block size on linux in bytes
-    static constexpr auto DEFAULT_FILESIZE = 1024;
-
+    static constexpr auto DEFAULT_FILESIZE = 4096;
     /**
      * REQUIRES: path contains a valid folder structure (either empty, or previously init)
      */
@@ -35,7 +35,7 @@ class DiskQueue {
     DiskQueue(const DiskQueue &other) = delete;
     DiskQueue operator=(const DiskQueue &other) = delete;
 
-    void push(const T &data, bool reclaim_mmap = true);
+    bool push(const T &data, bool reclaim_mmap = true);
     T pop();
     size_t size() { return _size; }
     constexpr bool empty() { return _size == 0; };
@@ -130,7 +130,7 @@ class DiskQueue {
 
     inline Self::string getChunkFilename(const uint32_t global_chunk_num) const {
         char filename[32];
-        snprintf(filename, sizeof(filename), "chunk_%06u.dat", global_chunk_num);
+        snprintf(filename, sizeof(filename), "chunk_%07u.dat", global_chunk_num);
         return data_folder + "/" + Self::string(filename);
     }
 };
@@ -208,6 +208,16 @@ DiskQueue<T, SizeType>::DiskQueue(const Self::string &path, size_t num_blocks_pe
         return;
     }
 
+    if (metadata->num_created < metadata->num_deleted) {
+        SPDLOG_ERROR("corrupt metadata: num_created={} < num_deleted={}, reinitializing",
+                     metadata->num_created, metadata->num_deleted);
+        munmap(metadata, sizeof(ChunkMetadata));
+        metadata = nullptr;
+        std::remove(metadata_path.cstr());
+        initFromEmptyDir();
+        return;
+    }
+
     const auto curr_chunk_count = metadata->num_created - metadata->num_deleted;
     assert(curr_chunk_count > 0); // at least 1 file is present even if 0 elems
     const auto file_count = getDirectoryEntryCount(data_folder) - 1;
@@ -224,6 +234,14 @@ DiskQueue<T, SizeType>::DiskQueue(const Self::string &path, size_t num_blocks_pe
             // extra file is at the back — crashed after createFile but before num_created++
             deleteFile(metadata->num_created);
         }
+    } else if (file_count < curr_chunk_count) {
+        SPDLOG_WARN("DiskQueue: file_count={} != chunk_count={}, reinitializing", file_count,
+                    curr_chunk_count);
+        munmap(metadata, sizeof(ChunkMetadata));
+        metadata = nullptr;
+        std::remove(metadata_path.cstr());
+        initFromEmptyDir();
+        return;
     } else {
         assert(file_count == curr_chunk_count);
     }
@@ -260,7 +278,7 @@ DiskQueue<T, SizeType>::~DiskQueue() {
 
 template <typename T, typename SizeType>
     requires DiskData<T, SizeType>
-void DiskQueue<T, SizeType>::push(const T &data, bool reclaim_mmap) {
+bool DiskQueue<T, SizeType>::push(const T &data, bool reclaim_mmap) {
     assert(chunks.size() > 0);
     char *end_chunk = getOrInitRelativeChunk(chunks.size() - 1);
     auto *end_chunk_header = reinterpret_cast<SingleChunkMetadata *>(end_chunk);
@@ -269,7 +287,10 @@ void DiskQueue<T, SizeType>::push(const T &data, bool reclaim_mmap) {
     const uint32_t total = sizeof(SizeType) + static_cast<uint32_t>(size);
     const uint32_t end_offset = end_chunk_header->data.first();
 
-    if (end_offset + total + sizeof(SizeType) > FILESIZE) {
+    if (end_offset + total > FILESIZE) {
+        if (total > FILESIZE - sizeof(SingleChunkMetadata)) {
+            return false; // record too large for any chunk
+        }
         createFile(metadata->num_created);
         metadata->num_created++; // committing write, without this the newly created last chunk may
                                  // get deleted
@@ -280,11 +301,14 @@ void DiskQueue<T, SizeType>::push(const T &data, bool reclaim_mmap) {
         return push(data);
     }
     memcpy(end_chunk + end_offset, &size, sizeof(SizeType));
-    data.write(end_chunk + end_offset + sizeof(SizeType), end_chunk + FILESIZE);
+    const auto start = end_chunk + end_offset + sizeof(SizeType);
+    assert(size == data.encodingSize());
+    data.write(start, start + size);
     ++_size;
 
     // committing write
     end_chunk_header->data.write(end_offset + total, end_chunk_header->data.second() + 1);
+    return true;
 }
 
 template <typename T, typename SizeType>

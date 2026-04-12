@@ -1,29 +1,29 @@
-#include "config.h"
+#include "index_config.h"
 #include "index_threads.h"
-
 #include <cassert>
 #include <chrono>
-#include <csignal>
 #include <cstdint>
 #include <cstdlib>
 #include <ctime>
-#include <iostream>
-#include <string>
-
 #include <cxxopts.hpp>
+#include <iostream>
 #include <pthread.h>
 #include <spdlog/spdlog.h>
+#include <string>
 
 using namespace std;
 using namespace Self;
 
+// ./index -r "../storage/working/crawler" -w "../storage/working" -n 100 -c 15
+
 /**
  * REQUIRES: read folder path and write folder path are specified and these folder paths do not have
- * trailing / EFFECTS: builds the index and writes it out onto disk RETURNS: exit code 0 for success
+ * trailing
+ * EFFECTS: builds the index and writes it out onto disk
+ * RETURNS: exit code 0 for success
  */
 
 int main(int argc, char *argv[]) {
-    signal(SIGPIPE, SIG_IGN);
     auto start = std::chrono::steady_clock::now();
     std::srand(std::time(0));
 
@@ -44,43 +44,48 @@ int main(int argc, char *argv[]) {
     }
 
     const auto read_folder = result["read"].as<std::string>();
-    const auto write_arg = result["write"].as<std::string>();
+    const auto write_folder = result["write"].as<std::string>();
 
-    // assert that the read and write folders do not
+    // assert that the read and write folders do not have trailing '/'
     assert(!read_folder.empty() && read_folder.back() != '/');
-    assert(!write_arg.empty() && write_arg.back() != '/');
+    assert(!write_folder.empty() && write_folder.back() != '/');
+    assert(read_folder != write_folder);
 
-    const auto write_folder = write_arg + index_subfolder;
+    if (read_folder == write_folder) {
+        throw std::runtime_error("[main] read_folder filepath cannot be the same as write_folder. try again.");
+    }
+
     const auto num_links_per_chunk = result["number"].as<uint32_t>();
     const auto num_chunks = result["chunks"].as<uint16_t>();
 
     spdlog::set_pattern("[%H:%M:%S.%e] [%^%l%$] %v");
     spdlog::set_level(spdlog::level::debug);
 
+    // check read folder
+    if (!std::filesystem::is_directory(read_folder)) {
+        throw std::runtime_error("[main] Read folder does not exist: " + read_folder);
+    }
+
+    // check write folder
+    if (!std::filesystem::is_directory(write_folder)) {
+        if (mkdir(write_folder.c_str(), 0755) != 0) {
+            throw std::runtime_error(
+                ("Failed to create index folder: " + write_folder).c_str());
+        }
+    }
+
     // Handle rare case when we want a small index to test, we might create too many otherwise
     auto cfg = IndexConfig(num_links_per_chunk, num_chunks, read_folder, write_folder);
 
     SharedState state = {.checkpoint_manager = CheckpointManager(cfg),
-                         .active_readers = {num_reader_threads},
-                         .active_writers = {num_writer_threads},
-                         .mutex = {},
-                         .cv = {}};
+                         .active_threads = {num_index_threads}};
 
-    Self::LockGuard guard(state.mutex); // acquire mutex before initializing r/w threads
-
-    // Make reader threads for reading from disk queue and pushing into tiered_queues
-    pthread_t reader_threads[num_reader_threads];
-    for (int i = 0; i < num_reader_threads; ++i) {
-        auto *args = new ReaderThreadArgs(i, state);
-        pthread_create(reader_threads + i, NULL, CheckpointManager::readerThread, args);
-    }
-
-    // Make writer threads for pulling from tiered queues, building index chunk and then writing it
-    // out to the a file in the correct tier folder
-    pthread_t writer_threads[num_writer_threads];
-    for (int i = 0; i < num_writer_threads; ++i) {
-        auto *args = new WriterThreadArgs(i, state);
-        pthread_create(writer_threads + i, NULL, CheckpointManager::writerThread, args);
+    // Make indexer threads
+    SPDLOG_INFO("[main] spawning {} indexer threads", num_index_threads);
+    pthread_t index_threads[num_index_threads];
+    for (int i = 0; i < num_index_threads; ++i) {
+        auto *args = new ThreadArgs(i, state);
+        pthread_create(index_threads + i, NULL, CheckpointManager::indexThread, args);
     }
 
     /**
@@ -90,24 +95,20 @@ int main(int argc, char *argv[]) {
      */
     SPDLOG_INFO("[main] all threads spawned, entering wait loop");
 
-    // atomically release lock and go to sleep on cv
-    while (state.active_readers > 0 || state.active_writers > 0) {
-        state.cv.wait(state.mutex); // last writer will be the one to wake this up
+    uint8_t num_active = state.active_threads.load();
+    while (num_active > 0) {
+        state.active_threads.wait(num_active); // atomically checks num_active before going to sleep
+        num_active = state.active_threads.load();
     }
 
     //////// graceful shutdown /////////
 
     // Shutdown reader and writer threads
-    assert(state.active_readers == 0 && state.active_writers == 0);
+    assert(state.active_threads == 0);
 
-    for (int i = 0; i < num_reader_threads; ++i) {
-        pthread_join(reader_threads[i], NULL);
-        SPDLOG_INFO("[main] reader thread {} joined", i);
-    }
-
-    for (int i = 0; i < num_writer_threads; ++i) {
-        pthread_join(writer_threads[i], NULL);
-        SPDLOG_INFO("[main] writer thread {} joined", i);
+    for (int i = 0; i < num_index_threads; ++i) {
+        pthread_join(index_threads[i], NULL);
+        SPDLOG_INFO("[main] index thread {} joined", i);
     }
 
     // // save whatever extra work has been done so far
@@ -122,45 +123,3 @@ int main(int argc, char *argv[]) {
 
     return 0;
 }
-
-/**
-read_folder
-    num buckets x folders
-        file1
-        file2 - represents a collection of n pages
-        file3
-        ...
-
-write_folder
-    S_tier/
-        - metadata
-            - bloom0x.dat
-            - read_indices0x.dat
-            - bloom0x+1.dat
-            -read_indices0x+1.dat
-        0/
-            - anchor_text.dat
-            - dict.dat
-            - links.dat
-        1/
-        2/
-        3/
-    A_tier/
-
-data.getTier();
-reader thread - reading from a bucket - this is a mix of tiers - sending a parsedHtmlDataView
-8 readers -> send to respective tier queue -> 5 writers
-                ^ go to correct tier
-
-[S] <- ParsedHtmlDataView Object?
-[A] <-
-[B]
-[C]
-[D]
-
-mmap is thread-safe but theres races
-
-checkpoint manager is receiving this view
-you will have to send the link to its appropriate tier -
-writer thread
- */

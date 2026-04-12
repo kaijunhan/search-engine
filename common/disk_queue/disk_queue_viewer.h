@@ -13,7 +13,7 @@ DiskQueue is running on the file. It also operates on a per-file basis and not p
 #include <sys/stat.h>
 #include <unistd.h>
 
-template <typename T, typename SizeType = uint16_t>
+template <typename T, typename SizeType>
     requires DiskReadableData<T, SizeType>
 class DiskQueueViewer {
   public:
@@ -32,7 +32,7 @@ class DiskQueueViewer {
 
         data = static_cast<const char *>(mmap(nullptr, filesize, PROT_READ, MAP_SHARED, fd, 0));
         if (data == MAP_FAILED) {
-            throw std::runtime_error("Failed to mmap chunk file");
+            throw std::runtime_error(("Failed to mmap chunk file: " + chunk_path).cstr());
         }
 
         curr_offset = sizeof(SingleChunkMetadata);
@@ -73,7 +73,6 @@ class DiskQueueViewer {
 
         T result = T::read(start, start + entry_size);
         curr_offset += sizeof(SizeType) + entry_size;
-
         return result;
     }
 

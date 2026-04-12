@@ -91,10 +91,10 @@ IndexedLinkView LinksView::getUrl(uint32_t index) const {
     const auto entry_start = reinterpret_cast<const char *>(file_start + offsets[index]);
     const auto entry_end = reinterpret_cast<const char *>(file_start + offsets[index + 1]);
 
-    uint16_t size;
-    memcpy(&size, entry_start, sizeof(uint16_t));
+    uint8_t size;
+    memcpy(&size, entry_start, sizeof(uint8_t)); // FIXME:
 
-    const char *linkdata_start = entry_start + sizeof(uint16_t);
+    const char *linkdata_start = entry_start + sizeof(uint8_t);
     const char *linkdata_end   = linkdata_start + size;
 
     assert(linkdata_end <= entry_end);
@@ -102,12 +102,52 @@ IndexedLinkView LinksView::getUrl(uint32_t index) const {
     return IndexedLinkView(linkdata_start, linkdata_end);
 }
 
+///////////// AnchorView ////////////////////
+
+AnchorView::AnchorView(const Self::string& filepath) {
+    int fd = open(filepath.cstr(), O_RDONLY);
+    if (fd == -1) {
+        throw std::runtime_error(("Failed to open file: " + filepath + "\n").cstr());
+    }
+    struct stat st;
+    fstat(fd, &st);
+    filesize = st.st_size;
+
+    void *mapped_region = mmap(nullptr, filesize, PROT_READ, MAP_PRIVATE, fd, 0);
+    if (mapped_region == MAP_FAILED) {
+        throw std::runtime_error(("Failed to mmap file: " + filepath + "\n").cstr());
+    }
+    close(fd);
+    buffer = static_cast<char *>(mapped_region);
+
+    header = reinterpret_cast<const AnchorDictionaryDiskHeader *>(buffer);
+    end_doc_plv_start = reinterpret_cast<const uint8_t *>(buffer + sizeof(AnchorDictionaryDiskHeader));
+    inverted_index_blob = reinterpret_cast<const Self::GenericHashBlob *>(buffer + sizeof(AnchorDictionaryDiskHeader) + header->doc_end_posting_list_bytes);
+}
+
+AnchorView::~AnchorView() { munmap(reinterpret_cast<void *>(buffer), filesize); }
+
+std::optional<WordISR> AnchorView::openISR(const char *token) const {
+    if (!inverted_index_blob) {
+        return std::nullopt;
+    }
+    const Self::GenericSerialTuple *tuple = inverted_index_blob->Find(token);
+    if (!tuple) {
+        return std::nullopt;
+    }
+
+    return WordISR(reinterpret_cast<const uint8_t *>(tuple->ValueDataPtr()));
+}
+
+DocEndISR AnchorView::openDocEndISR() const { return DocEndISR(end_doc_plv_start, header->doc_end_posting_list_bytes); }
+
 ///////////// IndexChunkView ////////////////////
 IndexChunkView::IndexChunkView(const Self::string &dirpath){
     links = std::move(Self::UniquePtr<LinksView>::make(dirpath + "links.dat"));
-    links->getUrl(0);
     dictionary = std::move(Self::UniquePtr<DictionaryView>::make(dirpath + "dict.dat"));
+    anchor_dict = std::move(Self::UniquePtr<AnchorView>::make(dirpath + "anchor_dict.dat"));
 };
 
 const LinksView &IndexChunkView::getLinksView() const { return *links; }
 const DictionaryView &IndexChunkView::getDictionaryView() const { return *dictionary; }
+const AnchorView &IndexChunkView::getAnchorView() const { return *anchor_dict; }

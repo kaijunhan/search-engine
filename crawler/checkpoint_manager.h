@@ -4,9 +4,10 @@
 #include "StringLib.h"
 #include "config.h"
 #include "disk_queue.h"
-#include "html-parser/HtmlParser.h"
+#include "link_data.h"
 #include "lock.h"
 #include "parsed_html_data.h"
+#include "parsers/HtmlParser.h"
 #include "signals.h"
 #include "types.h"
 #include <arpa/inet.h>
@@ -15,7 +16,7 @@
 #include <dirent.h>
 #include <spdlog/spdlog.h>
 
-struct alignas(64) BucketWriters {
+struct alignas(L1CacheSize) BucketWriters {
     Self::Mutex mutex;
     DiskQueue<ParsedHTMLData, uint32_t> disk_writer;
     Bloomfilter bloom; // periodically write to disk
@@ -42,7 +43,8 @@ struct CheckpointManager {
     /**
      * @RETURNS: Action worker thread needs to take -> continue crawling, done, or done+signal
      */
-    WorkerAction addParsedPage(HtmlParser &&parser, DiscoveredLink &&discovered_link);
+    WorkerAction addParsedPage(HtmlParser &&parser, StoredLink &&discovered_link,
+                               uint32_t gzip_size);
 
     void save();
 
@@ -52,7 +54,7 @@ struct CheckpointManager {
     // this increases throughput and memory
     Self::UniquePtr<BucketWriters> disk_writers[num_disc_buckets];
 
-    alignas(64) std::atomic<uint32_t> num_links_crawled;
+    alignas(L1CacheSize) std::atomic<uint32_t> num_links_crawled;
 
     const Config &config;
 };

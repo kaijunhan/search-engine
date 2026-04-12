@@ -1,10 +1,11 @@
 /**
- * Tests for DiskQueueViewer<DiscoveredLink, uint16_t>
+ * Tests for DiskQueueViewer<DiscoveredLink, uint8_t>
  * Uses DiskQueue to write chunks, then DiskQueueViewer to read them
  */
 #include "cxxopts.hpp"
 #include "disk_queue.h"
 #include "disk_queue_viewer.h"
+#include "link_data.h"
 #include "types.h"
 #include <cassert>
 #include <dirent.h>
@@ -46,7 +47,7 @@ void initFolder(const string &folder) {
 // helper to get chunk path
 string chunkPath(const string &folder, uint32_t chunk_num) {
     char filename[32];
-    snprintf(filename, sizeof(filename), "chunk_%06u.dat", chunk_num);
+    snprintf(filename, sizeof(filename), "chunk_%07u.dat", chunk_num);
     return folder + "/" + filename;
 }
 
@@ -70,7 +71,7 @@ void testViewerBasic(const string &base) {
     }
 
     // read via viewer
-    DiskQueueViewer<DiscoveredLink, uint16_t> viewer(Self::string(chunkPath(folder, 0)));
+    DiskQueueViewer<DiscoveredLink, uint8_t> viewer(Self::string(chunkPath(folder, 0)));
     int idx = 0;
     while (!viewer.done()) {
         auto entry = viewer.getNext();
@@ -92,12 +93,12 @@ void testViewerEmpty(const string &base) {
     const string folder = base + "/viewer_empty";
     initFolder(folder);
 
-    // create empty queue (creates chunk_000000.dat with just header)
+    // create empty queue (creates chunk_0000000.dat with just header)
     {
         DiskQueue<DiscoveredLink> q(folder);
     }
 
-    DiskQueueViewer<DiscoveredLink, uint16_t> viewer(Self::string(chunkPath(folder, 0)));
+    DiskQueueViewer<DiscoveredLink, uint8_t> viewer(Self::string(chunkPath(folder, 0)));
     assert(viewer.done());
 
     auto entry = viewer.getNext();
@@ -112,7 +113,7 @@ void testViewerMultipleChunks(const string &base) {
 
     // compute entries per chunk
     DiscoveredLink sample{{1}, "https://x.com"};
-    const int entry_size = sizeof(uint16_t) + sample.encodingSize();
+    const int entry_size = sizeof(uint8_t) + sample.encodingSize();
     const int chunk_entries =
         (DiskQueue<DiscoveredLink>::FILEBLOCK_SIZE * DiskQueue<DiscoveredLink>::DEFAULT_FILESIZE -
          sizeof(SingleChunkMetadata)) /
@@ -139,7 +140,7 @@ void testViewerMultipleChunks(const string &base) {
             break;
         }
 
-        DiskQueueViewer<DiscoveredLink, uint16_t> viewer(path);
+        DiskQueueViewer<DiscoveredLink, uint8_t> viewer(path);
         while (!viewer.done()) {
             auto entry = viewer.getNext();
             assert(entry.has_value());
@@ -174,7 +175,7 @@ void testViewerDataIntegrity(const string &base) {
         }
     }
 
-    DiskQueueViewer<DiscoveredLink, uint16_t> viewer(Self::string(chunkPath(folder, 0)));
+    DiskQueueViewer<DiscoveredLink, uint8_t> viewer(Self::string(chunkPath(folder, 0)));
     int idx = 0;
     while (!viewer.done()) {
         auto entry = viewer.getNext();
@@ -203,8 +204,8 @@ void testViewerConcurrent(const string &base) {
     }
 
     // two viewers on the same chunk simultaneously
-    DiskQueueViewer<DiscoveredLink, uint16_t> v1(Self::string(chunkPath(folder, 0)));
-    DiskQueueViewer<DiscoveredLink, uint16_t> v2(Self::string(chunkPath(folder, 0)));
+    DiskQueueViewer<DiscoveredLink, uint8_t> v1(Self::string(chunkPath(folder, 0)));
+    DiskQueueViewer<DiscoveredLink, uint8_t> v2(Self::string(chunkPath(folder, 0)));
 
     // advance v1 by 5
     for (int i = 0; i < 5; ++i) {
@@ -244,7 +245,7 @@ void testViewerAfterQueuePop(const string &base) {
     }
 
     // viewer reads raw chunk file — sees all entries including popped ones
-    DiskQueueViewer<DiscoveredLink, uint16_t> viewer(Self::string(chunkPath(folder, 0)));
+    DiskQueueViewer<DiscoveredLink, uint8_t> viewer(Self::string(chunkPath(folder, 0)));
     int count = 0;
     while (!viewer.done()) {
         auto entry = viewer.getNext();

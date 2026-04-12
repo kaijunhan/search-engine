@@ -4,13 +4,21 @@
 #include "base_types.h"
 #include "index_types.h"
 #include "leaf_ISR.h"
+#include "link_data.h"
 #include "smart_ptr.h"
 #include "types.h"
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 
-class DictionaryView {
+class DictionaryViewWrapper {
+  public:
+    virtual std::optional<WordISR> openISR(const char *token) const = 0;
+    virtual DocEndISR openDocEndISR() const = 0;
+    virtual ~DictionaryViewWrapper() = default;
+};
+
+class DictionaryView : public DictionaryViewWrapper {
   public:
     DictionaryView(const Self::string &filepath);
 
@@ -18,18 +26,44 @@ class DictionaryView {
     EFFECT: creates an ISR for the given token, set to the first occurrence of the token in the
     index, if it exists. Returns nullopt if not found
     */
-    std::optional<WordISR> openISR(const char *token) const;
-    DocEndISR openDocEndISR() const;
+    std::optional<WordISR> openISR(const char *token) const override;
+    DocEndISR openDocEndISR() const override;
 
     // For the functions below: Used when determining the quality of a match between a query and a
     // document, we want to take into account the number of occurrences of the query in the
     // document. Used to decide which of the words in a query are more rare/important
     size_t getNumTokens();
     size_t getNumUniqueTokens();
-    ~DictionaryView();
+    ~DictionaryView() override;
 
   private:
     const DictionaryDiskHeader *header;
+    const uint8_t *end_doc_plv_start;
+    const Self::GenericHashBlob *inverted_index_blob;
+
+    friend class IndexChunkView;
+
+    char *buffer;
+    size_t filesize;
+};
+
+class AnchorView : public DictionaryViewWrapper{
+  public:
+    AnchorView(const Self::string &filepath);
+
+    /*
+    EFFECT: creates an ISR for the given token, set to the first occurrence of the token in the
+    index, if it exists. Returns nullopt if not found
+    */
+    std::optional<WordISR> openISR(const char *token) const override;
+    DocEndISR openDocEndISR() const override;
+
+    // size_t getNumTokens();
+    // size_t getNumUniqueTokens();
+    ~AnchorView() override;
+
+  private:
+    const AnchorDictionaryDiskHeader *header;
     const uint8_t *end_doc_plv_start;
     const Self::GenericHashBlob *inverted_index_blob;
 
@@ -48,7 +82,7 @@ class LinksView {
 
   private:
     char *file_start; // we keep file_start ptr and not link start since offsets are from
-                               // the start of the file
+                      // the start of the file
     uint32_t num_links;
     const Fileoffset *offsets;
 
@@ -66,6 +100,7 @@ class IndexChunkView {
     IndexChunkView(const Self::string &dirpath);
     const LinksView &getLinksView() const;
     const DictionaryView &getDictionaryView() const;
+    const AnchorView &getAnchorView() const;
     ~IndexChunkView() = default;
 
     IndexChunkView(IndexChunkView &&) = default;
@@ -78,4 +113,5 @@ class IndexChunkView {
   private:
     Self::UniquePtr<LinksView> links;
     Self::UniquePtr<DictionaryView> dictionary;
+    Self::UniquePtr<AnchorView> anchor_dict;
 };

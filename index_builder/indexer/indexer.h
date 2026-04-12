@@ -24,7 +24,7 @@ class IndexChunkWriter {
      * EFFECT: stores HTML of a link into our index
      * RETURNS: true if successfully inserted
      */
-    bool insert(ParsedHTMLDataView &&parsed_object);
+    bool insert(ParsedHTMLDataView &&parsed_object, IndexedLink& link_info);
 
     /**
      * Add this anchor text if from->to is not seen before
@@ -39,36 +39,42 @@ class IndexChunkWriter {
      */
     void write(const Self::string &folder);
 
-    void reset();
-
   private:
     struct AccumulatedLinkData {
         static inline const uint32_t expected_anchor_phrases_per_link = 16;
 
-        Self::HashTable<Self::string_view, uint32_t> anchor_phrases;
-        Self::vector<Self::string_view> title;
-        Self::vector<Self::string_view> description;
+        Self::HashTable<Self::string, uint32_t> anchor_phrases;
+        Self::vector<Self::string> title;
+        Self::vector<Self::string> description;
         StaticRankingData static_ranking;
 
         AccumulatedLinkData()
-            : anchor_phrases(
-                  [](const Self::string_view &a, const Self::string_view &b) { return a == b; },
-                  [](const Self::string_view &key) { return strHash(key); },
-                  expected_anchor_phrases_per_link),
+            : anchor_phrases([](const Self::string &a, const Self::string &b) { return a == b; },
+                             [](const Self::string &key) { return strHash(key); },
+                             expected_anchor_phrases_per_link),
               title(), description(), static_ranking() {}
     };
 
     std::size_t num_tokens;
     DocEndPostingList doc_ends;
-    Self::vector<Self::string_view> indexed_links;
-    // stores links -> accumulated data
-    Self::HashTable<Self::string_view, AccumulatedLinkData> accumulated_data;
+
+    // stores all the current links indexed in this chunk
+    Self::vector<Self::string>
+        indexed_links; // string_view will go out of scope if not careful
+
+    // stores <all links> -> accumulated data
+    Self::HashTable<Self::string, AccumulatedLinkData> accumulated_data;
+
     // stores the hash of the concatenated "<to>\0<from>" of any anchor text inserted -> prevent
     // duplication
-    Self::HashTable<uint64_t, bool> anchor_text_check;
-    // stores <page> : <num_incoming links>
+    Self::HashSet<uint64_t> anchor_text_check;
+
+    // stores <Link> : <num_incoming_links aka number of times we've seen this link being referred
+    // to in a document> this Link is not the same as indexed_links - we may or may not have indexed
+    // them in this chunk
     Self::HashTable<Self::string, uint32_t> num_links_to_page;
 
+    // stores <word> : vector<Post>
     Self::HashTable<Self::string, PostingList> inverted_word_index;
 
     // just to rep end_token in a string
@@ -112,6 +118,7 @@ class IndexChunkWriter {
     }
 
     /**
+     * REQUIRES: indexed_links to be a full URL 
      * NOTE: writeLinks is a committing write -> MAGIC will appear at the top and is written last
      *--- LINK FILE LAYOUT ---
      * uint32_t magic
