@@ -384,7 +384,11 @@ bool HttpHeaderParser::parse() {
         }
 
         if (key_lower == "content-length") {
-            content_length = (uint32_t)std::atoi(value.data());
+            uint32_t result = 0;
+            for (size_t j = 0; j < value.size() && value[j] >= '0' && value[j] <= '9'; ++j) {
+                result = result * 10 + (value[j] - '0');
+            }
+            content_length = result;
         } else if (key_lower == "transfer-encoding") {
             transfer_encoding = value;
         } else if (key_lower == "content-encoding") {
