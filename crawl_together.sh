@@ -30,7 +30,8 @@ echo "Building crawler (Release)..."
 mkdir -p "$BUILD_DIR"
 cd "$BUILD_DIR"
 cmake -DCMAKE_BUILD_TYPE=Release ..
-make -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu)"
+JOBS=$(nproc 2>/dev/null || sysctl -n hw.ncpu)
+make -j "$JOBS"
 
 # ── Launch the crawl ──────────────────────────────────────────
 ulimit -n $ULIMIT
