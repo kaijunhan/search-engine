@@ -32,6 +32,9 @@ IndexChunkWriter::IndexChunkWriter(uint32_t expected_num_links_per_chunk)
 IndexChunkWriter::~IndexChunkWriter() {}
 
 bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object, IndexedLink &link_info) {
+    // we use 0-index for doc_num
+    const DocumentNumber doc_num = static_cast<DocumentNumber>(indexed_links.size());
+    
     // creates a copy of link and pushes it into indexed_links vector
     indexed_links.pushBack(
         parsed_object.data.getLink()); // uses full url since writeLinks expects full URL
@@ -39,9 +42,6 @@ bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object, IndexedLink &l
 
     // get the number of words
     const auto num_words = parsed_object.titleWords.size() + parsed_object.words.size();
-
-    // we use 0-index for doc_num
-    const DocumentNumber doc_num = static_cast<DocumentNumber>(indexed_links.size());
 
     // to count num unique within this doc
     const auto keys_before = inverted_word_index.GetUniqueKeys();

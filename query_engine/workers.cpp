@@ -29,9 +29,9 @@ LocalRankedResults execute_local_query(const Self::string &query) {
         pthread_join(threads[i], nullptr);
     }
 
-    SPDLOG_INFO("[execute_local_query] local workers joined, sleeping for {} seconds to let ranker finish up",
-                TIMELIMIT);
-    sleep(TIMELIMIT);
+    // SPDLOG_INFO("[execute_local_query] local workers joined, sleeping for {} seconds to let ranker finish up",
+    //             TIMELIMIT);
+    // sleep(TIMELIMIT);
 
     local.total_matches = request_state.total_matches;
     local.ranked_results = request_state.ranker->get_results();

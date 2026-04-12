@@ -11,7 +11,9 @@
 #include <cassert>
 #include <optional>
 #include "ranker.h"
+#include "hashset.h"
 #include <chrono>
+#include "Common.h"
 
 class ConstraintSolver {
   public:
@@ -22,10 +24,11 @@ class ConstraintSolver {
     size_t getTime() {return time;}
     
   private:
-    // Input: DocBoundaries object to be overwritten
     // Modifies: changes internal state to point to next doc
     // Returns: returns current doc if it exists (before internal state was changed)
     Self::UniquePtr<PageObject> getNextDocument();
+
+    void collectMatches(const MatchType mt);
 
     bool isValid() { return valid; }
 
@@ -36,11 +39,18 @@ class ConstraintSolver {
     
     Self::UniquePtr<ISR> root;
     Self::UniquePtr<DocEndISR> docEndISR;
+    Self::UniquePtr<DocEndISR> docEndISR_anchor;
     Self::SharedPtr<IndexChunkView> index_view;
 
     Self::SharedPtr<QueryRanker> ranker;
     size_t local_match_count;
     double time; // in milliseconds
+
+    MatchType match_type;
+
+    Self::UniquePtr<Self::HashSet<DocumentNumber>> found_docs;
+
+    Self::UniquePtr<Constraint> ast;
 
     // Updates internal state (valid and doc info) to match state of root isr
     void setCurrentDocument();
