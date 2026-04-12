@@ -38,6 +38,11 @@ struct PeerConnection {
     uint32_t ip;
     Self::HashSet<uint16_t> retry_ports;
     Self::HashSet<int> idle_fds;
+    std::chrono::steady_clock::time_point next_retry;
+    int backoff_ms = initial_backoff_ms;
+
+    static constexpr auto initial_backoff_ms = 100;
+    static constexpr auto max_backoff_ms = 30000;
 };
 
 struct PeerInfo {

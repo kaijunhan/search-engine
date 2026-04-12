@@ -41,7 +41,7 @@ IPCWorker::IPCWorker(int machine_id, const Self::vector<PeerInfo> &peers, Select
         fcntl(lfd, F_SETFL, O_NONBLOCK);
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
-        addr.sin_addr.s_addr = peers[machine_id].ip;
+        addr.sin_addr.s_addr = INADDR_ANY; // addr.sin_addr.s_addr = peers[machine_id].ip;
         addr.sin_port = htons(port);
         SPDLOG_DEBUG("[IPCWorker] listening on port: {}", port);
         if (::bind(lfd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) < 0) {
@@ -65,7 +65,10 @@ IPCWorker::IPCWorker(int machine_id, const Self::vector<PeerInfo> &peers, Select
                 (port_end - port_start) * 1.5),
             .idle_fds = Self::HashSet<int>([](const int a, const int b) { return a == b; },
                                            [](const int k) { return static_cast<uint64_t>(k); },
-                                           (port_end - port_start) * 1.5)};
+                                           (port_end - port_start) * 1.5),
+            .next_retry = std::chrono::steady_clock::time_point{},
+            .backoff_ms = PeerConnection::initial_backoff_ms,
+        };
         if (i != machine_id) {
             int port_start = peers[i].port_range.first;
             int port_end = peers[i].port_range.second;
@@ -224,12 +227,25 @@ void IPCWorker::onError(int fd) {
 }
 
 void IPCWorker::onIdle() {
-    // try to connect all ports to each peer
+    const auto now = std::chrono::steady_clock::now();
+
+    // try to connect all ports to each peer (with backoff)
     for (int i = 0; i < peer_connections.size(); ++i) {
-        if (peer_connections[i].retry_ports.size() > 0) {
-            tryConnect(i);
+        auto &peer = peer_connections[i];
+        if (peer.retry_ports.size() == 0) {
+            continue;
         }
+        if (now < peer.next_retry) {
+            continue;
+        }
+
+        tryConnect(i);
+
+        int jitter = rand() % (peer.backoff_ms / 4 + 1);
+        peer.next_retry = now + std::chrono::milliseconds(peer.backoff_ms + jitter);
+        peer.backoff_ms = std::min(peer.backoff_ms * 2, PeerConnection::max_backoff_ms);
     }
+
     // for any connected, we rearm them
     for (int i = 0; i < peer_connections.size(); ++i) {
         if (i == machine_id || selection_queues.remoteBucketSize(i) == 0) {
@@ -303,17 +319,17 @@ void IPCWorker::tryConnect(int index) {
         }
         fcntl(fd, F_SETFL, O_NONBLOCK);
 
-        // bind source IP to our own loopback address
-        sockaddr_in local_addr{};
-        local_addr.sin_family = AF_INET;
-        local_addr.sin_addr.s_addr = peer_connections[machine_id].ip;
-        local_addr.sin_port = 0;
-        if (::bind(fd, reinterpret_cast<sockaddr *>(&local_addr), sizeof(local_addr)) < 0) {
-            SPDLOG_WARN("[IPCWorker] bind source IP failed for peer {}: {}", index,
-                        strerror(errno));
-            ::close(fd);
-            continue;
-        }
+        // // bind source IP to our own loopback address
+        // sockaddr_in local_addr{};
+        // local_addr.sin_family = AF_INET;
+        // local_addr.sin_addr.s_addr = peer_connections[machine_id].ip;
+        // local_addr.sin_port = 0;
+        // if (::bind(fd, reinterpret_cast<sockaddr *>(&local_addr), sizeof(local_addr)) < 0) {
+        //     SPDLOG_WARN("[IPCWorker] bind source IP failed for peer {}: {}", index,
+        //                 strerror(errno));
+        //     ::close(fd);
+        //     continue;
+        // }
 
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
@@ -425,6 +441,12 @@ bool IPCWorker::finishConnect(int fd) {
         SPDLOG_WARN("[IPCWorker] connect failed for fd={}: {}", fd, strerror(so_error));
         drop(fd);
         return false;
+    }
+    auto *entry = outbound_connections.Find(fd);
+    if (entry) {
+        int peer_idx = entry->value->peer_num;
+        peer_connections[peer_idx].backoff_ms = PeerConnection::initial_backoff_ms;
+        peer_connections[peer_idx].next_retry = std::chrono::steady_clock::time_point{};
     }
     return true;
 }
