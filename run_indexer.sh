@@ -70,4 +70,4 @@ if [ "$FORCE_DELETE" -eq 1 ]; then
     rm -rf "$WRITE_PATH"
 fi
 
-nohup bash -c './index -r "'"$READ_PATH"'" -w "'"$WRITE_PATH"'" -n "'"$LINKS_PER_CHUNK"'" -c "'"$NUM_CHUNKS"'" > "'"$DISK_PATH"'/index_output.txt" 2>&1 && echo "Size: $(du -sh "'"$WRITE_PATH"'" | cut -f1)" >> "'"$DISK_PATH"'/index_output.txt"' &
+nohup bash -c './index -r "'"$READ_PATH"'" -w "'"$WRITE_PATH"'" -n "'"$LINKS_PER_CHUNK"'" -c "'"$NUM_CHUNKS"'" > "'"$DISK_PATH"'/index_output.txt" 2>&1 && bash "'"$SCRIPT_DIR"'/stat_all.sh" "'"$WRITE_PATH"'" >> "'"$DISK_PATH"'/index_output.txt"' &
