@@ -4,16 +4,16 @@ set -euo pipefail
 # ── Configuration ──────────────────────────────────────────────
 FOLDER_NAME="data1"
 SUBFOLDER_NAME="subdata"
-read -p "Enter machine number [0-5]: " MACHINE_NUM
+read -p "Enter machine number [eg. 0-5]: " MACHINE_NUM
 if [[ -z "$MACHINE_NUM" ]]; then
     echo "Error: Machine number is required."
     exit 1
 fi
 
-read -p "Enter ulimit [eg. 170000]: " ULIMIT
+read -p "Enter ulimit [default: 170000]: " ULIMIT
 ULIMIT=${ULIMIT:-170000}
 
-read -p "Enter crawl number [eg. 50000000]: " CRAWL_NUMBER
+read -p "Enter crawl number [default: 50000000]: " CRAWL_NUMBER
 CRAWL_NUMBER=${CRAWL_NUMBER:-50000000}
 
 read -p "Enter disk name [eg. sdb]: " DISK_NAME
