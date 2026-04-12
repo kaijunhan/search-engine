@@ -10,26 +10,34 @@ bool CalculateScore::operator()(const Self::UniquePtr<RankedDocument> &page1,
 void QueryRanker::populate() {
 
     while (!is_dead) {
-        Self::LockGuard guard(buffer_mutex);
+        Self::LockGuard guard(mutex);
 
         while (!buffer.size()) {
-            buffer_cv.wait(buffer_mutex);
-            if (is_dead) { // all threads that are sleeping and waiting should exit if ranker no
-                           // longer live
+            buffer_cv.wait(mutex);
+            if (is_dead || num_constraint_solvers_working == 0) {
+                // all threads that are sleeping and waiting should exit if ranker no longer live
                 return;
             }
         }
 
-        Self::UniquePtr<PageObject> matched_page = std::move(buffer.pull());
+        ++num_currently_computing_score;
 
+        Self::UniquePtr<PageObject> matched_page = std::move(buffer.pull());
+        guard.unlock();
+
+        // Don't want to hold mutex while doing ranking calculations
         Self::UniquePtr<RankedDocument> result = Self::UniquePtr<RankedDocument>::make(
             matched_page->get_link_data().link, matched_page->calculate_score(flattened_query),
             std::move(matched_page));
-        pq.push(std::move(result));
 
+        Self::LockGuard pq_guard(mutex);
+        pq.push(std::move(result));
         if (pq.size() > ranker_size) {
             pq.pop(); // this will maintain a pq of size ranker_size
         }
+
+        --num_currently_computing_score;
+        done_cv.broadcast();
     }
 }
 
@@ -41,8 +49,8 @@ void *populate_helper(void *arg) {
     return nullptr;
 }
 
-QueryRanker::QueryRanker(const Self::string &query, uint16_t pool_size, uint16_t num_results)
-    : is_dead(false), threads(pool_size), ranker_size(num_results) {
+QueryRanker::QueryRanker(const Self::string &query, size_t num_constraint_solvers, uint16_t pool_size, uint16_t num_results)
+    : is_dead(false), threads(pool_size), ranker_size(num_results), num_constraint_solvers_working(num_constraint_solvers), num_currently_computing_score(0) {
 
     TokenStream stream(query);
     Self::string token;
@@ -71,25 +79,59 @@ QueryRanker::QueryRanker(const Self::string &query, uint16_t pool_size, uint16_t
 }
 
 void QueryRanker::push_page(Self::UniquePtr<PageObject> &&page_ptr) {
-    if (!is_dead) {
-        buffer_mutex.lock();
-        buffer.emplace(std::move(page_ptr));
-        buffer_mutex.unlock();
-        buffer_cv.signal();
+    Self::LockGuard guard(mutex);
+    if (is_dead) {
+        return;
     }
+    buffer.emplace(std::move(page_ptr));
+    buffer_cv.signal();
 }
 
 Self::vector<Self::UniquePtr<RankedDocument>> QueryRanker::get_results() {
-
     Self::vector<Self::UniquePtr<RankedDocument>> results;
-    Self::LockGuard guard(buffer_mutex);
 
-    is_dead = true;
+    Self::LockGuard guard(mutex);
     buffer_cv.broadcast();
+    done_cv.broadcast();
 
     while (pq.size() > 0) {
         results.emplaceBack(std::move(pq.pop()));
     }
 
     return results;
+}
+
+bool QueryRanker::alive() const{
+    return !is_dead;
+}
+
+void QueryRanker::dec_num_solvers(){
+    if (--num_constraint_solvers_working == 0) {
+        Self::LockGuard guard(mutex);
+        buffer_cv.broadcast();
+        done_cv.broadcast();
+    }
+}
+
+void QueryRanker::start_timer(){
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(TIMELIMIT);
+
+    {
+        Self::LockGuard guard(mutex);
+        while (num_constraint_solvers_working > 0 || buffer.size() || num_currently_computing_score > 0) {
+            auto now = std::chrono::steady_clock::now();
+            auto remaining_ms = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+
+            if (remaining_ms <= 0 || !done_cv.wait_for(mutex, static_cast<int>(remaining_ms))){ // False means timed out
+                break;
+            }
+        }
+        
+        is_dead = true;
+        buffer_cv.broadcast();
+    }
+
+    for (uint16_t i = 0; i < threads.size(); ++i) {
+        pthread_join(threads[i], nullptr);
+    }
 }

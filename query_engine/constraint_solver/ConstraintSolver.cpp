@@ -64,18 +64,21 @@ ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string
 
     if (!ast) {
         std::cerr << "Unable to create syntax tree for `" << query << "`." << std::endl;
+        ranker->dec_num_solvers();
         return;
     }
 
     const DictionaryView &dict = index_view->getDictionaryView();
     if (!(docEndISR = UniquePtr<DocEndISR>::make(dict.openDocEndISR()))) {
         std::cerr << "Unable to create end doc isr." << std::endl;
+        ranker->dec_num_solvers();
         return;
     }
 
     const AnchorView &anchor_dict = index_view->getAnchorView();
     if (!(docEndISR_anchor = UniquePtr<DocEndISR>::make(anchor_dict.openDocEndISR()))) {
         std::cerr << "Unable to create anchor end doc isr." << std::endl;
+        ranker->dec_num_solvers();
         return;
     }
 
@@ -84,6 +87,8 @@ ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string
     // collectMatches(MatchType::URL);
     collectMatches(MatchType::BODY);
 
+    ranker->dec_num_solvers();
+
     auto end = std::chrono::high_resolution_clock::now();
     auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
     time = (double)elapsed.count() * 1.0e-3;
@@ -91,7 +96,7 @@ ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string
 
 Self::UniquePtr<PageObject> ConstraintSolver::getNextDocument() {
     while (true){
-        if (!valid) {
+        if (!valid || !ranker->alive()) {
             return Self::UniquePtr<PageObject>();
         }
 
