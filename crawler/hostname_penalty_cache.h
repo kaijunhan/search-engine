@@ -33,4 +33,6 @@ struct HostnamePenaltyCache {
     void forceRefresh(const Self::string_view host) {
         cache.insert(Entry(host, max_links_per_host_per_entry));
     }
+
+    void updateLimit(size_t new_limit) { cache.updateLimit(new_limit); }
 };

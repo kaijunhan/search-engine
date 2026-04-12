@@ -16,7 +16,7 @@ concept HostCacheValue = requires(T v) {
 template <HostCacheValue T>
 class LRUCache {
   public:
-    static constexpr auto max_cache_size = num_epoll_threads * max_in_flight_epoll * 4;
+    static constexpr auto max_cache_size = num_epoll_threads * max_in_flight_epoll;
     static constexpr auto load_factor = 1.5;
 
     struct Node {
@@ -48,6 +48,13 @@ class LRUCache {
     void insert(const T &data) {
         T copy = data;
         insert(std::move(copy));
+    }
+
+    void updateLimit(size_t new_size) {
+        max_size = new_size;
+        while (curr_size > max_size) {
+            evictLRU();
+        }
     }
 
     void insert(T &&data) {
@@ -114,7 +121,7 @@ class LRUCache {
   private:
     Self::HashTable<Self::string_view, Node *> table;
     size_t curr_size;
-    const size_t max_size;
+    size_t max_size;
 
     Node *head = nullptr;
     Node *tail = nullptr;
