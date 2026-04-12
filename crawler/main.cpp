@@ -107,7 +107,8 @@ int main(int argc, char *argv[]) {
             config.total_num_links / (1 - expected_link_rejection_rate), bloom_filter_fp_rate),
         .checkpoint_manager = {config.working_folder, config},
         .result_queues = EPollCrawlResultQueues(),
-        .host_penalty_cache = HostnamePenaltyCache(LRUCache<HostnamePenaltyCache::Entry>::max_cache_size / ),
+        .host_penalty_cache = HostnamePenaltyCache(
+            LRUCache<HostnamePenaltyCache::Entry>::max_cache_size / total_num_machines),
         .banned_domain_list = parseBanListFile(banned_list),
     };
 
