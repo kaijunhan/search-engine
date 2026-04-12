@@ -124,9 +124,14 @@ void *workerThread(void *arg) {
                     shared.frontier_store.insert(link_data, tier);
                     new_links++;
                 }
-                SPDLOG_INFO("[thread {}] potential new_links={} discarded={} dropped={} "
-                            "bloom_hits={} remote={}",
-                            tid, new_links, discarded, dropped, bloom_hits, remote_links);
+                static thread_local size_t potential_links_count = 0;
+                potential_links_count++;
+                if (potential_links_count % 1000 == 0) {
+                    potential_links_count = 0;
+                    SPDLOG_INFO("[thread {}] potential new_links={} discarded={} dropped={} "
+                                "bloom_hits={} remote={}",
+                                tid, new_links, discarded, dropped, bloom_hits, remote_links);
+                }
             };
 
             if (curr.con_type == ContentType::XML) {
@@ -145,12 +150,22 @@ void *workerThread(void *arg) {
             assert(curr.con_type == ContentType::HTML);
             HtmlParser parser(curr.content);
             if (!parser.valid || parser.min_shingles_hash == 0) [[unlikely]] {
-                SPDLOG_INFO("[thread {}] rejected html [{}]", tid, curr.link.link.cstr());
+                static thread_local size_t rejected_html_count = 0;
+                rejected_html_count++;
+                if (rejected_html_count % 1000 == 0) {
+                    rejected_html_count = 0;
+                    SPDLOG_INFO("[thread {}] rejected html [{}]", tid, curr.link.link.cstr());
+                }
                 continue;
             }
 
-            SPDLOG_INFO("[thread {}] parsed {} links from html [{}]", tid, parser.links.size(),
-                        curr.link.link.cstr());
+            static thread_local size_t parsed_links_count = 0;
+            parsed_links_count++;
+            if (parsed_links_count % 1000 == 0) {
+                parsed_links_count = 0;
+                SPDLOG_INFO("[thread {}] parsed {} links from html [{}]", tid, parser.links.size(),
+                            curr.link.link.cstr());
+            }
             processLinksToFrontier(parser.links, curr.link.data.dist_from_seed);
             bool has_robots = false;
             bool has_sitemaps = false;
@@ -233,8 +248,13 @@ void *ipcWorkerThread(void *arg) {
                     }
                     shared.frontier_bloom_filter.insert(link.link);
                 }
-                SPDLOG_INFO("[IPC worker thread {}] inserting link [{}] into frontier_store", tid,
-                            link.link.data());
+                static thread_local size_t ipc_insert_count = 0;
+                ipc_insert_count++;
+                if (ipc_insert_count % 1000 == 0) {
+                    ipc_insert_count = 0;
+                    SPDLOG_INFO("[IPC worker thread {}] inserting link [{}] into frontier_store", tid,
+                                link.link.data());
+                }
                 shared.frontier_store.insert(link);
             }
         }

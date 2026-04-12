@@ -157,7 +157,7 @@ inline Self::HashSet<Self::string> parseBanListFile(const Self::string &file) {
         if (entry.empty()) {
             continue;
         }
-        SPDLOG_INFO("[main] added {} to banned domains", entry.cstr());
+        SPDLOG_DEBUG("[main] added {} to banned domains", entry.cstr());
         ban_list.insert(entry);
         count++;
     }

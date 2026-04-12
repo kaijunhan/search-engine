@@ -1,4 +1,4 @@
-#!/bin/bash
+bash#!/bin/bash
 
 if [ $# -ne 1 ]; then
   echo "Usage: $0 <output_file>"
@@ -13,22 +13,12 @@ if [ ! -f "$OUTFILE" ]; then
 fi
 
 echo -n "start time: "; head -1 "$OUTFILE" | grep -o '\[[0-9]\{2\}:[0-9]\{2\}:[0-9]\{2\}\.[0-9]\{3\}\]'
-echo -n "robots.txt fetched: "; grep -c "robots.txt fetched" "$OUTFILE"
-echo -n "page fetched: "; grep -c "page fetched" "$OUTFILE"
-echo -n "connections reused: "; grep -c "reused" "$OUTFILE"
-echo -n "parsed: "; grep -c "links from html" "$OUTFILE"
-echo -n "rejected html: "; grep -c "rejected html" "$OUTFILE"
-echo -n "rate limited: "; grep -c "rate limited" "$OUTFILE"
-echo -n "result queue: "; grep -c "result queue full" "$OUTFILE"
-echo -n "remote inserts: "; grep -c "IPC worker thread" "$OUTFILE"
+echo -n "robots.txt fetched: "; echo $(( $(grep -c "robots.txt fetched" "$OUTFILE") * 1000 ))
+echo -n "page fetched: "; echo $(( $(grep -c "page fetched" "$OUTFILE") * 1000 ))
+echo -n "parsed: "; echo $(( $(grep -c "links from html" "$OUTFILE") * 1000 ))
+echo -n "rejected html: "; echo $(( $(grep -c "rejected html" "$OUTFILE") * 1000 ))
+echo -n "rate limited: "; echo $(( $(grep -c "rate limited" "$OUTFILE") * 1000 ))
+echo -n "result queue (drain): "; echo $(( $(grep -c "result queue full (drainPending)" "$OUTFILE") * 1000 ))
+echo -n "result queue (push): "; echo $(( $(grep -c "result queue full (pushResult)" "$OUTFILE") * 1000 ))
+echo -n "remote inserts: "; echo $(( $(grep -c "IPC worker thread" "$OUTFILE") * 1000 ))
 grep "total links" "$OUTFILE" | tail -1
-
-for i in {0..23}; do
-  echo -n "epoll tid=$i: "
-  grep -c "\[EpollCrawler\]\[tid=$i\]" "$OUTFILE"
-done
-
-for i in {0..4}; do
-  echo -n "tid=$i: "
-  grep -c "\[thread $i\]" "$OUTFILE"
-done

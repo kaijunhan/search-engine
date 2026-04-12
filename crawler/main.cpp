@@ -114,7 +114,7 @@ int main(int argc, char *argv[]) {
     };
 
     SharedEpollState epoll_state = {
-        .connection_cache = ConnectionCache(LRUCache<ConnectionCache::Entry>::max_cache_size * 16),
+        .connection_cache = ConnectionCache(131072),
         .dns_cache = DNSCache(LRUCache<ConnectionCache::Entry>::max_cache_size * 16),
         .robots_cache = RobotsCache(LRUCache<ConnectionCache::Entry>::max_cache_size * 16),
     };
