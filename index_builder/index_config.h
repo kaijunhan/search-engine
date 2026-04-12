@@ -5,7 +5,7 @@
 #include <spdlog/spdlog.h>
 #include <sys/stat.h>
 
-constexpr auto num_index_threads = 5;
+constexpr auto num_index_threads = 8;
 constexpr double force_save_percentage =
     0.5;                             // chunk must be at least half full in order to force save
 constexpr auto bloom_size = 1280000; // TODO: not fixed constant -> some scalar of num_indexed

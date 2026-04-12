@@ -70,7 +70,7 @@ int main(int argc, char *argv[]) {
     if (!std::filesystem::is_directory(write_folder)) {
         if (mkdir(write_folder.c_str(), 0755) != 0) {
             throw std::runtime_error(
-                ("Failed to create index subfolder folder: " + write_folder).c_str());
+                ("Failed to create index folder: " + write_folder).c_str());
         }
     }
 

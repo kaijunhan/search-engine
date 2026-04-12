@@ -44,6 +44,28 @@ namespace Self {
         CV(CV &&) { pthread_cond_init(&cv, NULL); }
         CV &operator=(CV &&) = delete;
 
+        inline bool wait_for(Mutex &mut, int timeout_ms) {
+          timespec ts;
+          clock_gettime(CLOCK_REALTIME, &ts);
+
+          // Converts time in ms to (seconds, extra nanoseconds)
+          ts.tv_sec += timeout_ms / 1000;
+          ts.tv_nsec += (timeout_ms % 1000) * 1000000LL;
+          if (ts.tv_nsec >= 1000000000LL) {
+              // Necessary because tv_nsec already has a value and tv_nsec must be < 1 billion
+              ts.tv_sec += 1;
+              ts.tv_nsec -= 1000000000LL;
+          }
+
+          int rc = pthread_cond_timedwait(&cv, &mut.m, &ts);
+
+          if (rc == 0) {
+            // Woke by signal/broadcast
+            return true;
+          }
+          return false;
+        }
+
       private:
         pthread_cond_t cv;
     };

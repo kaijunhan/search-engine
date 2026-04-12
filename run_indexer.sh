@@ -2,10 +2,11 @@
 
 set -e
 
-READ_PATH="../storage/working/crawler"
-WRITE_PATH="../storage/working/index"
-LINKS_PER_CHUNK=100
-NUM_CHUNKS=15
+DISK_PATH="/mnt/data1/subdata"
+READ_PATH="$DISK_PATH/crawler"
+WRITE_PATH="$DISK_PATH/index"
+LINKS_PER_CHUNK=30000
+NUM_CHUNKS=500
 
 FORCE_DELETE=0
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -69,6 +70,4 @@ if [ "$FORCE_DELETE" -eq 1 ]; then
     rm -rf "$WRITE_PATH"
 fi
 
-./index -r "$READ_PATH" -w "$WRITE_PATH" -n "$LINKS_PER_CHUNK" -c "$NUM_CHUNKS" 
-
-echo "Size of disk allocated (not the same as actual size) for index folder at $WRITE_PATH: $(du -sh "$WRITE_PATH" | cut -f1)"
+nohup bash -c './index -r "'"$READ_PATH"'" -w "'"$WRITE_PATH"'" -n "'"$LINKS_PER_CHUNK"'" -c "'"$NUM_CHUNKS"'" > "'"$DISK_PATH"'/index_output.txt" 2>&1 && echo "Size: $(du -sh "'"$WRITE_PATH"'" | cut -f1)" >> "'"$DISK_PATH"'/index_output.txt"' &

@@ -16,22 +16,27 @@ LocalRankedResults execute_local_query(const Self::string &query) {
     SharedState request_state;
     request_state.query = &query;
     request_state.chunk_paths = &index_locations;
-    request_state.ranker = Self::SharedPtr<QueryRanker>::make(query);
+    request_state.ranker = Self::SharedPtr<QueryRanker>::make(query, index_locations.size());
 
     constexpr size_t max_worker_threads = 8;
     const auto worker_count = std::min(max_worker_threads, index_locations.size());
     Self::vector<pthread_t> threads(worker_count);
 
+    auto start = std::chrono::high_resolution_clock::now();
+
     for (size_t i = 0; i < worker_count; ++i) {
         pthread_create(&threads[i], nullptr, worker_thread, &request_state);
     }
+
+    request_state.ranker->start_timer();
+
     for (size_t i = 0; i < worker_count; ++i) {
         pthread_join(threads[i], nullptr);
     }
 
-    // SPDLOG_INFO("[execute_local_query] local workers joined, sleeping for {} seconds to let ranker finish up",
-    //             TIMELIMIT);
-    // sleep(TIMELIMIT);
+    auto end = std::chrono::high_resolution_clock::now();
+    auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(end - start);
+    SPDLOG_INFO("[execute_local_query] local workers joined after {}ms (time limit: {}ms)", elapsed.count(), TIMELIMIT*1000);
 
     local.total_matches = request_state.total_matches;
     local.ranked_results = request_state.ranker->get_results();
