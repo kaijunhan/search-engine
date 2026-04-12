@@ -10,8 +10,8 @@ if [[ -z "$MACHINE_NUM" ]]; then
     exit 1
 fi
 
-read -p "Enter ulimit [default: 170000]: " ULIMIT
-ULIMIT=${ULIMIT:-170000}
+read -p "Enter ulimit [default: 300000]: " ULIMIT
+ULIMIT=${ULIMIT:-300000}
 
 read -p "Enter crawl number [default: 50000000]: " CRAWL_NUMBER
 CRAWL_NUMBER=${CRAWL_NUMBER:-50000000}
