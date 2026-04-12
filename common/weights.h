@@ -1,8 +1,10 @@
 #pragma once
 #include "weight_parser.h"
+#include <cstdlib>
 // Weights for static scoring:
-
-inline WeightParser weight_parser("../storage/weights");
+inline const char *env_path = std::getenv("WEIGHTS_PATH");
+inline const char * weights_path = env_path ? env_path : "../storage/weights";
+inline WeightParser weight_parser(weights_path);
 
 // links
 const float URL_LENGTH_WEIGHT = weight_parser.weights["URL_LENGTH_WEIGHT"];

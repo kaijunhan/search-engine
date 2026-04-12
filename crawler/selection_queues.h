@@ -6,6 +6,8 @@
 #include "lock.h"
 #include "types.h"
 #include <cstdint>
+#include <cstring>
+#include <netinet/in.h>
 #include <optional>
 #include <sys/socket.h>
 
@@ -63,19 +65,21 @@ class SelectionQueues {
         return static_cast<uint32_t>(global_q / num_selection_queues) == machine_id;
     }
 
-    bool insertRemote(DiscoveredLink &&link) {
+    void insertRemote(DiscoveredLink &&link) {
         assert(link.getLinkTier() != LinkTierList::Valid_Count);
         if (link.getLinkTier() == LinkTierList::Discard) [[unlikely]] {
-            return false;
+            return;
         }
         const uint32_t global_q = strHash(link.getHostname()) % num_global_queues;
         const uint32_t target = static_cast<uint32_t>(global_q / num_selection_queues);
         Self::LockGuard guard(remote_buckets[target].mut);
         if (remote_buckets[target].queue.size() >= max_remote_selection_queue_size) {
-            return false;
+            guard.unlock();
+            Self::LockGuard remote_guard(store.remote_mutex);
+            store.remote_queue->push(link);
+            return;
         }
         remote_buckets[target].queue.push(std::move(link));
-        return true;
     }
 
     size_t remoteBucketSize(uint32_t target) {
@@ -83,13 +87,45 @@ class SelectionQueues {
         return remote_buckets[target].queue.size();
     }
 
-    uint8_t serializeOneRemoteLink(uint32_t target, char *buffer, const char *end) {
-        Self::LockGuard guard(remote_buckets[target].mut);
-        if (remote_buckets[target].queue.size() == 0) {
-            return 0; // nothing to serialize
+    void refillRemoteFromDisk() {
+        Self::LockGuard remote_guard(store.remote_mutex);
+        static constexpr size_t max_remote_amt = 4096;
+        size_t to_pull = std::min(store.remote_queue->size(), max_remote_amt);
+
+        for (size_t i = 0; i < to_pull; ++i) {
+            auto link = store.remote_queue->pop();
+            const uint32_t global_q = strHash(link.getHostname()) % num_global_queues;
+            const uint32_t target = global_q / num_selection_queues;
+
+            Self::LockGuard bucket_guard(remote_buckets[target].mut);
+            if (remote_buckets[target].queue.size() >= max_remote_selection_queue_size) {
+                bucket_guard.unlock();
+                store.remote_queue->push(link);
+                return; // stop; avoid pulling more we can't place
+            }
+            remote_buckets[target].queue.push(std::move(link));
         }
-        auto tmp = remote_buckets[target].queue.pull();
-        return tmp.write(buffer, end);
+    }
+
+    uint32_t serializeRemoteLinksBatch(uint32_t target, char *buffer, const char *end) {
+        Self::LockGuard guard(remote_buckets[target].mut);
+        uint32_t out_bytes = 0;
+        const auto start = buffer;
+        buffer += sizeof(uint32_t); // reserve for the batch size header
+        while (remote_buckets[target].queue.size() > 0) {
+            auto next = remote_buckets[target].queue[0].encodingSize();
+            if (buffer + next + sizeof(uint8_t) > end) {
+                break;
+            }
+            *buffer++ = next;
+            auto tmp = remote_buckets[target].queue.pull();
+            tmp.write(buffer, end);
+            buffer += next;
+            out_bytes += next + sizeof(uint8_t);
+        }
+        uint32_t out_bytes_n = htonl(out_bytes);
+        memcpy(start, &out_bytes_n, sizeof(uint32_t));
+        return out_bytes > 0 ? out_bytes + sizeof(uint32_t) : 0;
     }
 
     std::optional<DiscoveredLink> getNext() {

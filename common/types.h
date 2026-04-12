@@ -283,8 +283,8 @@ class ParsedUrl {
         for (; buf[index] != '\0' && buf[index] != '?'; ++index) {
         };
         path = Self::string_view(&buf[prev], index - prev);
-        if (index >= url_len) {
-            // no qeuries
+        if (buf[index] != '?') {
+            // no query string
             return true;
         }
         assert(buf[index] == '?');

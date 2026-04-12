@@ -1,9 +1,10 @@
+export WEIGHTS_PATH=../storage/weights
 #!/bin/bash
 
 set -e
 
 BUILD_DIR="build"
-NUMBER=20000
+NUMBER=200000
 
 usage() {
     echo "Usage: $0 [-r] [-d] [-m] [--number <n>]"
@@ -37,12 +38,12 @@ done
 BANNED=$(realpath "$BANNED")
 
 if [[ "$MULTI" == 1 ]]; then
-    FOLDER0="./storage/working0/"
-    FOLDER1="./storage/working1/"
-    FOLDER2="./storage/working2/"
-    FOLDER3="./storage/working3/"
-    FOLDER4="./storage/working4/"
-    FOLDER5="./storage/working5/"
+    FOLDER0="/mnt/test-498/working0/"
+    FOLDER1="/mnt/test-498/working1/"
+    FOLDER2="/mnt/test-498/working2/"
+    FOLDER3="/mnt/test-498/working3/"
+    FOLDER4="/mnt/test-498/working4/"
+    FOLDER5="/mnt/test-498/working5/"
     SEED0="./storage/seed_list0.txt"
     SEED1="./storage/seed_list1.txt"
     SEED2="./storage/seed_list2.txt"
@@ -118,12 +119,12 @@ make -j 4 crawl
 
 if [[ "$MULTI" == 1 ]]; then
     pids=()
-    ./crawl --folder "$FOLDER0" --seed "$SEED0" --number "$NUMBER" --machine 0 --hosts "$HOSTS0" --banned "$BANNED" > ../crawler_output0.txt 2>&1 & pids+=($!)
-    ./crawl --folder "$FOLDER1" --seed "$SEED1" --number "$NUMBER" --machine 1 --hosts "$HOSTS1" --banned "$BANNED" > ../crawler_output1.txt 2>&1 & pids+=($!)
-    ./crawl --folder "$FOLDER2" --seed "$SEED2" --number "$NUMBER" --machine 2 --hosts "$HOSTS2" --banned "$BANNED" > ../crawler_output2.txt 2>&1 & pids+=($!)
-    ./crawl --folder "$FOLDER3" --seed "$SEED3" --number "$NUMBER" --machine 3 --hosts "$HOSTS3" --banned "$BANNED" > ../crawler_output3.txt 2>&1 & pids+=($!)
-    ./crawl --folder "$FOLDER4" --seed "$SEED4" --number "$NUMBER" --machine 4 --hosts "$HOSTS4" --banned "$BANNED" > ../crawler_output4.txt 2>&1 & pids+=($!)
-    ./crawl --folder "$FOLDER5" --seed "$SEED5" --number "$NUMBER" --machine 5 --hosts "$HOSTS5" --banned "$BANNED" > ../crawler_output5.txt 2>&1 & pids+=($!)
+    ./crawl --folder "$FOLDER0" --seed "$SEED0" --number "$NUMBER" --machine 0 --hosts "$HOSTS0" --banned "$BANNED" > /mnt/test-498/working0/crawler_output0.txt 2>&1 & pids+=($!)
+    ./crawl --folder "$FOLDER1" --seed "$SEED1" --number "$NUMBER" --machine 1 --hosts "$HOSTS1" --banned "$BANNED" > /mnt/test-498/working1/crawler_output1.txt 2>&1 & pids+=($!)
+    ./crawl --folder "$FOLDER2" --seed "$SEED2" --number "$NUMBER" --machine 2 --hosts "$HOSTS2" --banned "$BANNED" > /mnt/test-498/working2/crawler_output2.txt 2>&1 & pids+=($!)
+    ./crawl --folder "$FOLDER3" --seed "$SEED3" --number "$NUMBER" --machine 3 --hosts "$HOSTS3" --banned "$BANNED" > /mnt/test-498/working3/crawler_output3.txt 2>&1 & pids+=($!)
+    ./crawl --folder "$FOLDER4" --seed "$SEED4" --number "$NUMBER" --machine 4 --hosts "$HOSTS4" --banned "$BANNED" > /mnt/test-498/working4/crawler_output4.txt 2>&1 & pids+=($!)
+    ./crawl --folder "$FOLDER5" --seed "$SEED5" --number "$NUMBER" --machine 5 --hosts "$HOSTS5" --banned "$BANNED" > /mnt/test-498/working5/crawler_output5.txt 2>&1 & pids+=($!)
 
     all_ok=1
     for pid in "${pids[@]}"; do

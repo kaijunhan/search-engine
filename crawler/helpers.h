@@ -113,12 +113,17 @@ inline Self::vector<Self::vector<PeerInfo>> parseHostFile(const Self::string &ho
             }
         }
         fclose(f);
-        if (res.empty()) {
+        int num_machines = 0;
+        for (const auto &v : res) {
+            num_machines = std::max(num_machines, static_cast<int>(v.size()));
+        }
+        if (num_machines == 0) {
             SPDLOG_ERROR("[main] hosts file is empty or malformed");
             return {};
         }
-        if (machine_id < 0 || machine_id >= static_cast<int>(res.size())) {
-            SPDLOG_ERROR("[main] invalid machine id");
+        if (machine_id < 0 || machine_id >= num_machines) {
+            SPDLOG_ERROR("[main] invalid machine id {} (num_machines={})", machine_id,
+                         num_machines);
             return {};
         }
     }

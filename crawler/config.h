@@ -6,14 +6,15 @@
 #include <spdlog/spdlog.h>
 #include <sys/stat.h>
 
-constexpr auto num_ipc_threads = 6;
-constexpr int num_epoll_threads = 22;
+constexpr auto num_ipc_threads = 1;
+constexpr int num_epoll_threads = 24;
 constexpr int max_in_flight_epoll = 1024; // 1GB per epoll max
 constexpr auto num_disc_buckets = 8;      // we want more parallelism with reading for indexer
-constexpr uint32_t num_worker_threads = 4;
+constexpr uint32_t num_worker_threads = 5;
+constexpr uint32_t num_ipc_worker_threads = 2;
 constexpr uint8_t max_seed_dist_depth = MAX_DIST_ALLOWED;
 constexpr uint32_t num_selection_queues = 512;
-constexpr std::size_t num_per_batch = 8192;
+constexpr std::size_t num_per_batch = 16384;
 constexpr std::size_t num_remote_per_batch = 2048;
 constexpr double bloom_filter_fp_rate = 0.02;
 constexpr int max_refill_retries = 100;
@@ -38,9 +39,11 @@ struct Config {
     const Self::string working_folder;
     const Self::string frontier_folder;
     const Self::string crawler_folder;
+    Self::vector<Self::string> ipc_queues;
 
     static inline const Self::string frontier_subfolder = "/frontier";
     static inline const Self::string crawler_subfolder = "/crawler";
+    static inline const Self::string ipc_subfolder = "/ipc";
 
     Config(int machine_id, int total_num_machines, uint64_t total_num_links,
            const Self::string &working_folder)
@@ -66,6 +69,12 @@ struct Config {
         };
         mkdirIfNeeded(frontier_folder);
         mkdirIfNeeded(crawler_folder);
+        mkdirIfNeeded(working_folder + ipc_subfolder);
+        for (auto i = 0; i < num_ipc_worker_threads; ++i) {
+            Self::string name = working_folder + ipc_subfolder + "/" + Self::to_string(i);
+            mkdirIfNeeded(name);
+            ipc_queues.pushBack(std::move(name));
+        }
     }
 
     void print() const {

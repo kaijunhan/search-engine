@@ -7,12 +7,12 @@
 #include "spdlog/spdlog.h"
 #include "types.h"
 #include <arpa/inet.h>
+#include <atomic>
 #include <cstdint>
 #include <netinet/in.h>
 #include <sys/epoll.h>
 
-IPCWorker::IPCWorker(int machine_id, const Self::vector<PeerInfo> &peers, SelectionQueues &queues,
-                     FrontierStore &store)
+IPCWorker::IPCWorker(int machine_id, const Self::vector<PeerInfo> &peers, SharedState &state)
     : EpollLoop<DefaultFdType>(peers.size()), machine_id(machine_id),
       estimated_connections(peers.size() *
                             (peers[0].port_range.second - peers[0].port_range.first)),
@@ -25,7 +25,8 @@ IPCWorker::IPCWorker(int machine_id, const Self::vector<PeerInfo> &peers, Select
       outbound_connections([](const int a, const int b) { return a == b; },
                            [](const int k) { return static_cast<uint64_t>(k); },
                            estimated_connections * 1.5),
-      selection_queues(queues), frontier_store(store) {
+      selection_queues(state.selection_queues), frontier_store(state.frontier_store),
+      result_queues(state.ipc_results_queues) {
 
     // listen on our own range of ports
     const auto &my_ports = peers[machine_id].port_range;
@@ -41,7 +42,8 @@ IPCWorker::IPCWorker(int machine_id, const Self::vector<PeerInfo> &peers, Select
         fcntl(lfd, F_SETFL, O_NONBLOCK);
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
-        addr.sin_addr.s_addr = INADDR_ANY; // addr.sin_addr.s_addr = peers[machine_id].ip;
+        // addr.sin_addr.s_addr = INADDR_ANY;
+        addr.sin_addr.s_addr = peers[machine_id].ip;
         addr.sin_port = htons(port);
         SPDLOG_DEBUG("[IPCWorker] listening on port: {}", port);
         if (::bind(lfd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) < 0) {
@@ -159,8 +161,9 @@ void IPCWorker::onWritable(int fd) {
         case SendState::Idle:
             resetOutboundConnection(connection); // done, give back for re-arm
             return;
-        case SendState::SendingSize: {
-            int n = send(fd, &connection->data_size, sizeof(uint8_t), MSG_NOSIGNAL);
+        case SendState::Sending: {
+            int n = send(fd, connection->buffer + connection->bytes_sent,
+                         connection->data_size - connection->bytes_sent, MSG_NOSIGNAL);
             if (n < 0) {
                 if (errno == EAGAIN) {
                     return;
@@ -171,28 +174,6 @@ void IPCWorker::onWritable(int fd) {
                 return;
             } else if (n == 0) {
                 // Peer closed connection cleanly
-                SPDLOG_INFO("[IPCWorker] peer closed connection for send fd={}", fd);
-                drop(fd);
-                return;
-            }
-            assert(n == 1);
-            connection->bytes_sent = 0;
-            connection->send_state = SendState::SendingData;
-            break;
-        }
-        case SendState::SendingData: {
-            int n = send(fd, connection->buffer + connection->bytes_sent,
-                         connection->data_size - connection->bytes_sent, MSG_NOSIGNAL);
-            if (n < 0) {
-                if (errno == EAGAIN) {
-                    return;
-                }
-                if (errno != 0) {
-                    SPDLOG_WARN("[IPCWorker] send error fd={}: {}", fd, strerror(errno));
-                    onError(fd);
-                }
-                return;
-            } else if (n == 0) {
                 SPDLOG_INFO("[IPCWorker] peer closed connection for send fd={}", fd);
                 drop(fd);
                 return;
@@ -263,7 +244,6 @@ void IPCWorker::onIdle() {
             }
             if (rearmOutboundConnection(entry->value)) {
                 peer.idle_fds.erase(fd);
-                mod(fd, EPOLLOUT | EPOLLRDHUP);
             }
         }
     }
@@ -319,17 +299,17 @@ void IPCWorker::tryConnect(int index) {
         }
         fcntl(fd, F_SETFL, O_NONBLOCK);
 
-        // // bind source IP to our own loopback address
-        // sockaddr_in local_addr{};
-        // local_addr.sin_family = AF_INET;
-        // local_addr.sin_addr.s_addr = peer_connections[machine_id].ip;
-        // local_addr.sin_port = 0;
-        // if (::bind(fd, reinterpret_cast<sockaddr *>(&local_addr), sizeof(local_addr)) < 0) {
-        //     SPDLOG_WARN("[IPCWorker] bind source IP failed for peer {}: {}", index,
-        //                 strerror(errno));
-        //     ::close(fd);
-        //     continue;
-        // }
+        // bind source IP to our own loopback address
+        sockaddr_in local_addr{};
+        local_addr.sin_family = AF_INET;
+        local_addr.sin_addr.s_addr = peer_connections[machine_id].ip;
+        local_addr.sin_port = 0;
+        if (::bind(fd, reinterpret_cast<sockaddr *>(&local_addr), sizeof(local_addr)) < 0) {
+            SPDLOG_WARN("[IPCWorker] bind source IP failed for peer {}: {}", index,
+                        strerror(errno));
+            ::close(fd);
+            continue;
+        }
 
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
@@ -369,7 +349,7 @@ void IPCWorker::readIncomingLinks(int fd) {
         case ReadState::ReadingSize: {
             int n =
                 recv(fd, reinterpret_cast<char *>(&connection.current_size) + connection.bytes_read,
-                     sizeof(uint8_t) - connection.bytes_read, 0);
+                     sizeof(uint32_t) - connection.bytes_read, 0);
             if (n < 0) {
                 if (errno == EAGAIN) {
                     return;
@@ -384,17 +364,20 @@ void IPCWorker::readIncomingLinks(int fd) {
                 drop(fd);
                 return;
             }
-            assert(n == 1);
-            SPDLOG_DEBUG("[IPCWorker] read size {} from fd={}", connection.current_size, fd);
-            if (connection.current_size == 0) {
-                SPDLOG_ERROR("[IPCWorker] invalid frame size {} on fd={}", connection.current_size,
-                             fd);
-                onError(fd);
-                return;
+            connection.bytes_read += n;
+            if (connection.bytes_read == sizeof(uint32_t)) {
+                connection.current_size = ntohl(connection.current_size);
+                SPDLOG_DEBUG("[IPCWorker] read size {} from fd={}", connection.current_size, fd);
+                if (connection.current_size == 0 ||
+                    connection.current_size > sizeof(connection.buffer)) {
+                    SPDLOG_ERROR("[IPCWorker] invalid frame size {} on fd={}",
+                                 connection.current_size, fd);
+                    onError(fd);
+                    return;
+                }
+                connection.bytes_read = 0;
+                connection.read_state = ReadState::ReadingData;
             }
-            connection.bytes_read = 0;
-            connection.read_state = ReadState::ReadingData;
-
             break;
         }
         case ReadState::ReadingData: {
@@ -414,14 +397,7 @@ void IPCWorker::readIncomingLinks(int fd) {
             }
             connection.bytes_read += n;
             if (connection.bytes_read == connection.current_size) {
-                auto link = DiscoveredLink::read(connection.buffer,
-                                                 connection.buffer + connection.current_size);
-                assert(link.link.startsWith("https://"));
-                SPDLOG_DEBUG("[IPCWorker] read link [{}] from fd={}", link.link.data(), fd);
-                if (link.getLinkTier() != LinkTierList::Discard) {
-                    SPDLOG_INFO("[IPCWorker] inserting link [{}] into frontier_store", link.link.data());
-                    frontier_store.insert(link);
-                }
+                processLinks(connection.buffer, connection.buffer + connection.current_size);
                 connection.bytes_read = 0;
                 connection.read_state = ReadState::ReadingSize;
             }
@@ -450,7 +426,8 @@ bool IPCWorker::finishConnect(int fd) {
     if (entry) {
         int peer_idx = entry->value->peer_num;
         uint16_t port = entry->value->port;
-        SPDLOG_INFO("[IPCWorker] finishConnect: connected to peer {}:{} (fd={})", peer_idx, port, fd);
+        SPDLOG_INFO("[IPCWorker] finishConnect: connected to peer {}:{} (fd={})", peer_idx, port,
+                    fd);
         peer_connections[peer_idx].backoff_ms = PeerConnection::initial_backoff_ms;
         peer_connections[peer_idx].next_retry = std::chrono::steady_clock::time_point{};
     }
@@ -505,13 +482,36 @@ void IPCWorker::resetOutboundConnection(Self::UniquePtr<OutboundConnection> &con
 
 bool IPCWorker::rearmOutboundConnection(Self::UniquePtr<OutboundConnection> &connection) {
     int peer_index = connection->peer_num;
-    connection->data_size = selection_queues.serializeOneRemoteLink(
+    connection->data_size = selection_queues.serializeRemoteLinksBatch(
         peer_index, connection->buffer, connection->buffer + sizeof(connection->buffer));
     if (connection->data_size == 0) {
         // no more data to send
         return false;
     }
-    connection->send_state = SendState::SendingSize;
+    connection->send_state = SendState::Sending;
     connection->bytes_sent = 0;
+    mod(connection->fd, EPOLLOUT | EPOLLRDHUP);
     return true;
+}
+
+void IPCWorker::processLinks(const char *buffer, const char *end) {
+    auto index = pickSmallestResultQueue();
+    auto &q = result_queues.queues[index];
+    Self::LockGuard guard(q.mutex);
+    q.results->push({buffer, end});
+    q.cv.signal();
+    q.size.fetch_add(1, std::memory_order_relaxed);
+}
+
+int IPCWorker::pickSmallestResultQueue() {
+    size_t min_size = result_queues.queues[0].size.load(std::memory_order_relaxed);
+    int target = 0;
+    for (int i = 1; i < num_ipc_worker_threads; ++i) {
+        size_t s = result_queues.queues[i].size.load(std::memory_order_relaxed);
+        if (s < min_size) {
+            min_size = s;
+            target = i;
+        }
+    }
+    return target;
 }

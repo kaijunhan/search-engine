@@ -99,8 +99,7 @@ void *workerThread(void *arg) {
                         continue;
                     }
                     if (!shared.selection_queues.isLocal(hostname)) {
-                        Self::LockGuard guard(shared.frontier_store.remote_mutex);
-                        shared.frontier_store.remote_queue->push(std::move(link_data));
+                        shared.selection_queues.insertRemote(std::move(link_data));
                         remote_links++;
                         continue;
                     }
@@ -189,5 +188,58 @@ void *workerThread(void *arg) {
     }
 
     SPDLOG_INFO("[thread {}] exiting", tid);
+    return nullptr;
+}
+
+void *ipcWorkerThread(void *arg) {
+    auto *state = reinterpret_cast<IPCThreadArgs *>(arg);
+    auto tid = state->tid;
+    auto &config = state->config;
+    auto &shared = state->shared_state;
+    int shutdown_fd = state->shutdown_fd;
+    auto &ipc_results = shared.ipc_results_queues.queues[tid];
+
+    delete state;
+    SPDLOG_INFO("[IPC worker thread {}] started", tid);
+
+    SerializeableDiscoveredLinkBatch curr;
+    while (true) {
+        {
+            {
+                Self::LockGuard guard(ipc_results.mutex);
+                while (ipc_results.results->size() == 0 && !ipc_results.stopped) {
+                    ipc_results.cv.wait(ipc_results.mutex);
+                }
+                if (ipc_results.stopped) {
+                    break;
+                }
+
+                curr = std::move(ipc_results.results->pop());
+                ipc_results.size.fetch_sub(1, std::memory_order_relaxed);
+            }
+
+            const char *start = curr.buffer.data();
+            const char *end = curr.buffer.data() + curr.buffer.size();
+            while (start < end) {
+                uint8_t size = *start++;
+                auto link = DiscoveredLink::read(start, start + size);
+                start += size;
+                assert(link.link.startsWith("https://"));
+                if (link.getLinkTier() != LinkTierList::Discard) {
+
+                    Self::LockGuard guard(shared.frontier_bloom_mutex);
+                    if (shared.frontier_bloom_filter.contains(link.link)) {
+                        continue;
+                    }
+                    shared.frontier_bloom_filter.insert(link.link);
+                }
+                SPDLOG_INFO("[IPC worker thread {}] inserting link [{}] into frontier_store", tid,
+                            link.link.data());
+                shared.frontier_store.insert(link);
+            }
+        }
+    }
+
+    SPDLOG_INFO("[IPC worker thread {}] exiting", tid);
     return nullptr;
 }

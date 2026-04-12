@@ -85,7 +85,7 @@ int main(int argc, char *argv[]) {
     const auto hosts_file = result["hosts"].as<std::string>();
 
     auto hosts = parseHostFile(hosts_file, machine_id);
-    const int total_num_machines = hosts.empty() ? 1 : static_cast<int>(hosts.size());
+    const int total_num_machines = hosts.empty() ? 1 : static_cast<int>(hosts[0].size());
 
     Config config(machine_id, total_num_machines, total_num_links, working_folder);
     spdlog::set_pattern("[%H:%M:%S.%e] [%^%l%$] %v");
@@ -107,15 +107,16 @@ int main(int argc, char *argv[]) {
             config.total_num_links / (1 - expected_link_rejection_rate), bloom_filter_fp_rate),
         .checkpoint_manager = {config.working_folder, config},
         .result_queues = EPollCrawlResultQueues(),
+        .ipc_results_queues = IPCResultQueues(config.ipc_queues),
         .host_penalty_cache = HostnamePenaltyCache(
             LRUCache<HostnamePenaltyCache::Entry>::max_cache_size / total_num_machines),
         .banned_domain_list = parseBanListFile(banned_list),
     };
 
     SharedEpollState epoll_state = {
-        .connection_cache = ConnectionCache(LRUCache<ConnectionCache::Entry>::max_cache_size),
-        .dns_cache = DNSCache(LRUCache<ConnectionCache::Entry>::max_cache_size * 4),
-        .robots_cache = RobotsCache(LRUCache<ConnectionCache::Entry>::max_cache_size * 4),
+        .connection_cache = ConnectionCache(LRUCache<ConnectionCache::Entry>::max_cache_size * 16),
+        .dns_cache = DNSCache(LRUCache<ConnectionCache::Entry>::max_cache_size * 16),
+        .robots_cache = RobotsCache(LRUCache<ConnectionCache::Entry>::max_cache_size * 16),
     };
 
     if (!seed_list.empty() && fileExists(seed_list.c_str())) {
@@ -133,6 +134,7 @@ int main(int argc, char *argv[]) {
         auto batch = min(state.frontier_store.size(), num_per_batch);
         SPDLOG_INFO("[main] refilling selection queues, batch size={}", batch);
         if (batch == 0) {
+            state.selection_queues.refillRemoteFromDisk();
             return false; // nothing in frontier store
         }
         static constexpr auto num_tiers = static_cast<int>(LinkTierList::Valid_Count);
@@ -170,6 +172,7 @@ int main(int argc, char *argv[]) {
                 state.selection_queues.insert(std::move(data.value()));
             }
         }
+        state.selection_queues.refillRemoteFromDisk();
         SPDLOG_INFO("[main] refill complete");
         return true;
     };
@@ -218,14 +221,15 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    // spawn epoll IPC threads
+    // spawn epoll IPC threads, and workers if needed
     pthread_t ipc_tids[num_epoll_threads];
     Self::UniquePtr<IPCWorker> ipc_threads[num_ipc_threads];
+    pthread_t ipc_worker_tids[num_ipc_worker_threads];
 
     if (total_num_machines > 1) {
         for (int i = 0; i < num_ipc_threads; ++i) {
-            ipc_threads[i] = Self::UniquePtr<IPCWorker>::make(
-                machine_id, std::move(hosts[i]), state.selection_queues, state.frontier_store);
+            ipc_threads[i] =
+                Self::UniquePtr<IPCWorker>::make(machine_id, std::move(hosts[i]), state);
             if (pthread_create(
                     &ipc_tids[i], nullptr,
                     +[](void *arg) -> void * {
@@ -235,6 +239,19 @@ int main(int argc, char *argv[]) {
                     ipc_threads[i].get())) {
                 SPDLOG_ERROR("[main] failed to spawn IPC thread");
                 return -1;
+            }
+        }
+
+        for (int i = 0; i < num_ipc_worker_threads; ++i) {
+            auto *args = new IPCThreadArgs{
+                .tid = i,
+                .config = config,
+                .shared_state = state,
+                .shutdown_fd = shutdown_fd,
+            };
+            if (pthread_create(&ipc_worker_tids[i], nullptr, ipcWorkerThread, args)) {
+                SPDLOG_ERROR("[main] failed to spawn ipc worker thread {}", i);
+                return 1;
             }
         }
     }
@@ -325,6 +342,15 @@ int main(int argc, char *argv[]) {
     }
     for (int i = 0; i < num_threads; ++i) {
         pthread_join(worker_tids[i], nullptr);
+    }
+
+    for (int i = 0; i < num_ipc_worker_threads; ++i) {
+        Self::LockGuard guard(state.ipc_results_queues.queues[i].mutex);
+        state.ipc_results_queues.queues[i].stopped = true;
+        state.ipc_results_queues.queues[i].cv.broadcast();
+    }
+    for (int i = 0; i < num_ipc_worker_threads; ++i) {
+        pthread_join(ipc_worker_tids[i], nullptr);
     }
 
     SPDLOG_INFO("[main] Worker threads joined");

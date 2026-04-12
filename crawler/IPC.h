@@ -6,21 +6,21 @@
 #include "hashset.h"
 #include "selection_queues.h"
 #include "smart_ptr.h"
-#include <limits>
+#include "workers.h"
 #include <sys/types.h>
 
 enum class ConnectionState { Connecting, Connected };
 
-enum class SendState { Idle, SendingSize, SendingData };
+enum class SendState { Idle, Sending };
 
 enum class ReadState { ReadingSize, ReadingData };
 
 struct InboundConnection {
     int fd;
     ReadState read_state;
-    uint8_t current_size;
-    int bytes_read;
-    char buffer[std::numeric_limits<uint8_t>::max() + 1];
+    uint32_t current_size;
+    uint32_t bytes_read;
+    char buffer[256 * 1024];
 };
 
 struct OutboundConnection {
@@ -29,9 +29,9 @@ struct OutboundConnection {
     SendState send_state;
     int peer_num;
     uint16_t port;
-    uint8_t data_size;
-    uint8_t bytes_sent;
-    char buffer[std::numeric_limits<uint8_t>::max() + 1]; // stores serialized DiscoveredLink
+    uint32_t data_size;
+    uint32_t bytes_sent;
+    char buffer[256 * 1024];
 };
 
 struct PeerConnection {
@@ -52,8 +52,7 @@ struct PeerInfo {
 
 class IPCWorker : public EpollLoop<DefaultFdType> {
   public:
-    IPCWorker(int machine_id, const Self::vector<PeerInfo> &peers, SelectionQueues &queues,
-              FrontierStore &store);
+    IPCWorker(int machine_id, const Self::vector<PeerInfo> &peers, SharedState &state);
 
     ~IPCWorker();
 
@@ -76,6 +75,7 @@ class IPCWorker : public EpollLoop<DefaultFdType> {
     Self::HashTable<int, Self::UniquePtr<OutboundConnection>> outbound_connections;
     SelectionQueues &selection_queues;
     FrontierStore &frontier_store;
+    IPCResultQueues &result_queues;
 
     // remove this fd and reset the peer connection
     void drop(int fd);
@@ -93,4 +93,6 @@ class IPCWorker : public EpollLoop<DefaultFdType> {
     void resetOutboundConnection(Self::UniquePtr<OutboundConnection> &connection);
 
     bool rearmOutboundConnection(Self::UniquePtr<OutboundConnection> &connection);
+    void processLinks(const char *buffer, const char *end);
+    int pickSmallestResultQueue();
 };

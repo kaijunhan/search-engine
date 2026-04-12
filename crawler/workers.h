@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BloomFilter.h"
+#include "VectorLib.h"
 #include "checkpoint_manager.h"
 #include "connection_cache.h"
 #include "dns_cache.h"
@@ -8,7 +9,9 @@
 #include "hostname_penalty_cache.h"
 #include "robots_cache.h"
 #include "selection_queues.h"
+#include "smart_ptr.h"
 #include "types.h"
+#include <cstring>
 #include <netdb.h>
 #include <sys/poll.h>
 
@@ -44,8 +47,48 @@ struct alignas(L1CacheSize) EPollCrawlResultQueue {
     EPollCrawlResultQueue() : results(max_result_queue_size), approx_size(0), stopped(false) {}
 };
 
+struct SerializeableDiscoveredLinkBatch {
+    Self::string buffer;
+
+    SerializeableDiscoveredLinkBatch() : buffer() {};
+    SerializeableDiscoveredLinkBatch(const char *start, const char *end) : buffer(start, end) {}
+
+    static SerializeableDiscoveredLinkBatch read(const char *start, const char *end) {
+        return SerializeableDiscoveredLinkBatch(start, end);
+    }
+
+    uint32_t write(char *start, const char *end) const {
+        memcpy(start, buffer.data(), buffer.size());
+        return buffer.size();
+    }
+
+    uint32_t encodingSize() const { return buffer.size(); }
+};
+
+struct alignas(L1CacheSize) IPCResultQueue {
+    Self::Mutex mutex;
+    Self::CV cv;
+    Self::UniquePtr<DiskQueue<SerializeableDiscoveredLinkBatch, uint32_t>>
+        results; // use DiskQueue here so we don't start losing data
+    std::atomic<size_t> size;
+    bool stopped;
+    IPCResultQueue() : results(), size(0), stopped(false) {}
+};
+
 struct EPollCrawlResultQueues {
     EPollCrawlResultQueue queues[num_worker_threads];
+};
+
+struct IPCResultQueues {
+    IPCResultQueue queues[num_ipc_worker_threads];
+
+    IPCResultQueues(const Self::vector<Self::string> &queue_names) : queues() {
+        for (int i = 0; i < queue_names.size(); ++i) {
+            queues[i].results =
+                Self::UniquePtr<DiskQueue<SerializeableDiscoveredLinkBatch, uint32_t>>(
+                    new DiskQueue<SerializeableDiscoveredLinkBatch, uint32_t>{queue_names[i]});
+        }
+    }
 };
 
 /**
@@ -65,6 +108,8 @@ struct SharedState {
 
     alignas(L1CacheSize) EPollCrawlResultQueues result_queues;
 
+    alignas(L1CacheSize) IPCResultQueues ipc_results_queues;
+
     alignas(L1CacheSize) HostnamePenaltyCache host_penalty_cache;
 
     const Self::HashSet<Self::string> banned_domain_list;
@@ -79,7 +124,16 @@ struct ThreadArgs {
     int shutdown_fd; // to trigger shutdown when done
 };
 
+struct IPCThreadArgs {
+    int tid;
+    const Config &config;
+    SharedState &shared_state;
+    int shutdown_fd; // to trigger shutdown when done
+};
+
 // pull from result_queues and push into checkpoint_manager for disk writing
 void *workerThread(void *arg);
+
+void *ipcWorkerThread(void *arg);
 
 /////////////////////////////////END/////////////////////////////////////////
