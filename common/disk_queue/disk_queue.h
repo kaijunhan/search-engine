@@ -130,7 +130,7 @@ class DiskQueue {
 
     inline Self::string getChunkFilename(const uint32_t global_chunk_num) const {
         char filename[32];
-        snprintf(filename, sizeof(filename), "chunk_%06u.dat", global_chunk_num);
+        snprintf(filename, sizeof(filename), "chunk_%07u.dat", global_chunk_num);
         return data_folder + "/" + Self::string(filename);
     }
 };

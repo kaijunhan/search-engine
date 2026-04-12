@@ -6,10 +6,11 @@
 #include <spdlog/spdlog.h>
 #include <sys/stat.h>
 
-constexpr int num_epoll_threads = 24;
-constexpr int max_in_flight_epoll = 1024; // 1GB per epoll max
+constexpr auto num_ipc_threads = 12;
+constexpr int num_epoll_threads = 16;
+constexpr int max_in_flight_epoll = 1536; // 1.5GB per epoll max
 constexpr auto num_disc_buckets = 8;      // we want more parallelism with reading for indexer
-constexpr uint32_t num_worker_threads = 7;
+constexpr uint32_t num_worker_threads = 4;
 constexpr uint8_t max_seed_dist_depth = MAX_DIST_ALLOWED;
 constexpr uint32_t num_selection_queues = 512;
 constexpr std::size_t num_per_batch = 8192;
@@ -27,7 +28,7 @@ constexpr auto max_pending_robots_queue = 256;
 constexpr auto max_links_per_host_per_entry = 256;
 constexpr auto min_number_words_in_html = 100; // at least these many words on the page
 constexpr auto max_robot_file_len = 64 * 1024;
-constexpr auto max_result_queue_size = 512;
+constexpr auto max_result_queue_size = 4096; // handle initial burst better
 
 struct Config {
     const int machine_id;

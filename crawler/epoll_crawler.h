@@ -58,8 +58,7 @@ enum class CrawlerSignal : uint64_t {
 class EpollCrawler : public EpollLoop<DefaultFdType> {
   public:
     EpollCrawler(int tid, SharedState &state, SharedEpollState &epoll_state, int refill_fd,
-                 std::atomic<bool> &refill_flag, int shutdown_fd,
-                 int max_inflight = max_in_flight_epoll);
+                 std::atomic<bool> &refill_flag, int max_inflight = max_in_flight_epoll);
 
     ~EpollCrawler();
 

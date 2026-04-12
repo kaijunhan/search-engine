@@ -14,7 +14,6 @@
 #include "robots_cache.h"
 #include "selection_queues.h"
 #include "smart_ptr.h"
-#include "timer_thread.h"
 #include "types.h"
 #include "workers.h"
 #include <arpa/inet.h>
@@ -184,8 +183,8 @@ int main(int argc, char *argv[]) {
 
     Self::UniquePtr<EpollCrawler> crawlers[num_epoll_threads];
     for (int i = 0; i < num_epoll_threads; ++i) {
-        crawlers[i] = Self::UniquePtr<EpollCrawler>::make(i, state, epoll_state, refill_fd,
-                                                          refill_flag, shutdown_fd);
+        crawlers[i] =
+            Self::UniquePtr<EpollCrawler>::make(i, state, epoll_state, refill_fd, refill_flag);
     }
 
     // spawn epoll threads
@@ -219,49 +218,24 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    // spawn epoll IPC thread + timer thread if needed
-    pthread_t ipc_tid;
-    pthread_t timer_thread;
-    Self::UniquePtr<IPCWorker> ipc;
-
-    const auto triggerRemoteBuckets = [&]() {
-        {
-            Self::LockGuard guard(store.remote_mutex);
-            for (auto i = 0; i < store.remote_queue->size() && i < num_remote_per_batch; ++i) {
-                auto curr = store.remote_queue->pop();
-                if (curr.getLinkTier() == LinkTierList::Discard) {
-                    continue;
-                }
-                if (!state.selection_queues.insertRemote(std::move(curr))) {
-                    break;
-                }
-            }
-        }
-        ipc->triggerSend();
-    };
-    using TriggerFunc = decltype(triggerRemoteBuckets);
-    auto timer_args = TimerThreadArgs<TriggerFunc>{
-        .retry_delay_ms = 5000, // 5s timer
-        .shutdown_signal = false,
-        .callback = &triggerRemoteBuckets,
-    };
+    // spawn epoll IPC threads
+    pthread_t ipc_tids[num_epoll_threads];
+    Self::UniquePtr<IPCWorker> ipc_threads[num_ipc_threads];
 
     if (total_num_machines > 1) {
-        ipc = Self::UniquePtr<IPCWorker>(new IPCWorker(
-            machine_id, std::move(hosts), state.selection_queues, state.frontier_store));
-        if (pthread_create(
-                &ipc_tid, nullptr,
-                +[](void *arg) -> void * {
-                    static_cast<IPCWorker *>(arg)->run();
-                    return nullptr;
-                },
-                ipc.get())) {
-            SPDLOG_ERROR("[main] failed to spawn IPC thread");
-        }
-
-        if (pthread_create(&timer_thread, nullptr, timerThread<TriggerFunc>, &timer_args) != 0) {
-            SPDLOG_ERROR("[main] failed to spawn timer thread");
-            return 1;
+        for (int i = 0; i < num_ipc_threads; ++i) {
+            ipc_threads[i] = Self::UniquePtr<IPCWorker>::make(
+                machine_id, std::move(hosts[i]), state.selection_queues, state.frontier_store);
+            if (pthread_create(
+                    &ipc_tids[i], nullptr,
+                    +[](void *arg) -> void * {
+                        static_cast<IPCWorker *>(arg)->run();
+                        return nullptr;
+                    },
+                    ipc_threads[i].get())) {
+                SPDLOG_ERROR("[main] failed to spawn IPC thread");
+                return -1;
+            }
         }
     }
 
@@ -332,14 +306,15 @@ int main(int argc, char *argv[]) {
     close(shutdown_fd);
     SPDLOG_INFO("[main] EPoll crawler threads joined");
 
-    // then stop timer & ipc
+    // then ipcs
     if (total_num_machines > 1) {
-        timer_args.shutdown_signal.store(true, std::memory_order_release);
-        ipc->stop();
-        pthread_join(timer_thread, nullptr);
-        SPDLOG_INFO("[main] Timer thread joined");
-        pthread_join(ipc_tid, nullptr);
-        SPDLOG_INFO("[main] IPC thread joined");
+        for (int i = 0; i < num_ipc_threads; ++i) {
+            ipc_threads[i]->stop();
+        }
+        for (int i = 0; i < num_ipc_threads; ++i) {
+            pthread_join(ipc_tids[i], nullptr);
+        }
+        SPDLOG_INFO("[main] IPC threads joined");
     }
 
     // signal and join workers

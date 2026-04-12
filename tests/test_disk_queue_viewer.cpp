@@ -47,7 +47,7 @@ void initFolder(const string &folder) {
 // helper to get chunk path
 string chunkPath(const string &folder, uint32_t chunk_num) {
     char filename[32];
-    snprintf(filename, sizeof(filename), "chunk_%06u.dat", chunk_num);
+    snprintf(filename, sizeof(filename), "chunk_%07u.dat", chunk_num);
     return folder + "/" + filename;
 }
 
@@ -93,7 +93,7 @@ void testViewerEmpty(const string &base) {
     const string folder = base + "/viewer_empty";
     initFolder(folder);
 
-    // create empty queue (creates chunk_000000.dat with just header)
+    // create empty queue (creates chunk_0000000.dat with just header)
     {
         DiskQueue<DiscoveredLink> q(folder);
     }

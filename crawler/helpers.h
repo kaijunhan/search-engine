@@ -5,6 +5,7 @@
 #include "IPC.h"
 #include "frontier/frontier_store.h"
 #include "hashset.h"
+#include <arpa/inet.h>
 #include <spdlog/spdlog.h>
 #include <sys/stat.h>
 
@@ -44,7 +45,7 @@ inline bool insertSeedListLinks(const Self::string &seed_list, FrontierStore &fr
             Self::string url(token_start, cur - token_start);
             if (url.size() <= MAX_URL_LENGTH_ALLOWED) {
                 auto link_data = DiscoveredLink{{0}, url};
-                if(bloom_filter.contains(link_data.link)){
+                if (bloom_filter.contains(link_data.link)) {
                     continue;
                 }
                 frontier_store.insert(link_data, LinkTierList::S_tier);
@@ -58,8 +59,9 @@ inline bool insertSeedListLinks(const Self::string &seed_list, FrontierStore &fr
     return true;
 }
 
-inline Self::vector<PeerInfo> parseHostFile(const Self::string &hosts_file, const int machine_id) {
-    Self::vector<PeerInfo> hosts;
+inline Self::vector<Self::vector<PeerInfo>> parseHostFile(const Self::string &hosts_file,
+                                                          const int machine_id) {
+    Self::vector<Self::vector<PeerInfo>> res(static_cast<size_t>(num_ipc_threads));
     if (hosts_file.size() > 0) {
         FILE *f = fopen(hosts_file.cstr(), "r");
         if (!f) {
@@ -69,24 +71,58 @@ inline Self::vector<PeerInfo> parseHostFile(const Self::string &hosts_file, cons
         constexpr auto buffer_size = 256;
         Self::string s(buffer_size);
         while (fgets(s.data(), sizeof(char) * buffer_size, f)) {
-            const size_t colon = s.find(':');
-            if (colon == Self::string::npos) {
+            const size_t colon_one = s.find(':');
+            if (colon_one == Self::string::npos) {
                 continue;
             }
-            const auto end = s.find('\n', colon);
-            hosts.pushBack({s.substr(0, colon), s.substr(colon + 1, end - colon - 1)});
+
+            auto host = s.substr(0, colon_one);
+            const size_t colon_two = s.find(':', colon_one + 1);
+            if (colon_two == Self::string::npos) {
+                continue;
+            }
+            auto start_port_str = s.substr(colon_one + 1, colon_two - colon_one - 1);
+            const auto end = s.find('\n', colon_two);
+            auto end_port_str = s.substr(colon_two + 1, end - colon_two - 1);
+            // split port_start - port_end into smaller chunks
+            int start_port = std::stoi(start_port_str.cstr());
+            int end_port = std::stoi(end_port_str.cstr());
+            int total_ports = end_port - start_port;
+            if (total_ports <= 0) {
+                continue;
+            }
+            int base = total_ports / num_ipc_threads;
+            int remainder = total_ports % num_ipc_threads;
+
+            int curr = start_port;
+            for (int t = 0; t < num_ipc_threads; ++t) {
+                int count = base + (t < remainder ? 1 : 0);
+                if (count == 0) {
+                    continue; // more threads than ports, skip
+                }
+                int chunk_start = curr;
+                int chunk_end = curr + count; // we use exclusive
+
+                PeerInfo info{
+                    .ip = inet_addr(host.data()),
+                    .port_range = {chunk_start, chunk_end},
+                };
+
+                res[t].pushBack(std::move(info));
+                curr = chunk_end;
+            }
         }
         fclose(f);
-        if (hosts.empty()) {
+        if (res.empty()) {
             SPDLOG_ERROR("[main] hosts file is empty or malformed");
             return {};
         }
-        if (machine_id < 0 || machine_id >= static_cast<int>(hosts.size())) {
+        if (machine_id < 0 || machine_id >= static_cast<int>(res.size())) {
             SPDLOG_ERROR("[main] invalid machine id");
             return {};
         }
     }
-    return hosts;
+    return res;
 }
 
 inline Self::HashSet<Self::string> parseBanListFile(const Self::string &file) {

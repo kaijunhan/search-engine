@@ -19,11 +19,10 @@
 #include <sys/epoll.h>
 
 EpollCrawler::EpollCrawler(int tid, SharedState &state, SharedEpollState &epoll_state,
-                           int refill_fd, std::atomic<bool> &refill_flag, int shutdown_fd,
-                           int max_inflight)
+                           int refill_fd, std::atomic<bool> &refill_flag, int max_inflight)
     : EpollLoop(max_inflight), tid(tid), shared_state(state), epoll_state(epoll_state),
       refill_requested(refill_flag), wait_trigger(-1), max_inflight(max_inflight),
-      refill_fd(refill_fd), shutdown_fd(shutdown_fd), total_buffered_bytes(0),
+      refill_fd(refill_fd), total_buffered_bytes(0),
       connections([](const int a, const int b) { return a == b; },
                   [](const int key) { return static_cast<uint64_t>(std::hash<int>{}(key)); },
                   max_inflight * 2),

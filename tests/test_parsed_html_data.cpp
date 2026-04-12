@@ -972,7 +972,7 @@ void testDiskQueueViewerRoundTrip(const std::string &tmp) {
 
     // 3) Read back via DiskQueueViewer (same as index_threads.cpp)
     DiskQueueViewer<ParsedHTMLDataView, uint32_t> viewer(
-        Self::string((tmp + "/chunk_000000.dat").c_str()));
+        Self::string((tmp + "/chunk_0000000.dat").c_str()));
 
     auto stripScheme = [](const Self::string &url) -> Self::string_view {
         if (url.size() >= 8 && memcmp(url.data(), "https://", 8) == 0)
@@ -1095,7 +1095,7 @@ void testDiskQueueViewerMultiChunk(const std::string &tmp) {
         std::vector<std::unique_ptr<DiskQueueViewer<ParsedHTMLDataView, uint32_t>>> viewers;
         int chunk_idx = 0;
         while (true) {
-            std::string chunk_path = tmp + "/chunk_" + (chunk_idx < 10 ? "00000" : "0000") +
+            std::string chunk_path = tmp + "/chunk_" + (chunk_idx < 10 ? "000000" : "00000") +
                                      std::to_string(chunk_idx) + ".dat";
             FILE *f = fopen(chunk_path.c_str(), "rb");
             if (!f)
