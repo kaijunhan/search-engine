@@ -42,7 +42,7 @@ struct PeerConnection {
     int backoff_ms = initial_backoff_ms;
 
     static constexpr auto initial_backoff_ms = 100;
-    static constexpr auto max_backoff_ms = 30000;
+    static constexpr auto max_backoff_ms = 60000;
 };
 
 struct PeerInfo {

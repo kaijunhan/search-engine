@@ -42,8 +42,8 @@ IPCWorker::IPCWorker(int machine_id, const Self::vector<PeerInfo> &peers, Shared
         fcntl(lfd, F_SETFL, O_NONBLOCK);
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
-        // addr.sin_addr.s_addr = INADDR_ANY;
-        addr.sin_addr.s_addr = peers[machine_id].ip;
+        addr.sin_addr.s_addr = INADDR_ANY;
+        // addr.sin_addr.s_addr = peers[machine_id].ip;
         addr.sin_port = htons(port);
         SPDLOG_DEBUG("[IPCWorker] listening on port: {}", port);
         if (::bind(lfd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) < 0) {
@@ -299,17 +299,17 @@ void IPCWorker::tryConnect(int index) {
         }
         fcntl(fd, F_SETFL, O_NONBLOCK);
 
-        // bind source IP to our own loopback address
-        sockaddr_in local_addr{};
-        local_addr.sin_family = AF_INET;
-        local_addr.sin_addr.s_addr = peer_connections[machine_id].ip;
-        local_addr.sin_port = 0;
-        if (::bind(fd, reinterpret_cast<sockaddr *>(&local_addr), sizeof(local_addr)) < 0) {
-            SPDLOG_WARN("[IPCWorker] bind source IP failed for peer {}: {}", index,
-                        strerror(errno));
-            ::close(fd);
-            continue;
-        }
+        // // bind source IP to our own loopback address
+        // sockaddr_in local_addr{};
+        // local_addr.sin_family = AF_INET;
+        // local_addr.sin_addr.s_addr = peer_connections[machine_id].ip;
+        // local_addr.sin_port = 0;
+        // if (::bind(fd, reinterpret_cast<sockaddr *>(&local_addr), sizeof(local_addr)) < 0) {
+        //     SPDLOG_WARN("[IPCWorker] bind source IP failed for peer {}: {}", index,
+        //                 strerror(errno));
+        //     ::close(fd);
+        //     continue;
+        // }
 
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
