@@ -115,7 +115,7 @@ void IPCWorker::onReadable(int fd) {
                 auto flags = fcntl(connection_fd, F_GETFL, 0);
                 fcntl(connection_fd, F_SETFL, flags | O_NONBLOCK);
                 add(connection_fd, EPOLLIN | EPOLLRDHUP, DefaultFdType::Default);
-                SPDLOG_INFO("[IPCWorker] accepted connection from  peer {}, {}:{}", i,
+                SPDLOG_INFO("[IPCWorker] accepted connection from peer {}, {}:{}", i,
                             inet_ntoa(peer_addr.sin_addr), ntohs(peer_addr.sin_port));
                 // add to our connection
                 inbound_connections[connection_fd] =
@@ -337,6 +337,9 @@ void IPCWorker::tryConnect(int index) {
         addr.sin_port = htons(port);
 
         int res = ::connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr));
+        if (res == 0) {
+            SPDLOG_INFO("[IPCWorker] connected to peer {}:{} (fd={})", index, port, fd);
+        }
         if (res == 0 || errno == EINPROGRESS) {
             // success or in progress
             peer.retry_ports.erase(port);
@@ -416,6 +419,7 @@ void IPCWorker::readIncomingLinks(int fd) {
                 assert(link.link.startsWith("https://"));
                 SPDLOG_DEBUG("[IPCWorker] read link [{}] from fd={}", link.link.data(), fd);
                 if (link.getLinkTier() != LinkTierList::Discard) {
+                    SPDLOG_INFO("[IPCWorker] inserting link [{}] into frontier_store", link.link.data());
                     frontier_store.insert(link);
                 }
                 connection.bytes_read = 0;
@@ -445,6 +449,8 @@ bool IPCWorker::finishConnect(int fd) {
     auto *entry = outbound_connections.Find(fd);
     if (entry) {
         int peer_idx = entry->value->peer_num;
+        uint16_t port = entry->value->port;
+        SPDLOG_INFO("[IPCWorker] finishConnect: connected to peer {}:{} (fd={})", peer_idx, port, fd);
         peer_connections[peer_idx].backoff_ms = PeerConnection::initial_backoff_ms;
         peer_connections[peer_idx].next_retry = std::chrono::steady_clock::time_point{};
     }
