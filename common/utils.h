@@ -4,7 +4,7 @@
 #include "weights.h"
 #include <cstdint>
 
-constexpr float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier,
+inline const float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier,
                                     uint8_t resource_nest_measure, uint8_t non_ascii_chars,
                                     uint8_t non_alphanum_chars, uint8_t query_size,
                                     uint8_t bad_percent_encoded) {
@@ -19,8 +19,8 @@ constexpr float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier,
            QUERY_SIZE_WEIGHT * query_size + BAD_PERCENT_ENCODING_WEIGHT * bad_percent_encoded;
 }
 
-// TODO: MAKE THIS FUNCTION CORRECT IN REGARDS TO WHETHER A VALUE BEING HIGHER IS WORSE/BETTER
-constexpr float calc_static_ranking_score(uint8_t dist_from_seed, bool has_robots, bool has_sitemap,
+
+inline const float calc_static_ranking_score(uint8_t dist_from_seed, bool has_robots, bool has_sitemap,
                                           float HTML_to_words, float unique_to_total,
                                           uint16_t num_incoming, uint16_t num_outgoing,
                                           float relevance, uint8_t title_length,
@@ -33,18 +33,18 @@ constexpr float calc_static_ranking_score(uint8_t dist_from_seed, bool has_robot
             DESC_TAG_WEIGHT * desc_length);
 }
 
-constexpr float MAX_PRECRAWL_SCORE = PRE_SEEDLIST_WEIGHT * MAX_DIST_ALLOWED;
-constexpr float MAX_POSTCRAWL_SCORE = MAX_PRECRAWL_SCORE + ROBOTS_WEIGHT + SITEMAP_WEIGHT;
+const float MAX_PRECRAWL_SCORE = PRE_SEEDLIST_WEIGHT * MAX_DIST_ALLOWED;
+const float MAX_POSTCRAWL_SCORE = MAX_PRECRAWL_SCORE + ROBOTS_WEIGHT + SITEMAP_WEIGHT;
 
 // TODO: fix the magic numbers according to constants that are reflective of real world scenario
-constexpr float MAX_STATIC_RANKING_SCORE =
+const float MAX_STATIC_RANKING_SCORE =
     calc_static_ranking_score(0, true, true, 0, 1, MAX_INCOMING_ALLOWED, MAX_OUTGOING_ALLOWED, 100, 0, 255);
 
 // a good link is smtg like "https://science.nasa.gov/earth/"
-constexpr float MAX_LINKDATA_SCORE = calc_linkdata_score(31, LinkTierList::S_tier, 2, 0, 0, 0, 0);
+const float MAX_LINKDATA_SCORE = calc_linkdata_score(31, LinkTierList::S_tier, 2, 0, 0, 0, 0);
 
 inline LinkTierList generatePrecrawlTier(uint32_t score) {
-    static constexpr auto max_score = MAX_LINKDATA_SCORE + MAX_PRECRAWL_SCORE;
+    static const auto max_score = MAX_LINKDATA_SCORE + MAX_PRECRAWL_SCORE;
     if (score < static_cast<uint32_t>(0.05f * max_score)) {
         return LinkTierList::Discard;
     }
@@ -64,7 +64,7 @@ inline LinkTierList generatePrecrawlTier(uint32_t score) {
 }
 
 inline LinkTierList generatePostCrawlTier(uint32_t score) {
-    static constexpr auto max_score = MAX_LINKDATA_SCORE + MAX_POSTCRAWL_SCORE;
+    static const auto max_score = MAX_LINKDATA_SCORE + MAX_POSTCRAWL_SCORE;
     if (score < static_cast<uint32_t>(0.05f * max_score)) {
         return LinkTierList::Discard;
     }
@@ -84,7 +84,7 @@ inline LinkTierList generatePostCrawlTier(uint32_t score) {
 }
 
 inline LinkTierList generateStaticIndexTier(uint32_t score) {
-    static constexpr auto max_score = MAX_LINKDATA_SCORE + MAX_STATIC_RANKING_SCORE;
+    static const auto max_score = MAX_LINKDATA_SCORE + MAX_STATIC_RANKING_SCORE;
     if (score < static_cast<uint32_t>(0.05f * max_score)) {
         return LinkTierList::Discard;
     }

@@ -5,6 +5,7 @@ storage/*
 !storage/seed_list*.txt
 !storage/hosts*.txt
 !storage/banned.txt
+!storage/weights
 !storage/test/
 storage/test/index
 *output*.txt
