@@ -2,7 +2,6 @@
 
 #include "GenericHashBlob.h"
 #include "base_types.h"
-#include "index_types.h"
 #include "leaf_ISR.h"
 #include "link_data.h"
 #include "smart_ptr.h"
@@ -47,7 +46,7 @@ class DictionaryView : public DictionaryViewWrapper {
     size_t filesize;
 };
 
-class AnchorView : public DictionaryViewWrapper{
+class AnchorView : public DictionaryViewWrapper {
   public:
     AnchorView(const Self::string &filepath);
 
