@@ -19,6 +19,7 @@ add_executable(test_indexer test_indexer.cpp)
 add_executable(test_link_score test_link_score.cpp)
 add_executable(test_indexer_concurrent test_indexer_concurrent.cpp)
 add_executable(test_utf8 test_utf8.cpp)
+add_executable(test_constraint_solver_query test_constraint_solver_query.cpp)
 
 target_link_libraries(test_disk_queue PRIVATE common disk_queue)
 target_link_libraries(test_disk_queue_recovery PRIVATE common disk_queue)
@@ -39,6 +40,7 @@ target_link_libraries(test_indexer PRIVATE common index_lib)
 target_link_libraries(test_link_score PRIVATE common)
 target_link_libraries(test_indexer_concurrent PRIVATE common index_lib)
 target_link_libraries(test_utf8 PRIVATE common)
+target_link_libraries(test_constraint_solver_query PRIVATE common crawler_lib indexer constraint_solver_lib ranker_lib compiler_lib index_view_lib)
 
 
 foreach(target ${TEST_TARGETS})
