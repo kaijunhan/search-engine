@@ -20,7 +20,7 @@ using WordPosition = uint32_t;
 using Fileoffset = uint32_t; // index chunk size targetting to be 100-500MB << 4GB, so this is ok
 using DocumentNumber = uint32_t;
 
-constexpr auto L1CacheSize = std::hardware_destructive_interference;
+constexpr auto L1CacheSize = std::hardware_destructive_interference_size;
 constexpr uint16_t HTTPS_LEN = 8; // https:// (8)
 constexpr uint16_t HTTP_LEN = 7;  // http:// (7)
 
