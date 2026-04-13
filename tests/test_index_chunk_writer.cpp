@@ -363,7 +363,7 @@
 //         .dist_from_seed = dist,
 //         .has_robots_file = false,
 //         .has_sitemap_file = false,
-//         .HTML_to_words_ratio = 10.0f,
+//         .words_to_HTML_ratio = 10.0f,
 //         .unique_to_total_words_ratio = 0.8f,
 //     };
 //     return il;

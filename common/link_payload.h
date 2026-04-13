@@ -117,7 +117,7 @@ struct alignas(4) StaticRankingData {
     uint16_t num_outgoing_links;
     uint32_t num_header_tags;          // header (h1-6) imply better structure
     float gzip_to_original_ratio;      // lower -> more compression -> more repeated structures
-    float HTML_to_words_ratio;         // higher means more spam, less info
+    float words_to_HTML_ratio;         // higher means more spam, less info
     float unique_to_total_words_ratio; // low => repeated words => bad
     float two_shingle_score; // # 2-shingle hits of body to title / (length of title + body)
     float three_shingle_score;
@@ -146,7 +146,7 @@ struct alignas(4) StaticRankingData {
     float score() const {
         return calc_static_ranking_score(
             packed.dist_from_seed(), packed.has_robots_file(), packed.has_sitemap_file(),
-            HTML_to_words_ratio, unique_to_total_words_ratio,
+            words_to_HTML_ratio, unique_to_total_words_ratio,
             std::min(num_incoming_links, MAX_INCOMING_ALLOWED),
             std::min(num_outgoing_links, MAX_OUTGOING_ALLOWED),
             std::min(two_shingle_score, MAX_TWO_SHINGLE_SCORE),
@@ -163,7 +163,7 @@ struct alignas(4) StaticRankingData {
            << "  num_incoming_links=" << p.num_incoming_links << "\n"
            << "  num_outgoing_links=" << p.num_outgoing_links << "\n"
            << "  num_header_tags=" << p.num_header_tags << "\n"
-           << "  HTML_to_words_ratio=" << p.HTML_to_words_ratio << "\n"
+           << "  words_to_HTML_ratio=" << p.words_to_HTML_ratio << "\n"
            << "  unique_to_total_words_ratio=" << p.unique_to_total_words_ratio << "\n"
            << "  two_shingle_score=" << p.two_shingle_score << "\n"
            << "  three_shingle_score=" << p.three_shingle_score << "\n"

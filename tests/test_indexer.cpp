@@ -654,7 +654,7 @@ class Test {
         assert(actual.num_incoming_links == expected.num_incoming_links);
         assert(actual.num_outgoing_links == expected.num_outgoing_links);
         assert(actual.num_header_tags == expected.num_header_tags);
-        assert(actual.HTML_to_words_ratio == expected.HTML_to_words_ratio);
+        assert(actual.words_to_HTML_ratio == expected.words_to_HTML_ratio);
         assert(actual.unique_to_total_words_ratio == expected.unique_to_total_words_ratio);
         assert(actual.two_shingle_score == expected.two_shingle_score);
         assert(actual.three_shingle_score == expected.three_shingle_score);
