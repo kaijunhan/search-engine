@@ -279,7 +279,7 @@ class AnchorTextPostingList : public PostingListBase<AnchorTextPost, AnchorTextP
 
   private:
     friend PostingListBase;
-    DocEndDiskHeader makeHeader() const { return {static_cast<uint32_t>(index.skip_nodes.size())}; }
+    AnchorTextDiskHeader makeHeader() const { return {static_cast<uint32_t>(index.skip_nodes.size())}; }
 
     WordPosition prev_pos = 0;
     bool has_prev = false;

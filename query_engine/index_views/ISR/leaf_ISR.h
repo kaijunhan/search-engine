@@ -5,6 +5,8 @@
 #include "types.h"
 #include "utf8.h"
 
+// TODO: Add ISRs for anchor text
+
 
 template <typename SkipNodeT>
 const SkipNodeT* findSkipNode(const SkipNodeT* skip_nodes, uint32_t count, WordPosition num){

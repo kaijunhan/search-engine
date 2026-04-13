@@ -11,7 +11,7 @@
 #include <unistd.h>
 #include <chrono>
 
-// NOTE: SET THIS MANUALLY
+// NOTE: SET THIS MANUALLY (seconds)
 inline constexpr uint64_t TIMELIMIT = 3;
 
 struct RankedDocument {
@@ -42,8 +42,6 @@ class QueryRanker {
 
     std::atomic<bool> is_dead;
     Self::string flattened_query;
-
-    Self::Mutex pq_mutex;
 
     Self::Mutex mutex;
     Self::CV buffer_cv;
