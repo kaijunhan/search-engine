@@ -68,6 +68,9 @@ size_t SizeOfUtf8(Unicode c) {
     if (c <= 0x7FFFFFFF) {
         return 6;
     }
+    if (c <= 0xFFFFFFFF) {
+        return 7;
+    }
     return 3;
 }
 
@@ -237,9 +240,6 @@ Utf8 *WriteUtf8(Utf8 *p, Unicode c, Utf8 *bound) {
         return p;
     }
 
-    if (c > 0x7FFFFFFF) {
-        c = ReplacementCharacter;
-    }
 
 #define checkBounds(i)                                                                             \
     if (p + i > bound)                                                                             \
