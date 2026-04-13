@@ -129,7 +129,6 @@ void testStaticRankingDataReadWrite() {
     s.packed.set_has_robots_file(true);
     s.packed.set_has_sitemap_file(false);
     s.words_to_HTML_ratio = 3.5f;
-    s.unique_to_total_words_ratio = 0.8f;
 
     char buf[64];
     const char *end = buf + sizeof(buf);
@@ -141,7 +140,6 @@ void testStaticRankingDataReadWrite() {
     assert(s2.packed.has_robots_file() == true);
     assert(s2.packed.has_sitemap_file() == false);
     assert(abs(s2.words_to_HTML_ratio - 3.5f) < 1e-6f);
-    assert(abs(s2.unique_to_total_words_ratio - 0.8f) < 1e-6f);
     cout << "testStaticRankingDataReadWrite passed\n";
 }
 
@@ -237,7 +235,6 @@ void testIndexedLinkWriteRead() {
     StaticRankingData srd{};
     srd.packed = PackedData(2, true, true);
     srd.words_to_HTML_ratio = 2.0f;
-    srd.unique_to_total_words_ratio = 0.65f;
 
     IndexedLink il{srd, "https://bigsite.com/article"};
     char buf[512];
@@ -251,7 +248,6 @@ void testIndexedLinkWriteRead() {
     assert(il2.data.packed.has_robots_file() == true);
     assert(il2.data.packed.has_sitemap_file() == true);
     assert(abs(il2.data.words_to_HTML_ratio - 2.0f) < 1e-6f);
-    assert(abs(il2.data.unique_to_total_words_ratio - 0.65f) < 1e-6f);
     assert(il2.link == "https://bigsite.com/article");
     cout << "testIndexedLinkWriteRead passed\n";
 }
@@ -272,7 +268,6 @@ void testIndexedLinkMultipleSequential() {
         StaticRankingData srd{};
         srd.packed = PackedData(static_cast<uint8_t>(i), (i % 2 == 0), (i % 3 == 0));
         srd.words_to_HTML_ratio = 1.0f + i * 0.5f;
-        srd.unique_to_total_words_ratio = 0.9f - i * 0.1f;
         Self::string url = "https://site" + Self::string(to_string(i).c_str()) + ".example.com/p";
         links.push_back(IndexedLink{srd, url});
     }
@@ -321,7 +316,6 @@ void testIndexedLinkView() {
     StaticRankingData srd{};
     srd.packed = PackedData(4, false, true);
     srd.words_to_HTML_ratio = 4.2f;
-    srd.unique_to_total_words_ratio = 0.55f;
 
     IndexedLink il{srd, "https://viewtest2.com/article"};
     // Use aligned buffer for StaticRankingData view
@@ -335,7 +329,6 @@ void testIndexedLinkView() {
     assert(view.data->packed.has_robots_file() == false);
     assert(view.data->packed.has_sitemap_file() == true);
     assert(abs(view.data->words_to_HTML_ratio - 4.2f) < 1e-6f);
-    assert(abs(view.data->unique_to_total_words_ratio - 0.55f) < 1e-6f);
     Self::string restored = view.getLink();
     assert(restored == "https://viewtest2.com/article");
     cout << "testIndexedLinkView passed\n";

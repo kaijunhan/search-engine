@@ -4,6 +4,7 @@
 #include "circular_buffer.h"
 #include "config.h"
 #include "disk_queue_viewer.h"
+#include "gzip.h"
 #include "hashset.h"
 #include "index_config.h"
 #include "indexer.h"
@@ -107,30 +108,31 @@ IndexedLink createIndexedLink(const ParsedHTMLDataView &view) {
     const uint32_t title_words = static_cast<uint32_t>(view.titleWords.size());
     const uint32_t total_words = body_words + title_words;
 
-    auto srd = StaticRankingData{
-        .packed = view.data.data->packed,
-        .desc_length = static_cast<uint8_t>(view.description.size()),
-        .title_length = static_cast<uint8_t>(title_words),
-        .num_incoming_links = 0, // NOTE: this is calculated whenever anchor text inserted
-        .num_outgoing_links = static_cast<uint16_t>(view.links.size()),
-        .num_header_tags = static_cast<uint16_t>(std::min(view.num_header_tags, 65535u)),
-        .gzip_to_original_ratio = (static_cast<float>(view.gzip_size) /
-                                   view.html_len), // TODO: we may need to do this over the body
-        .words_to_HTML_ratio = static_cast<float>(total_words / static_cast<double>(view.html_len)),
-        .unique_to_total_words_ratio = 0, // remaining 3 are computed below
-        .two_shingle_score = 0,
-        .three_shingle_score = 0,
-    };
     IndexedLink link = {
-        .data = std::move(srd),
+        .data =
+            StaticRankingData{
+                .packed = view.data.data->packed,
+                .desc_length = static_cast<uint8_t>(view.description.size()),
+                .title_length = static_cast<uint8_t>(title_words),
+                .num_incoming_links = 0,
+                .num_outgoing_links = static_cast<uint16_t>(view.links.size()),
+                .num_header_tags = static_cast<uint16_t>(std::min(view.num_header_tags, 65535u)),
+                .original_to_gzip_ratio = 0, // computed below
+                .words_to_HTML_ratio =
+                    static_cast<float>(total_words / static_cast<double>(view.html_len)),
+                .two_shingle_score = 0,
+                .three_shingle_score = 0,
+            },
         .link = view.data.getLink(),
     };
     auto &static_data = link.data;
     assert(total_words >= min_number_words_in_html);
 
-    Self::HashSet<Self::string_view> unique_words(
-        [](const Self::string_view &a, const Self::string_view &b) { return a == b; },
-        [](const Self::string_view &key) { return strHash(key); }, 2048);
+    thread_local GzipSignal gzip;
+    gzip.reset();
+    size_t words_original_size = 0;
+    const char space = ' ';
+
     Self::HashTable<uint64_t, float> two_shingles_map(
         [](const uint64_t a, const uint64_t b) { return a == b; },
         [](const uint64_t key) { return key; }, (title_words == 0 ? 1 : title_words) * 2 * 1.5);
@@ -139,61 +141,78 @@ IndexedLink createIndexedLink(const ParsedHTMLDataView &view) {
         [](const uint64_t key) { return key; }, (title_words == 0 ? 1 : title_words) * 2 * 1.5);
     StackCircularBuffer<uint64_t, 3> sliding_window;
 
-    // assumes vec.size() >= 2
-    // calls callback() on every 2/3-shingles of vec & adds to unique_words
-    const auto processShinglesAndUniqueWords =
-        [&](const Self::vector<Self::string_view> &vec,
-            const std::function<void(uint64_t)> two_shingle_callback,
-            const std::function<void(uint64_t)> three_shingle_callback) {
-            unique_words.insert(vec[0]);
-            unique_words.insert(vec[1]);
+    const auto processWords = [&](const Self::vector<Self::string_view> &vec,
+                                  const std::function<void(uint64_t)> two_shingle_cb,
+                                  const std::function<void(uint64_t)> three_shingle_cb) {
+        if (vec.size() < 2)
+            return;
 
-            sliding_window.push(strHash(vec[0]));
-            sliding_window.push(strHash(vec[1]));
-            for (auto i = 2; i < vec.size(); ++i) {
-                const auto &word = vec[i];
-                unique_words.insert(word);
-                sliding_window.push(strHash(word));
-
-                // get the 2-shingles hash
-                auto combined = sliding_window[0];
-                hash_combine(combined, sliding_window[1]);
-                two_shingle_callback(combined);
-
-                // get 3-shingles hash
-                hash_combine(combined, sliding_window[2]);
-                three_shingle_callback(combined);
-
-                sliding_window.pop();
-            }
-            // we missed the last 2-shingle hash
-            hash_combine(sliding_window[0], sliding_window[1]);
-            two_shingle_callback(sliding_window[0]);
+        auto feedGzip = [&](Self::string_view w) {
+            gzip.feed(w.data(), w.size());
+            gzip.feed(&space, 1);
+            words_original_size += w.size() + 1;
         };
+
+        feedGzip(vec[0]);
+        feedGzip(vec[1]);
+
+        sliding_window.push(strHash(vec[0]));
+        sliding_window.push(strHash(vec[1]));
+
+        for (size_t i = 2; i < vec.size(); ++i) {
+            const auto &word = vec[i];
+            feedGzip(word);
+            sliding_window.push(strHash(word));
+
+            // get 2-shingles hash
+            auto combined = sliding_window[0];
+            hash_combine(combined, sliding_window[1]);
+            two_shingle_cb(combined);
+
+            // get 3-shingles hash
+            hash_combine(combined, sliding_window[2]);
+            three_shingle_cb(combined);
+
+            sliding_window.pop();
+        }
+        // we missed the last 2-shingle hash
+        hash_combine(sliding_window[0], sliding_window[1]);
+        two_shingle_cb(sliding_window[0]);
+    };
+
+    // go through title words
     if (view.titleWords.size() >= 2) {
-        processShinglesAndUniqueWords(
+        processWords(
             view.titleWords, [&](uint64_t shingle) { two_shingles_map[shingle] = 0; },
             [&](uint64_t shingle) { three_shingles_map[shingle] = 0; });
     } else {
-        for (auto i = 0; i < view.titleWords.size(); ++i) {
-            unique_words.insert(view.titleWords[i]);
+        for (const auto &w : view.titleWords) {
+            gzip.feed(w.data(), w.size());
+            gzip.feed(&space, 1);
+            words_original_size += w.size() + 1;
         }
     }
     sliding_window.clear();
-    // will always have min_number_words_in_html
-    processShinglesAndUniqueWords(
+
+    // go through body words
+    processWords(
         view.words,
         [&](uint64_t shingle) {
-            if (two_shingles_map.Find(shingle)) {
+            if (two_shingles_map.Find(shingle))
                 two_shingles_map[shingle]++;
-            }
         },
         [&](uint64_t shingle) {
-            if (three_shingles_map.Find(shingle)) {
+            if (three_shingles_map.Find(shingle))
                 three_shingles_map[shingle]++;
-            }
         });
 
+    size_t words_compressed_size = gzip.finish();
+    static_data.original_to_gzip_ratio =
+        words_compressed_size > 0
+            ? static_cast<float>(words_original_size) / static_cast<float>(words_compressed_size)
+            : 1.0f;
+
+    // sum shingle scores
     for (auto it : two_shingles_map) {
         static_data.two_shingle_score += it.value;
     }
@@ -201,13 +220,9 @@ IndexedLink createIndexedLink(const ParsedHTMLDataView &view) {
         static_data.three_shingle_score += it.value;
     }
 
-    // normalize shingle scores
     static_data.two_shingle_score = static_data.two_shingle_score / static_cast<float>(total_words);
     static_data.three_shingle_score =
         static_data.three_shingle_score / static_cast<float>(total_words);
-
-    static_data.unique_to_total_words_ratio =
-        static_cast<float>(unique_words.size()) / static_cast<float>(total_words);
 
     return link;
 }

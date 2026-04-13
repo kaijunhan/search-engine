@@ -52,16 +52,6 @@ namespace {
     std::string toStdString(const Self::string &value) { return std::string(value.cstr()); }
 } // namespace
 
-/**
-    TODO: test dict.dat with hash blob
-    check crawler folder for expected parsedhtmldata (storage/test/crawler) result - hash blob will
-   serialize the number of words for an index chunk - an index chunk we can specify number of links
-    what we could do is write a program that literally counts the number of words with like
-   std::unordered_map and compare that against dict.dat so we can read from the same folder path and
-   then just loop through the parsedhtmldata but then we would need to copy some code from
-   index_threads (eg. disk queue viewer stuff)
-*/
-
 struct TestConfig {
     uint8_t bucket_id = 0;
     uint32_t expected_num_links_in_chunk = 2;
@@ -657,7 +647,6 @@ class Test {
         assert(actual.num_outgoing_links == expected.num_outgoing_links);
         assert(actual.num_header_tags == expected.num_header_tags);
         assert(actual.words_to_HTML_ratio == expected.words_to_HTML_ratio);
-        assert(actual.unique_to_total_words_ratio == expected.unique_to_total_words_ratio);
         assert(actual.two_shingle_score == expected.two_shingle_score);
         assert(actual.three_shingle_score == expected.three_shingle_score);
     }
