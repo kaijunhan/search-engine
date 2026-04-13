@@ -315,10 +315,6 @@ WriteResult CheckpointManager::write(uint8_t tid, ParsedHTMLDataView &view) {
 const Self::string getBucketPath(const Self::string &curr_folder, uint8_t bucket_id,
                                  uint16_t file_num) {
     char buf[32];
-<<<<<<< Updated upstream
-    // DiskQueue uses 7-digit chunk IDs (chunk_0000000.dat).
-=======
->>>>>>> Stashed changes
     snprintf(buf, sizeof(buf), "%u/pages/chunk_%07u.dat", bucket_id, file_num);
     return curr_folder + "/bucket_" + buf;
 }
