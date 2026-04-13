@@ -224,7 +224,7 @@ class Test {
     const Self::string testGetBucketFilePath(const Self::string &read_folder, uint8_t bucket_id,
                                              uint16_t file_num) {
         char buf[32];
-        snprintf(buf, sizeof(buf), "%u/pages/chunk_%06u.dat", bucket_id, file_num);
+        snprintf(buf, sizeof(buf), "%u/pages/chunk_%07u.dat", bucket_id, file_num);
         return read_folder + "/bucket_" + buf;
     }
 

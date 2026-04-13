@@ -232,7 +232,7 @@ Self::string BucketWriters::getBfCheckpointPath(uint16_t n) const {
 
 Self::string BucketWriters::getChunkPath(uint16_t n) const {
     char buf[32];
-    snprintf(buf, sizeof(buf), "/chunk_%06u.dat", n);
+    snprintf(buf, sizeof(buf), "/chunk_%07u.dat", n);
     return writer_folder + buf;
 }
 

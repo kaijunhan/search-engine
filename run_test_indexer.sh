@@ -2,8 +2,10 @@
 
 set -e
 
-READ_PATH="storage/working/crawler"
-WRITE_PATH="storage/working/index"
+# DIR_PATH="storage/working"
+DIR_PATH="/mnt/data1/subdata"
+READ_PATH="$DIR_PATH/crawler"
+WRITE_PATH="$DIR_PATH/index"
 LINKS_PER_CHUNK=100
 NUM_CHUNKS=15
 
@@ -62,6 +64,7 @@ if [[ "$WRITE_PATH" != /* ]]; then
     WRITE_PATH="$SCRIPT_DIR/$WRITE_PATH"
 fi
 
+export WEIGHTS_PATH="$SCRIPT_DIR/storage/weights"
 
 echo -e $'\033[1;36mHave you made sure to set num_index_threads in index_config.h and checked to make sure index_threads.cpp getLinkTier() is having each thread assigned to only one tier? (type y/n)\033[0m'
 read -r response
@@ -77,6 +80,7 @@ if [ "$FORCE_DELETE" -eq 1 ]; then
     rm -rf "$WRITE_PATH"
 fi
 
+mkdir $WRITE_PATH
 ./index -r "$READ_PATH" -w "$WRITE_PATH" -n "$LINKS_PER_CHUNK" -c "$NUM_CHUNKS" 
 
 cd "tests"

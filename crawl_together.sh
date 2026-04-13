@@ -4,6 +4,10 @@ set -euo pipefail
 # ── Configuration ──────────────────────────────────────────────
 FOLDER_NAME="data1"
 SUBFOLDER_NAME="subdata"
+
+read -p "Connect to other hosts? [y/N]: " CONNECT_HOSTS
+CONNECT_HOSTS=${CONNECT_HOSTS:-N}
+
 read -p "Enter machine number [eg. 0-5]: " MACHINE_NUM
 if [[ -z "$MACHINE_NUM" ]]; then
     echo "Error: Machine number is required."
@@ -25,6 +29,20 @@ DATA_DIR="${MOUNT_POINT}/${SUBFOLDER_NAME}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="${SCRIPT_DIR}/build"
 
+# ── Choose hosts file ─────────────────────────────────────────
+if [[ "$CONNECT_HOSTS" =~ ^[Yy]$ ]]; then
+    HOSTS_FILE="${SCRIPT_DIR}/storage/hosts.txt"
+    echo "Using full hosts file: $HOSTS_FILE"
+else
+    HOSTS_FILE="${SCRIPT_DIR}/storage/hosts0.txt"
+    echo "Using local-only hosts file: $HOSTS_FILE"
+fi
+
+if [[ ! -f "$HOSTS_FILE" ]]; then
+    echo "Error: Hosts file $HOSTS_FILE does not exist."
+    exit 1
+fi
+
 # ── Build the crawler ─────────────────────────────────────────
 echo "Building crawler (Release)..."
 mkdir -p "$BUILD_DIR"
@@ -44,7 +62,7 @@ nohup ./crawl \
     --seed "${SCRIPT_DIR}/storage/seed_list.txt" \
     --number $CRAWL_NUMBER \
     --machine "$MACHINE_NUM" \
-    --hosts "${SCRIPT_DIR}/storage/hosts.txt" \
+    --hosts "$HOSTS_FILE" \
     --banned "${SCRIPT_DIR}/storage/banned.txt" \
     > "${DATA_DIR}/output.txt" 2>&1 &
 

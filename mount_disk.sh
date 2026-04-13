@@ -34,6 +34,9 @@ echo "Selected disk: $DISK_NAME"
 echo "Creating mount point at ${MOUNT_POINT}..."
 sudo mkdir -p "$MOUNT_POINT"
 
+echo "Formatting linux disk..."
+sudo mkfs.ext4 $DISK_NAME
+
 echo "Mounting ${DISK_NAME} → ${MOUNT_POINT}..."
 sudo mount "$DISK_NAME" "$MOUNT_POINT"
 
