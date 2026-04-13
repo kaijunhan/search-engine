@@ -4,7 +4,7 @@
 bool CalculateScore::operator()(const Self::UniquePtr<RankedDocument> &page1,
                                 const Self::UniquePtr<RankedDocument> &page2) {
 
-    return page1->score > page2->score;
+    return page1->score < page2->score;
 }
 
 void QueryRanker::populate() {

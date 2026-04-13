@@ -82,9 +82,9 @@ ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string
         return;
     }
 
-    // collectMatches(MatchType::ANCHOR);
+    // collectMatches(MatchType::ANCHOR); //TODO
     collectMatches(MatchType::TITLE);
-    // collectMatches(MatchType::URL);
+    // collectMatches(MatchType::URL); //Maybe TODO
     collectMatches(MatchType::BODY);
 
     ranker->dec_num_solvers();

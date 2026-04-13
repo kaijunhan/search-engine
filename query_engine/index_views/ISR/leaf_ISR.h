@@ -5,9 +5,10 @@
 #include "types.h"
 #include "utf8.h"
 
+// TODO: Add ISRs for anchor text
 
 template <typename SkipNodeT>
-const SkipNodeT* findSkipNode(const SkipNodeT* skip_nodes, uint32_t count, WordPosition num){
+const SkipNodeT *findSkipNode(const SkipNodeT *skip_nodes, uint32_t count, WordPosition num) {
     if (!skip_nodes || count == 0) {
         return nullptr;
     }
@@ -22,7 +23,7 @@ const SkipNodeT* findSkipNode(const SkipNodeT* skip_nodes, uint32_t count, WordP
     }
 
     // if lo is equal to zero, then every skip node has every location > num
-    if (lo == 0){
+    if (lo == 0) {
         return nullptr;
     }
 
@@ -51,8 +52,8 @@ class WordISR : public ISR {
         posts_end = posts_start + header->posting_list_size;
     }
 
-    const WordView *getCurrent() const override { 
-        if (!valid){
+    const WordView *getCurrent() const override {
+        if (!valid) {
             return nullptr;
         }
         return &curr_word;
@@ -63,7 +64,7 @@ class WordISR : public ISR {
      * otherwise returns nullptr
      */
     const WordView *seek(WordPosition num) override {
-        if (!valid){
+        if (!valid) {
             loadFirstPost();
         }
         if (curr_word.pos == num) {
@@ -78,7 +79,7 @@ class WordISR : public ISR {
             next_post = posts_start + node->offset;
         } else {
             // if we couldn't jump via skip nodes and we're past the target, reset to start
-            if (curr_word.pos > num){
+            if (curr_word.pos > num) {
                 loadFirstPost();
             }
         }
@@ -95,9 +96,10 @@ class WordISR : public ISR {
         return &curr_word;
     }
 
-    // Similar to seek but returns closest position to num, rather than next occurent >= num (used in ranker for spans)
+    // Similar to seek but returns closest position to num, rather than next occurent >= num (used
+    // in ranker for spans)
     const WordView *nearest(WordPosition num) {
-        if (!valid){
+        if (!valid) {
             loadFirstPost();
         }
         if (curr_word.pos == num) {
@@ -112,7 +114,7 @@ class WordISR : public ISR {
             next_post = posts_start + node->offset;
         } else {
             // if we couldn't jump via skip nodes and we're past the target, reset to start
-            if (curr_word.pos > num){
+            if (curr_word.pos > num) {
                 loadFirstPost();
             }
         }
@@ -179,7 +181,7 @@ class WordISR : public ISR {
     const Utf8 *posts_end;
     bool valid;
 
-    void loadFirstPost(){
+    void loadFirstPost() {
         next_post = posts_start;
         curr_word.pos = ReadUtf8Integer(&next_post, posts_end);
         valid = true;
@@ -206,10 +208,10 @@ class DocEndISR : public ISR {
     }
 
     const DocEndView *getCurrent() const override {
-        if (!valid){
+        if (!valid) {
             return nullptr;
-        } 
-        return &curr; 
+        }
+        return &curr;
     }
 
     const DocEndView *next() override {
@@ -238,7 +240,7 @@ class DocEndISR : public ISR {
      * <TitleWords> : [len][char[]] Skip node offset points to [size] of the post at that skip node.
      */
     const DocEndView *seek(WordPosition num) override {
-        if (!valid){
+        if (!valid) {
             loadFirstPost();
         }
         if (curr.pos == num) {
@@ -250,12 +252,13 @@ class DocEndISR : public ISR {
         if (node) {
             // skip node offset points to [size] of this post
             next_post = posts_start + node->offset;
-            curr_delta = ReadUtf8Integer(&next_post, posts_end); // skip [delta] — use skip node's absolute position instead
+            curr_delta = ReadUtf8Integer(
+                &next_post, posts_end); // skip [delta] — use skip node's absolute position instead
             curr.pos = node->word_location;
             curr.doc_num = ReadUtf8Integer(&next_post, posts_end);
         } else {
             // if we couldn't jump via skip nodes and we're past the target, reset to start
-            if (curr.pos > num){
+            if (curr.pos > num) {
                 loadFirstPost();
             }
         }
@@ -277,7 +280,7 @@ class DocEndISR : public ISR {
         if (curr.doc_num == 0) {
             return curr.pos;
         }
-        //Does not include doc end token in count
+        // Does not include doc end token in count
         return curr_delta - 1;
     }
     DocumentNumber getDocumentNumber() { return curr.doc_num; }
@@ -300,7 +303,7 @@ class DocEndISR : public ISR {
     bool valid;
     uint32_t curr_delta;
 
-    void loadFirstPost(){
+    void loadFirstPost() {
         next_post = posts_start;
         // first post: [delta][doc_num]
         curr_delta = static_cast<WordPosition>(
@@ -311,3 +314,8 @@ class DocEndISR : public ISR {
         valid = true;
     }
 };
+
+/**
+For anchor text posting list
+*/
+class AnchorWordIST : public ISR {};
