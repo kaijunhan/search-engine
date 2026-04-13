@@ -8,9 +8,6 @@
 #include <cstring>
 #include <ostream>
 
-// extern uint16_t MAX_INCOMING_ALLOWED;
-// extern uint16_t MAX_OUTGOING_ALLOWED;
-
 struct PackedData {
     uint8_t packed;
 
@@ -113,14 +110,15 @@ struct alignas(4) StaticRankingData {
     uint8_t desc_length;
     uint8_t title_length;
     // 1B padding here typically
-    uint16_t num_incoming_links;
+    uint32_t num_incoming_links;
     uint16_t num_outgoing_links;
-    uint32_t num_header_tags;          // header (h1-6) imply better structure
+    uint16_t num_header_tags;          // header (h1-6) imply better structure
     float gzip_to_original_ratio;      // lower -> more compression -> more repeated structures
-    float words_to_HTML_ratio;         // higher means more spam, less info
+    float words_to_HTML_ratio;         // higher means more info
     float unique_to_total_words_ratio; // low => repeated words => bad
     float two_shingle_score; // # 2-shingle hits of body to title / (length of title + body)
     float three_shingle_score;
+    float stopwords_to_nonstopwords_ratio;
 
     // IMPORTANT: Do not change field order, types, or add/remove fields without updating all code
     // that reads/writes this struct to disk. The struct is used for mmap and direct in-memory
@@ -144,13 +142,11 @@ struct alignas(4) StaticRankingData {
     uint8_t encodingSize() const { return sizeof(StaticRankingData); }
 
     float score() const {
-        return calc_static_ranking_score(
-            packed.dist_from_seed(), packed.has_robots_file(), packed.has_sitemap_file(),
-            words_to_HTML_ratio, unique_to_total_words_ratio,
-            std::min(num_incoming_links, MAX_INCOMING_ALLOWED),
-            std::min(num_outgoing_links, MAX_OUTGOING_ALLOWED),
-            std::min(two_shingle_score, MAX_TWO_SHINGLE_SCORE),
-            std::min(three_shingle_score, MAX_THREE_SHINGLE_SCORE), title_length, desc_length, gzip_to_original_ratio);
+        return calc_static_ranking_score(packed.dist_from_seed(), packed.has_robots_file(),
+                                         packed.has_sitemap_file(), words_to_HTML_ratio,
+                                         unique_to_total_words_ratio, num_incoming_links,
+                                         num_outgoing_links, two_shingle_score, three_shingle_score,
+                                         title_length, desc_length, gzip_to_original_ratio);
     }
 
     friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {
@@ -175,7 +171,7 @@ struct alignas(4) StaticRankingData {
 // we want aligned access so we store aligned on disk
 static_assert(sizeof(PreCrawlData) == 1);
 static_assert(sizeof(PostCrawlData) == 1);
-static_assert(sizeof(StaticRankingData) == 32);
+static_assert(sizeof(StaticRankingData) == 36);
 static_assert(alignof(StaticRankingData) == 4);
 static_assert(sizeof(StaticRankingData) + sizeof(uint8_t) + MAX_URL_LENGTH_ALLOWED <= UINT8_MAX);
 static_assert(std::is_trivially_copyable_v<StaticRankingData>);

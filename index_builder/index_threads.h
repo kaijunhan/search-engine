@@ -1,8 +1,7 @@
 #pragma once
 
 #include "checkpoint_manager.h"
-#include "config.h"
-#include "lock.h"
+#include "link_data.h"
 #include <netdb.h>
 #include <sys/poll.h>
 
@@ -26,4 +25,4 @@ struct ThreadArgs {
 const Self::string getBucketPath(const Self::string &curr_folder, uint8_t bucket_id,
                                  uint16_t file_num);
 
-void calculateStaticRank(ParsedHTMLDataView &view, IndexedLink &link);
+IndexedLink createIndexedLink(const ParsedHTMLDataView &view);

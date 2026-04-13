@@ -1,4 +1,4 @@
-bash#!/bin/bash
+#!/bin/bash
 
 if [ $# -ne 1 ]; then
   echo "Usage: $0 <output_file>"

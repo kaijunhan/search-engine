@@ -114,7 +114,7 @@ struct CheckpointManager {
         EFFECTS: writes out a chunk to disk
         RETURNS: true/false whether the writer thread did write out a chunk
     */
-    WriteResult write(uint8_t tid, ParsedHTMLDataView &data_view);
+    WriteResult write(uint8_t tid, const ParsedHTMLDataView &data_view);
 
     /**
         REQUIRES: pass in folder for chunk

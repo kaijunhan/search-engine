@@ -6,6 +6,7 @@
 #include "VectorLib.h"
 #include "hashset.h"
 #include "index_types.h"
+#include "link_payload.h"
 #include "parsed_html_data.h"
 #include "types.h"
 #include <cmath>
@@ -20,10 +21,6 @@ IndexChunkWriter::IndexChunkWriter(uint32_t expected_num_links_per_chunk)
       anchor_text_check(
           [](uint64_t a, uint64_t b) { return a == b; }, [](uint64_t key) { return key; },
           expected_num_links_per_chunk * average_outgoing_links_per_page * hashtable_load_factor),
-      num_links_to_page([](const Self::string &a, const Self::string &b) { return a == b; },
-                        [](const Self::string &key) { return strHash(key); },
-                        expected_num_links_per_chunk * average_outgoing_links_per_page *
-                            hashtable_load_factor),
       inverted_word_index([](const Self::string &a, const Self::string &b) { return a == b; },
                           [](const Self::string &key) { return strHash(key); },
                           expected_num_links_per_chunk * average_num_unique_words_per_page *
@@ -31,13 +28,12 @@ IndexChunkWriter::IndexChunkWriter(uint32_t expected_num_links_per_chunk)
 
 IndexChunkWriter::~IndexChunkWriter() {}
 
-bool IndexChunkWriter::insert(ParsedHTMLDataView &&parsed_object, IndexedLink &link_info) {
+bool IndexChunkWriter::insert(const ParsedHTMLDataView &parsed_object, IndexedLink &&link_info) {
     // we use 0-index for doc_num
     const DocumentNumber doc_num = static_cast<DocumentNumber>(indexed_links.size());
-    
+
     // creates a copy of link and pushes it into indexed_links vector
-    indexed_links.pushBack(
-        parsed_object.data.getLink()); // uses full url since writeLinks expects full URL
+    indexed_links.pushBack(link_info.link);
     const auto &curr_link = indexed_links.back();
 
     // get the number of words
@@ -87,6 +83,7 @@ bool IndexChunkWriter::addAnchorText(const LinkView &to, const Self::string_view
         return false;
     }
     anchor_text_check.insert(key);
+    // NOTE: this should be the only time ICW modifies static_ranking
     accumulated_data[to.URL].static_ranking.num_incoming_links++;
     auto &anchors = accumulated_data[to.URL].anchor_phrases;
     auto anchor_phrase = joinWithNull(to.anchorText);
@@ -123,21 +120,48 @@ void IndexChunkWriter::writeLinks(const Self::string &folder) {
         return size;
     };
 
-    // write N+1 offsets
-    Fileoffset byte_offset =
-        sizeof(uint32_t) + sizeof(uint32_t) + (num_links + 1) * sizeof(Fileoffset);
-    Self::vector<IndexedLink> indexed_links_to_write;
-    indexed_links_to_write.reserve(indexed_links.size());
+    // write N+1 offsets, ensuring next entry is alignof(StaticRankingData) == 4
+    static_assert(alignof(StaticRankingData) == 4);
+    LinkRange byte_offset{
+        .start = static_cast<Fileoffset>(sizeof(uint32_t) + sizeof(uint32_t) +
+                                         (num_links * sizeof(LinkRange))),
+        .end = 0,
+    };
+    // starts 4B aligned alrdy
+    assert(byte_offset.start % alignof(StaticRankingData) == 0);
+
+    struct WriteEntry {
+        uint8_t padding;
+        IndexedLink link;
+        Self::vector<Self::string> title;
+        Self::vector<Self::string> description;
+    };
+
+    Self::vector<WriteEntry> write_entries;
+    write_entries.reserve(indexed_links.size());
+
     for (auto &link : indexed_links) {
+        // create an updated write entry
         auto &data = accumulated_data[link];
-        // update static ranking data before writing out to disk
-        data.static_ranking.num_incoming_links = num_links_to_page[link];
-        fwrite(&byte_offset, sizeof(Fileoffset), 1, f);
-        indexed_links_to_write.emplaceBack(std::move(data.static_ranking), std::move(link));
-        byte_offset += sizeof(uint8_t) + indexed_links_to_write.back().encodingSize() +
-                       strVecSize(data.title) + strVecSize(data.description);
+        WriteEntry entry = {
+            .padding = 0, // compute later
+            .link = {std::move(data.static_ranking), std::move(link)},
+            .title = std::move(data.title),
+            .description = std::move(data.description),
+        };
+        const auto link_encoding_size = entry.link.encodingSize();
+        byte_offset.end = byte_offset.start + link_encoding_size;
+        // write offset
+        fwrite(&byte_offset, sizeof(LinkRange), 1, f);
+        // compute next start offset, accounting for padding
+        uint32_t record_size =
+            link_encoding_size + strVecSize(entry.title) + strVecSize(entry.description);
+        uint32_t padded_size = align<alignof(StaticRankingData)>(record_size);
+        // store to write later
+        entry.padding = static_cast<uint8_t>(padded_size - record_size);
+        write_entries.pushBack(std::move(entry));
+        byte_offset.start += padded_size;
     }
-    fwrite(&byte_offset, sizeof(Fileoffset), 1, f);
 
     // write entries
     auto writeStrVec = [&](const Self::vector<Self::string> &vec) {
@@ -150,17 +174,18 @@ void IndexChunkWriter::writeLinks(const Self::string &folder) {
             fwrite(w.data(), sizeof(char), word_len, f);
         }
     };
-    char buf[2048];
-    for (size_t i = 0; i < indexed_links_to_write.size(); ++i) {
-        auto &link_data = indexed_links_to_write[i];
-        const auto size = link_data.encodingSize();
-        assert(size <= UINT8_MAX);
-        fwrite(&size, sizeof(size), 1, f);
-        auto written = link_data.write(buf, buf + sizeof(buf));
+    char buf[256];               // all link data should fit in 256 len
+    char padding_bytes[4] = {0}; // null-terminated padding
+    for (const auto &[padding, indexed_link, title, desc] : write_entries) {
+        auto written = indexed_link.write(buf, buf + sizeof(buf));
         assert(written > 0);
+        // write link itself
         fwrite(buf, sizeof(char), written, f);
-        writeStrVec(accumulated_data[link_data.link].title);
-        writeStrVec(accumulated_data[link_data.link].description);
+        // write title/desc
+        writeStrVec(title);
+        writeStrVec(desc);
+        // pad for next entry
+        fwrite(padding_bytes, sizeof(uint8_t), padding, f);
     }
     fclose(f);
     // commit with magic
@@ -215,8 +240,13 @@ void IndexChunkWriter::writeAnchorDictionary(const Self::string &folder) {
 
     size_t anchor_tokens = 0;
     DocumentNumber curr_doc = 0;
-    auto anchor_doc_end = DocEndPostingList();
-    for (const auto &link : indexed_links) {
+    auto anchor_doc_end = AnchorDocEndPostingList();
+    auto doc_end_positions = doc_ends.getPosts();
+    // each document has a doc end position
+    assert(doc_end_positions.size() == indexed_links.size());
+    WordPosition doc_end_position = 0;
+    for (int i = 0; i < indexed_links.size(); ++i) {
+        const auto &link = indexed_links[i];
         auto data = accumulated_data.Find(link);
         assert(data != nullptr);
         auto &hashtable = data->value.anchor_phrases;
@@ -228,7 +258,8 @@ void IndexChunkWriter::writeAnchorDictionary(const Self::string &folder) {
             }
             ++anchor_tokens; // NOTE: we keep this to distinguish between phrase i and phrase i + 1
         }
-        anchor_doc_end.insertDocEnd(anchor_tokens++, curr_doc++);
+        doc_end_position += doc_end_positions[i].delta;
+        anchor_doc_end.insertDocEnd(anchor_tokens++, curr_doc++, doc_end_position);
     }
     // anchor_index and anchor_doc_end should be good now
     AnchorDictionaryDiskHeader header{

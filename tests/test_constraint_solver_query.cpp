@@ -1,18 +1,18 @@
-#include "HtmlParser.h"
-#include "QueryCompiler.h"
 #include "ConstraintSolver.h"
+#include "HtmlParser.h"
 #include "Node.h"
-#include "indexer.h"
+#include "QueryCompiler.h"
+#include "StringLib.h"
+#include "VectorLib.h"
 #include "index_types.h"
 #include "index_views.h"
+#include "indexer.h"
 #include "link_data.h"
 #include "link_payload.h"
 #include "parsed_html_data.h"
 #include "ranker.h"
-#include "types.h"
-#include "StringLib.h"
-#include "VectorLib.h"
 #include "smart_ptr.h"
+#include "types.h"
 
 #include <algorithm>
 #include <cassert>
@@ -34,8 +34,8 @@ namespace fs = std::filesystem;
 
 struct DocumentInfo {
     std::string url;
-    std::unordered_set<std::string> word_set;   // unique words (title + body) for membership test
-    std::vector<std::string> word_sequence;       // ordered words (title then body) for phrase test
+    std::unordered_set<std::string> word_set; // unique words (title + body) for membership test
+    std::vector<std::string> word_sequence;   // ordered words (title then body) for phrase test
 };
 
 // ─── Fetch HTML from a URL via curl ──────────────────────────────────────
@@ -51,7 +51,8 @@ static std::string fetchHTML(const std::string &url) {
     cmd += "' 2>/dev/null";
 
     FILE *pipe = popen(cmd.c_str(), "r");
-    if (!pipe) return {};
+    if (!pipe)
+        return {};
 
     std::string result;
     char buf[8192];
@@ -79,16 +80,19 @@ static bool evaluatePhrase(const Phrase *ph, const DocumentInfo &doc) {
     std::vector<std::string> phrase_words;
     for (const Node *n = ph->left; n; n = n->next) {
         const auto *sw = dynamic_cast<const SearchWord *>(n);
-        if (!sw) return false;
+        if (!sw)
+            return false;
         phrase_words.emplace_back(sw->text.cstr(), sw->text.size());
     }
-    if (phrase_words.empty()) return false;
+    if (phrase_words.empty())
+        return false;
     if (phrase_words.size() == 1) {
         return doc.word_set.count(phrase_words[0]) > 0;
     }
 
     // Slide over the document word sequence looking for an exact match
-    if (doc.word_sequence.size() < phrase_words.size()) return false;
+    if (doc.word_sequence.size() < phrase_words.size())
+        return false;
     for (size_t i = 0; i <= doc.word_sequence.size() - phrase_words.size(); ++i) {
         bool match = true;
         for (size_t j = 0; j < phrase_words.size(); ++j) {
@@ -97,7 +101,8 @@ static bool evaluatePhrase(const Phrase *ph, const DocumentInfo &doc) {
                 break;
             }
         }
-        if (match) return true;
+        if (match)
+            return true;
     }
     return false;
 }
@@ -119,10 +124,12 @@ static bool evaluateBaseConstraint(const BaseConstraint *bc, const DocumentInfo 
     for (const Node *n = bc->left; n; n = n->next) {
         const auto *sc = dynamic_cast<const SimpleConstraint *>(n);
         if (!sc) {
-            if (!evaluateNode(n, doc)) return false;
+            if (!evaluateNode(n, doc))
+                return false;
             continue;
         }
-        if (!evaluateSimpleConstraint(sc, doc)) return false;
+        if (!evaluateSimpleConstraint(sc, doc))
+            return false;
     }
     return true;
 }
@@ -132,9 +139,11 @@ static bool evaluateConstraint(const Constraint *c, const DocumentInfo &doc) {
     for (const Node *n = c->left; n; n = n->next) {
         const auto *bc = dynamic_cast<const BaseConstraint *>(n);
         if (bc) {
-            if (evaluateBaseConstraint(bc, doc)) return true;
+            if (evaluateBaseConstraint(bc, doc))
+                return true;
         } else {
-            if (evaluateNode(n, doc)) return true;
+            if (evaluateNode(n, doc))
+                return true;
         }
     }
     return false;
@@ -142,7 +151,8 @@ static bool evaluateConstraint(const Constraint *c, const DocumentInfo &doc) {
 
 // Generic dispatcher
 static bool evaluateNode(const Node *node, const DocumentInfo &doc) {
-    if (!node) return false;
+    if (!node)
+        return false;
 
     if (const auto *c = dynamic_cast<const Constraint *>(node))
         return evaluateConstraint(c, doc);
@@ -163,7 +173,8 @@ static bool evaluateNode(const Node *node, const DocumentInfo &doc) {
 // Evaluate a query string against a document
 static bool queryMatchesDocument(const Self::string &query, const DocumentInfo &doc) {
     Self::UniquePtr<Constraint> ast = QueryCompiler::compileAST(query);
-    if (!ast) return false;
+    if (!ast)
+        return false;
     return evaluateConstraint(ast.get(), doc);
 }
 
@@ -186,7 +197,7 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    const std::string url_file_path  = argv[1];
+    const std::string url_file_path = argv[1];
     const std::string query_file_path = argv[2];
 
     // ── 1. Read URLs ─────────────────────────────────────────────────────
@@ -200,9 +211,11 @@ int main(int argc, char **argv) {
         std::string line;
         while (std::getline(uf, line)) {
             // trim whitespace
-            while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\n'))
+            while (!line.empty() &&
+                   (line.back() == '\r' || line.back() == ' ' || line.back() == '\n'))
                 line.pop_back();
-            if (line.empty()) continue;
+            if (line.empty())
+                continue;
             // Ensure https://
             if (line.rfind("https://", 0) != 0) {
                 std::cerr << "Skipping non-https URL: " << line << "\n";
@@ -275,13 +288,13 @@ int main(int argc, char **argv) {
         IndexedLink indexed_link;
         memset(&indexed_link.data, 0, sizeof(StaticRankingData));
         indexed_link.data.packed.set_dist_from_seed(1);
-        indexed_link.data.title_length = static_cast<uint8_t>(
-            std::min<size_t>(view.titleWords.size(), 255));
-        indexed_link.data.desc_length = static_cast<uint8_t>(
-            std::min<size_t>(view.words.size(), 255));
+        indexed_link.data.title_length =
+            static_cast<uint8_t>(std::min<size_t>(view.titleWords.size(), 255));
+        indexed_link.data.desc_length =
+            static_cast<uint8_t>(std::min<size_t>(view.words.size(), 255));
         indexed_link.link = url_self;
 
-        writer.insert(std::move(view), indexed_link);
+        writer.insert(view, std::move(indexed_link));
 
         // Keep buffer alive (not strictly needed since insert copies, but safe)
         serialized_buffers.push_back(std::move(buf));
@@ -323,9 +336,11 @@ int main(int argc, char **argv) {
         }
         std::string line;
         while (std::getline(qf, line)) {
-            while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\n'))
+            while (!line.empty() &&
+                   (line.back() == '\r' || line.back() == ' ' || line.back() == '\n'))
                 line.pop_back();
-            if (!line.empty()) queries.push_back(line);
+            if (!line.empty())
+                queries.push_back(line);
         }
     }
 
@@ -346,13 +361,15 @@ int main(int argc, char **argv) {
         Self::string query_self(query_str.c_str(), query_str.size());
 
         std::cout << "═══════════════════════════════════════════════════════\n";
-        std::cout << "Query [" << (qi + 1) << "/" << queries.size() << "]: \"" << query_str << "\"\n";
+        std::cout << "Query [" << (qi + 1) << "/" << queries.size() << "]: \"" << query_str
+                  << "\"\n";
         std::cout << "───────────────────────────────────────────────────────\n";
 
         // ── 5a. Determine expected matches from parsed HTML ──────────
         std::unordered_set<std::string> expected_urls;
-        auto normalize_url = [](const std::string& url) -> std::string {
-            if (url.rfind("https://", 0) == 0) return url;
+        auto normalize_url = [](const std::string &url) -> std::string {
+            if (url.rfind("https://", 0) == 0)
+                return url;
             return "https://" + url;
         };
         for (const auto &doc : documents) {
@@ -361,11 +378,13 @@ int main(int argc, char **argv) {
             }
         }
 
-        std::cout << "  Expected matching documents: " << expected_urls.size()
-                  << " / " << documents.size() << "\n";
+        std::cout << "  Expected matching documents: " << expected_urls.size() << " / "
+                  << documents.size() << "\n";
 
         // ── 5b. Run ConstraintSolver ─────────────────────────────────
-        auto ranker = Self::SharedPtr<QueryRanker>::make(query_self, 1 /* one chunk */, 1 /* one ranker thread */, static_cast<uint16_t>(documents.size() + 10));
+        auto ranker = Self::SharedPtr<QueryRanker>::make(
+            query_self, 1 /* one chunk */, 1 /* one ranker thread */,
+            static_cast<uint16_t>(documents.size() + 10));
         {
             ConstraintSolver solver(query_self, index_dir_self, ranker);
             std::cout << "  Solver found: " << solver.getLocalMatchCount() << " matches in "
@@ -389,7 +408,7 @@ int main(int argc, char **argv) {
         std::cout << "  Solver returned: " << returned_urls.size() << " documents\n";
         if (!returned_urls_vec.empty()) {
             std::cout << "    Documents found:" << std::endl;
-            for (const auto& url : returned_urls_vec) {
+            for (const auto &url : returned_urls_vec) {
                 std::cout << "      " << url << std::endl;
             }
         }
@@ -400,8 +419,8 @@ int main(int argc, char **argv) {
         for (const auto &url : returned_urls) {
             total_tests++;
             if (expected_urls.count(url) == 0) {
-                std::cerr << "  FAIL (false positive): solver returned \""
-                          << url << "\" but query should NOT match this document" << "\n";
+                std::cerr << "  FAIL (false positive): solver returned \"" << url
+                          << "\" but query should NOT match this document" << "\n";
                 failed_tests++;
                 query_passed = false;
             } else {
@@ -413,8 +432,8 @@ int main(int argc, char **argv) {
         for (const auto &url : expected_urls) {
             total_tests++;
             if (returned_urls.count(url) == 0) {
-                std::cerr << "  FAIL (false negative): document \""
-                          << url << "\" should match query but was NOT returned" << "\n";
+                std::cerr << "  FAIL (false negative): document \"" << url
+                          << "\" should match query but was NOT returned" << "\n";
                 failed_tests++;
                 query_passed = false;
             } else {
@@ -430,8 +449,8 @@ int main(int argc, char **argv) {
 
     // ── 6. Summary ───────────────────────────────────────────────────────
     std::cout << "═══════════════════════════════════════════════════════\n";
-    std::cout << "RESULTS: " << passed_tests << " passed, " << failed_tests
-              << " failed out of " << total_tests << " checks\n";
+    std::cout << "RESULTS: " << passed_tests << " passed, " << failed_tests << " failed out of "
+              << total_tests << " checks\n";
 
     // Cleanup
     fs::remove_all(index_dir);

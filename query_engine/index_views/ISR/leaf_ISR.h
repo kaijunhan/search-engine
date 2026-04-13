@@ -30,33 +30,66 @@ const SkipNodeT *findSkipNode(const SkipNodeT *skip_nodes, uint32_t count, WordP
     return &skip_nodes[lo - 1];
 }
 
+/**
+Define interfaces here so we can have regular and anchor versions use it
+*/
+
 class WordISR : public ISR {
   public:
-    WordISR(const uint8_t *buffer)
-        : curr_word(0), next_post(nullptr), header(nullptr), skip_nodes(nullptr),
+    virtual const WordView *getCurrent() const override = 0;
+    virtual const WordView *next() override = 0;
+    virtual const WordView *seek(WordPosition num) override = 0;
+    virtual const WordView *nearest(WordPosition num) = 0;
+    virtual uint32_t getNumOccurrences() const = 0;
+    virtual uint32_t getNumDocuments() const = 0;
+    virtual ~WordISR() = default;
+};
+
+class DocEndISR : public ISR {
+  public:
+    virtual const DocEndView *getCurrent() const override = 0;
+    virtual const DocEndView *next() override = 0;
+    virtual const DocEndView *seek(WordPosition num) override = 0;
+    virtual uint32_t getCurrentDocumentLength() const = 0;
+    virtual DocumentNumber getDocumentNumber() const = 0;
+    virtual WordPosition getDocumentStart() const = 0;
+    virtual uint32_t getNumDocuments() const = 0;
+    virtual ~DocEndISR() = default;
+};
+
+/**
+ * Base impl classes, virtual functions call the corresponding base type (anchor or regular)
+ */
+template <typename PostType, typename HeaderType, typename ViewType>
+class WordISRBase : public WordISR {
+  public:
+    WordISRBase(const uint8_t *buffer)
+        : curr_view(), next_post(nullptr), header(nullptr), skip_nodes(nullptr),
           posts_start(nullptr), posts_end(nullptr), valid(false) {
-
-        header = reinterpret_cast<const PostingListDiskHeader *>(buffer);
-        buffer += sizeof(PostingListDiskHeader);
-
-        // Points to SkipNodes
+        header = reinterpret_cast<const HeaderType *>(buffer);
+        buffer += sizeof(HeaderType);
         if (header->num_skip_nodes > 0) {
             skip_nodes = reinterpret_cast<const Index::SkipNode *>(buffer);
             buffer += header->num_skip_nodes * sizeof(Index::SkipNode);
         }
         // Points to start of UTF-8 Posts
         // Posts follow the header and skip nodes immediately
-        assert(header->num_posts > 0); // we can assume posting lists are non-empty
 
         posts_start = reinterpret_cast<const Utf8 *>(buffer);
         posts_end = posts_start + header->posting_list_size;
     }
 
-    const WordView *getCurrent() const override {
-        if (!valid) {
+    const WordView *getCurrent() const override { return valid ? &curr_view : nullptr; }
+
+    const WordView *next() override {
+        if (!valid || next_post >= posts_end) {
+            valid = false;
             return nullptr;
         }
-        return &curr_word;
+        PostType post = PostType::readUTF8(&next_post, posts_end);
+        curr_view.pos += post.delta;
+        applyPost(curr_view, post);
+        return &curr_view;
     }
 
     /**
@@ -67,25 +100,22 @@ class WordISR : public ISR {
         if (!valid) {
             loadFirstPost();
         }
-        if (curr_word.pos == num) {
-            return &curr_word;
+        if (curr_view.pos == num) {
+            return &curr_view;
         }
         // reach here means we know that the current word is less or greater than the target
 
         // reposition to the best starting point at or before num
         const auto *node = findSkipNode(skip_nodes, header->num_skip_nodes, num);
         if (node) {
-            curr_word.pos = node->word_location;
+            curr_view.pos = node->word_location;
             next_post = posts_start + node->offset;
-        } else {
+        } else if (curr_view.pos > num) {
             // if we couldn't jump via skip nodes and we're past the target, reset to start
-            if (curr_word.pos > num) {
-                loadFirstPost();
-            }
+            loadFirstPost();
         }
-
         // linear scan forward
-        while (curr_word.pos < num) {
+        while (curr_view.pos < num) {
             if (!next()) {
                 valid = false;
                 return nullptr;
@@ -93,229 +123,229 @@ class WordISR : public ISR {
         }
 
         // every word is more than <num> so just return curr_word
-        return &curr_word;
+        return &curr_view;
     }
 
     // Similar to seek but returns closest position to num, rather than next occurent >= num (used
     // in ranker for spans)
-    const WordView *nearest(WordPosition num) {
+    const WordView *nearest(WordPosition num) override {
         if (!valid) {
             loadFirstPost();
         }
-        if (curr_word.pos == num) {
-            return &curr_word;
+        if (curr_view.pos == num) {
+            return &curr_view;
         }
-        // reach here means we know that the current word is less or greater than the target
 
-        // reposition to the best starting point at or before num
         const auto *node = findSkipNode(skip_nodes, header->num_skip_nodes, num);
         if (node) {
-            curr_word.pos = node->word_location;
+            curr_view.pos = node->word_location;
             next_post = posts_start + node->offset;
-        } else {
-            // if we couldn't jump via skip nodes and we're past the target, reset to start
-            if (curr_word.pos > num) {
-                loadFirstPost();
-            }
+        } else if (curr_view.pos > num) {
+            loadFirstPost();
         }
 
-        WordView left_word = curr_word;
-        const Utf8 *left_next_post = next_post;
+        ViewType left = curr_view;
+        const Utf8 *left_next = next_post;
 
-        // linear scan forward, finding closest match to num on either side
-        while (curr_word.pos < num) {
+        while (curr_view.pos < num) {
             if (!next()) {
-                curr_word = left_word;
-                next_post = left_next_post;
+                curr_view = left;
+                next_post = left_next;
                 valid = true;
-                return &curr_word;
+                return &curr_view;
             }
-
-            if (curr_word.pos >= num) {
-                WordPosition left_dist = num - left_word.pos;
-                WordPosition right_dist = curr_word.pos - num;
-
+            if (curr_view.pos >= num) {
+                WordPosition left_dist = num - left.pos;
+                WordPosition right_dist = curr_view.pos - num;
                 if (left_dist <= right_dist) {
-                    curr_word = left_word;
-                    next_post = left_next_post;
+                    curr_view = left;
+                    next_post = left_next;
                 }
-                return &curr_word;
+                return &curr_view;
             }
-
-            left_word = curr_word;
-            left_next_post = next_post;
+            left = curr_view;
+            left_next = next_post;
         }
-
-        // every word is more than <num> so just return curr_word
-        return &curr_word;
+        return &curr_view;
     }
 
-    const WordView *next() override {
-        if (!valid || next_post >= posts_end) {
-            valid = false;
-            return nullptr;
-        }
-        curr_word.pos += ReadUtf8Integer(&next_post, posts_end); // adv the ptr
-        return &curr_word;
+    WordPosition getStartLocation() const override { return curr_view.pos; }
+    WordPosition getEndLocation() const override { return curr_view.pos; }
+
+  protected:
+    virtual void applyPost(ViewType &view, const PostType &post) = 0;
+
+    void loadFirstPost() {
+        next_post = posts_start;
+        PostType post = PostType::readUTF8(&next_post, posts_end);
+        curr_view.pos = post.delta;
+        applyPost(curr_view, post);
+        valid = true;
     }
 
-    // const WordView *prev() override {
-    //     if (!valid || next_post >= posts_end) {
-    //         valid = false;
-    //         return nullptr;
-    //     }
-    //     curr_word.pos += ReadUtf8Integer(&next_post, posts_end); // adv the ptr
-    //     return &curr_word;
-    // }
-
-    WordPosition getStartLocation() const override { return curr_word.pos; }
-    WordPosition getEndLocation() const override { return curr_word.pos; }
-    uint32_t getNumOccurrences() const { return header->num_doc_occurrences; }
-
-  private:
-    WordView curr_word;
-    const Utf8 *next_post; // 1 past the curr post
-    const PostingListDiskHeader *header;
+    ViewType curr_view;
+    const Utf8 *next_post;
+    const HeaderType *header;
     const Index::SkipNode *skip_nodes;
     const Utf8 *posts_start;
     const Utf8 *posts_end;
     bool valid;
-
-    void loadFirstPost() {
-        next_post = posts_start;
-        curr_word.pos = ReadUtf8Integer(&next_post, posts_end);
-        valid = true;
-    }
 };
 
-class DocEndISR : public ISR {
+template <typename PostType, typename HeaderType, typename ViewType>
+class DocEndISRBase : public DocEndISR {
   public:
-    DocEndISR(const uint8_t *buffer, std::size_t posting_list_size_bytes)
-        : curr(0, 0), next_post(nullptr), header(nullptr), skip_nodes(nullptr),
+    DocEndISRBase(const uint8_t *buffer, std::size_t posting_list_size_bytes)
+        : curr_view(), next_post(nullptr), header(nullptr), skip_nodes(nullptr),
           posts_start(nullptr), posts_end(nullptr), valid(false), curr_delta(0) {
-
         posts_end = buffer + posting_list_size_bytes;
-        header = reinterpret_cast<const DocEndDiskHeader *>(buffer);
-        buffer += sizeof(DocEndDiskHeader);
-
+        header = reinterpret_cast<const HeaderType *>(buffer);
+        buffer += sizeof(HeaderType);
         if (header->num_skip_nodes > 0) {
             skip_nodes = reinterpret_cast<const Index::SkipNode *>(buffer);
             buffer += header->num_skip_nodes * sizeof(Index::SkipNode);
         }
-
-        assert(header->num_posts > 0);
         posts_start = reinterpret_cast<const Utf8 *>(buffer);
     }
 
-    const DocEndView *getCurrent() const override {
-        if (!valid) {
-            return nullptr;
-        }
-        return &curr;
-    }
+    const DocEndView *getCurrent() const override { return valid ? &curr_view : nullptr; }
 
     const DocEndView *next() override {
         if (!valid || next_post >= posts_end) {
             valid = false;
             return nullptr;
         }
-        curr_delta = ReadUtf8Integer(&next_post, posts_end);
-        curr.pos += curr_delta;
-        curr.doc_num = ReadUtf8Integer(&next_post, posts_end);
-        return &curr;
+        PostType post = PostType::readUTF8(&next_post, posts_end);
+        curr_delta = post.delta;
+        curr_view.pos += post.delta;
+        curr_view.doc_num = post.doc_num;
+        applyPost(curr_view, post);
+        return &curr_view;
     }
-
-    // Kai pls help with this seek also, similar to the other WordISR but each post is of
-    // variable length [size][delta][doc_num][<TitleWords><TitleWords><TitleWords>....]['\0']
-    // <TitleWords> : [len][char[]]
-    // to jump ahead, use [size] <- represents the size in bytes (and since utf8 is a byte array,
-    // jump ahead that many bytes)
-    // NOTE: to set prev_post_delta, after finding curr we scan back until we hit a sentinel, then
-    // ReadUTF8 to adv past [size], then set as the first byte of [delta]
     /**
      * EFFECT: updates curr to be first occurence >= num if possible
      * otherwise returns nullptr
-     *
-     * Post layout: [size][delta][doc_num][<TitleWords><TitleWords><TitleWords>....]['\0']
-     * <TitleWords> : [len][char[]] Skip node offset points to [size] of the post at that skip node.
      */
     const DocEndView *seek(WordPosition num) override {
         if (!valid) {
             loadFirstPost();
         }
-        if (curr.pos == num) {
-            return &curr;
+        if (curr_view.pos == num) {
+            return &curr_view;
         }
 
-        // reposition to the best starting point at or before num
         const auto *node = findSkipNode(skip_nodes, header->num_skip_nodes, num);
         if (node) {
-            // skip node offset points to [size] of this post
             next_post = posts_start + node->offset;
-            curr_delta = ReadUtf8Integer(
-                &next_post, posts_end); // skip [delta] — use skip node's absolute position instead
-            curr.pos = node->word_location;
-            curr.doc_num = ReadUtf8Integer(&next_post, posts_end);
-        } else {
-            // if we couldn't jump via skip nodes and we're past the target, reset to start
-            if (curr.pos > num) {
-                loadFirstPost();
-            }
+            PostType post = PostType::readUTF8(&next_post, posts_end);
+            curr_delta = post.delta;
+            curr_view.pos = node->word_location;
+            curr_view.doc_num = post.doc_num;
+            applyPost(curr_view, post);
+        } else if (curr_view.pos > num) {
+            loadFirstPost();
         }
 
-        // linear scan forward
-        while (curr.pos < num) {
+        while (curr_view.pos < num) {
             if (!next()) {
                 valid = false;
                 return nullptr;
             }
         }
-        return &curr;
+        return &curr_view;
     }
 
-    WordPosition getStartLocation() const override { return curr.pos; }
-    WordPosition getEndLocation() const override { return curr.pos; }
+    WordPosition getStartLocation() const override { return curr_view.pos; }
+    WordPosition getEndLocation() const override { return curr_view.pos; }
 
-    uint32_t getCurrentDocumentLength() {
-        if (curr.doc_num == 0) {
-            return curr.pos;
+    uint32_t getCurrentDocumentLength() const override {
+        if (curr_view.doc_num == 0) {
+            return curr_view.pos;
         }
         // Does not include doc end token in count
         return curr_delta - 1;
     }
-    DocumentNumber getDocumentNumber() { return curr.doc_num; }
-    WordPosition getDocumentStart() {
-        if (curr.doc_num == 0) {
-            return curr.pos;
+    DocumentNumber getDocumentNumber() const override { return curr_view.doc_num; }
+    WordPosition getDocumentStart() const override {
+        if (curr_view.doc_num == 0) {
+            return curr_view.pos;
         }
-        return curr.pos - curr_delta + 1;
+        return curr_view.pos - curr_delta + 1;
     }
 
-    uint32_t getNumDocuments() const { return header->num_posts; }
+    uint32_t getNumDocuments() const override { return header->num_posts; }
 
-  private:
-    DocEndView curr;
+  protected:
+    virtual void applyPost(ViewType &view, const PostType &post) = 0;
+
+    void loadFirstPost() {
+        next_post = posts_start;
+        PostType post = PostType::readUTF8(&next_post, posts_end);
+        curr_delta = post.delta;
+        curr_view.pos = post.delta;
+        curr_view.doc_num = post.doc_num;
+        applyPost(curr_view, post);
+        valid = true;
+    }
+
+    ViewType curr_view;
     const Utf8 *next_post;
-    const DocEndDiskHeader *header;
+    const HeaderType *header;
     const Index::SkipNode *skip_nodes;
     const Utf8 *posts_start;
     const Utf8 *posts_end;
     bool valid;
     uint32_t curr_delta;
-
-    void loadFirstPost() {
-        next_post = posts_start;
-        // first post: [delta][doc_num]
-        curr_delta = static_cast<WordPosition>(
-            ReadUtf8Integer(&next_post, posts_end)); // read pos then advance pointer
-        curr.pos = curr_delta;
-        curr.doc_num = static_cast<DocumentNumber>(
-            ReadUtf8Integer(&next_post, posts_end)); // read doc num then advance pointer
-        valid = true;
-    }
 };
 
 /**
-For anchor text posting list
+The dispatched types, vtable points to one of these
 */
-class AnchorWordIST : public ISR {};
+class RegularWordISR : public WordISRBase<Post, PostingListDiskHeader, WordView> {
+  public:
+    uint32_t getNumDocuments() const override { return header->num_posts; }
+    uint32_t getNumOccurrences() const override { return header->num_doc_occurrences; }
+    RegularWordISR(const uint8_t *buffer)
+        : WordISRBase<Post, PostingListDiskHeader, WordView>(buffer) {}
+
+  protected:
+    void applyPost(WordView &, const Post &) override {
+        return; // ntg more to do
+    }
+};
+
+class AnchorWordISR : public WordISRBase<AnchorTextPost, AnchorTextDiskHeader, AnchorWordView> {
+  public:
+    uint32_t getNumOccurrences() const override {
+        return 0;
+    } // shouldn't be called, is here so that code compiles
+
+    AnchorWordISR(const uint8_t *buffer)
+        : WordISRBase<AnchorTextPost, AnchorTextDiskHeader, AnchorWordView>(buffer) {}
+
+  protected:
+    void applyPost(AnchorWordView &view, const AnchorTextPost &post) override {
+        view.log_count = post.log_count;
+    }
+};
+
+class RegularDocEndISR : public DocEndISRBase<DocEndPost, DocEndDiskHeader, DocEndView> {
+  public:
+    RegularDocEndISR(const uint8_t *buffer, std::size_t size)
+        : DocEndISRBase<DocEndPost, DocEndDiskHeader, DocEndView>(buffer, size) {}
+
+  protected:
+    void applyPost(DocEndView &, const DocEndPost &) override { return; }
+};
+
+class AnchorDocEndISR
+    : public DocEndISRBase<AnchorDocEndPost, AnchorDocEndDiskHeader, AnchorDocEndView> {
+  public:
+    AnchorDocEndISR(const uint8_t *buffer, std::size_t size)
+        : DocEndISRBase<AnchorDocEndPost, AnchorDocEndDiskHeader, AnchorDocEndView>(buffer, size) {}
+
+  protected:
+    void applyPost(AnchorDocEndView &view, const AnchorDocEndPost &post) override {
+        view.corresponding_doc_end = post.corresponding_doc_end;
+    }
+};

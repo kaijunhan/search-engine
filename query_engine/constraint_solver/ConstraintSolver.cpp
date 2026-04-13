@@ -1,8 +1,6 @@
 #include "ConstraintSolver.h"
 
-static bool docEqual(DocumentNumber a, DocumentNumber b) {
-    return a == b;
-}
+static bool docEqual(DocumentNumber a, DocumentNumber b) { return a == b; }
 
 uint64_t docHash(DocumentNumber a) {
     a = (a ^ 61) ^ (a >> 16);
@@ -13,31 +11,31 @@ uint64_t docHash(DocumentNumber a) {
     return a;
 }
 
-void ConstraintSolver::collectMatches(const MatchType mt){
+void ConstraintSolver::collectMatches(const MatchType mt) {
     match_type = mt;
 
     Self::UniquePtr<ISR> isr;
-    switch(match_type){
-        case MatchType::ANCHOR: {
-            const AnchorView &dict = index_view->getAnchorView();
-            isr = ast->genISR(dict, static_cast<char>(TokenType::AnchorText));
-            break;
-        }
-        case MatchType::TITLE: {
-            const DictionaryView &dict = index_view->getDictionaryView();
-            isr = ast->genISR(dict, static_cast<char>(TokenType::Title));
-            break;
-        }
-        case MatchType::BODY: {
-            const DictionaryView &dict = index_view->getDictionaryView();
-            isr = ast->genISR(dict);
-            break;
-        }
-        case MatchType::URL: {
-            const DictionaryView &dict = index_view->getDictionaryView();
-            isr = ast->genISR(dict, static_cast<char>(TokenType::Url));
-            break;
-        }
+    switch (match_type) {
+    case MatchType::ANCHOR: {
+        const AnchorView &dict = index_view->getAnchorView();
+        isr = ast->genISR(dict, static_cast<char>(TokenType::AnchorText));
+        break;
+    }
+    case MatchType::TITLE: {
+        const DictionaryView &dict = index_view->getDictionaryView();
+        isr = ast->genISR(dict, static_cast<char>(TokenType::Title));
+        break;
+    }
+    case MatchType::BODY: {
+        const DictionaryView &dict = index_view->getDictionaryView();
+        isr = ast->genISR(dict);
+        break;
+    }
+    case MatchType::URL: {
+        const DictionaryView &dict = index_view->getDictionaryView();
+        isr = ast->genISR(dict, static_cast<char>(TokenType::Url));
+        break;
+    }
     }
 
     if (!isr) {
@@ -54,11 +52,13 @@ void ConstraintSolver::collectMatches(const MatchType mt){
     }
 }
 
-ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string &chunk_path, const Self::SharedPtr<QueryRanker>& ranker_in)
+ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string &chunk_path,
+                                   const Self::SharedPtr<QueryRanker> &ranker_in)
     : ranker(ranker_in), root(UniquePtr<ISR>()), docEndISR(UniquePtr<DocEndISR>()),
-      index_view(Self::SharedPtr<IndexChunkView>::make(chunk_path)), ast(QueryCompiler::compileAST(query)),
-      local_match_count(0), time(0), doc_id(0), start_pos(0), stop_pos(0), valid(false), 
-      match_type(MatchType::BODY), found_docs(Self::UniquePtr<Self::HashSet<DocumentNumber>>::make(docEqual, docHash, 10000)) {
+      index_view(Self::SharedPtr<IndexChunkView>::make(chunk_path)),
+      ast(QueryCompiler::compileAST(query)), local_match_count(0), time(0), doc_id(0), start_pos(0),
+      stop_pos(0), valid(false), match_type(MatchType::BODY),
+      found_docs(Self::UniquePtr<Self::HashSet<DocumentNumber>>::make(docEqual, docHash, 10000)) {
 
     auto start = std::chrono::high_resolution_clock::now();
 
@@ -69,14 +69,14 @@ ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string
     }
 
     const DictionaryView &dict = index_view->getDictionaryView();
-    if (!(docEndISR = UniquePtr<DocEndISR>::make(dict.openDocEndISR()))) {
+    if (!(docEndISR = dict.openDocEndISR())) {
         std::cerr << "Unable to create end doc isr." << std::endl;
         ranker->dec_num_solvers();
         return;
     }
 
     const AnchorView &anchor_dict = index_view->getAnchorView();
-    if (!(docEndISR_anchor = UniquePtr<DocEndISR>::make(anchor_dict.openDocEndISR()))) {
+    if (!(docEndISR_anchor = anchor_dict.openDocEndISR())) {
         std::cerr << "Unable to create anchor end doc isr." << std::endl;
         ranker->dec_num_solvers();
         return;
@@ -95,7 +95,7 @@ ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string
 }
 
 Self::UniquePtr<PageObject> ConstraintSolver::getNextDocument() {
-    while (true){
+    while (true) {
         if (!valid || !ranker->alive()) {
             return Self::UniquePtr<PageObject>();
         }
@@ -111,16 +111,17 @@ Self::UniquePtr<PageObject> ConstraintSolver::getNextDocument() {
             setCurrentDocument();
         }
 
-        if (!found_docs->contains(prev_id)){
+        if (!found_docs->contains(prev_id)) {
             found_docs->insert(prev_id);
-            return std::move(UniquePtr<PageObject>::make(index_view, prev_id, prev_start, prev_end, match_type));
+            return std::move(
+                UniquePtr<PageObject>::make(index_view, prev_id, prev_start, prev_end, match_type));
         }
         // Otherwise, already found from anchor text, title, etc so we should skip it here
     }
 }
 
 void ConstraintSolver::setCurrentDocument() {
-    if (match_type == MatchType::ANCHOR){
+    if (match_type == MatchType::ANCHOR) {
         if (!root->getCurrent() || !docEndISR_anchor->seek(root->getStartLocation() + 1)) {
             valid = false;
             return;
@@ -128,7 +129,7 @@ void ConstraintSolver::setCurrentDocument() {
         valid = true;
         doc_id = docEndISR_anchor->getDocumentNumber();
 
-        //TODO fix the following (these should be bounds in dictionary, not anchor dictionary)
+        // TODO fix the following (these should be bounds in dictionary, not anchor dictionary)
         stop_pos = docEndISR_anchor->getStartLocation();
         start_pos = docEndISR_anchor->getDocumentStart();
     } else {

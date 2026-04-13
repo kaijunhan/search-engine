@@ -1,5 +1,7 @@
 #include "PageObject.h"
 #include "index_views.h"
+#include "leaf_ISR.h"
+#include "smart_ptr.h"
 #include <cmath>
 
 long bin_search(const Self::vector<uint32_t> &container, uint32_t target, bool look_before) {
@@ -42,8 +44,8 @@ float PageObject::calculate_BM25_score(const Self::string &query) const {
     uint32_t doc_len = doc_end - doc_start;
 
     for (auto &term : terms) {
-        std::optional<WordISR> isr = dict.openISR(term.data());
-        if (!isr.has_value()) {
+        Self::UniquePtr<WordISR> isr = dict.openISR(term.data());
+        if (!isr) {
             continue;
         }
         uint32_t num_docs_with_term = isr->getNumOccurrences();
@@ -66,34 +68,36 @@ float PageObject::calculate_BM25_score(const Self::string &query) const {
 // TODO: add in distance score
 uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
     Self::vector<Self::string> words = query.split(' ');
-    if (words.empty()){
+    if (words.empty()) {
         return 0;
     }
 
-    Self::vector<WordISR> isrs;
-    for (Self::string& word : words){
-        if (auto isr_result = index->getDictionaryView().openISR(word.data())){
-            isrs.pushBack(isr_result.value());
+    Self::vector<Self::UniquePtr<WordISR>> isrs;
+    for (Self::string &word : words) {
+        if (auto isr_result = index->getDictionaryView().openISR(word.data())) {
+            isrs.pushBack(std::move(isr_result));
         } else {
-            std::cerr << "Error: Unable to open isr for " << word << " during dynamic ranking (constraint solver failed)." << std::endl;
+            std::cerr << "Error: Unable to open isr for " << word
+                      << " during dynamic ranking (constraint solver failed)." << std::endl;
             return 0;
         }
     }
 
     ssize_t rarest_index = 0;
-    for (ssize_t i = 0; i<isrs.size(); ++i){
+    for (ssize_t i = 0; i < isrs.size(); ++i) {
         // More rare
-        if (isrs[i].getNumOccurrences() <= isrs[rarest_index].getNumOccurrences()){
+        if (isrs[i]->getNumOccurrences() <= isrs[rarest_index]->getNumOccurrences()) {
             // Actually on this document
-            if (isrs[i].seek(doc_start) && isrs[i].getStartLocation() <= doc_end){
+            if (isrs[i]->seek(doc_start) && isrs[i]->getStartLocation() <= doc_end) {
                 rarest_index = i;
             } else {
-                std::cerr << "Error: Document is not really a match (constraint solver failed)." << std::endl;
+                std::cerr << "Error: Document is not really a match (constraint solver failed)."
+                          << std::endl;
                 return 0;
             }
         }
     }
-    WordISR& rarest = isrs[rarest_index];
+    auto &rarest = isrs[rarest_index];
 
     uint32_t span_count_exact = 0;
     uint32_t span_count_inorder = 0;
@@ -101,8 +105,8 @@ uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
     uint32_t span_count_long = 0;
     uint32_t span_count_neartop = 0;
 
-    do{
-        WordPosition rarest_loc = rarest.getStartLocation();
+    do {
+        WordPosition rarest_loc = rarest->getStartLocation();
         WordPosition furthest_in_span = rarest_loc;
 
         bool in_order = true;
@@ -110,25 +114,25 @@ uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
         size_t count = 1; // Includes rarest
 
         WordPosition prev = 0;
-        for (ssize_t i = 0; i<isrs.size(); ++i){
-            if (i == rarest_index){
-                if (rarest_loc < prev){
+        for (ssize_t i = 0; i < isrs.size(); ++i) {
+            if (i == rarest_index) {
+                if (rarest_loc < prev) {
                     in_order = false;
                 }
                 prev = rarest_loc;
                 continue;
             }
 
-            if (isrs[i].nearest(rarest_loc)){
-                WordPosition pos = isrs[i].getStartLocation();
-                if (doc_start <= pos && pos <= doc_end){
-                    if (pos < prev){
+            if (isrs[i]->nearest(rarest_loc)) {
+                WordPosition pos = isrs[i]->getStartLocation();
+                if (doc_start <= pos && pos <= doc_end) {
+                    if (pos < prev) {
                         in_order = false;
                     }
-                    if ((ssize_t)pos != (ssize_t)rarest_loc + i - rarest_index){
+                    if ((ssize_t)pos != (ssize_t)rarest_loc + i - rarest_index) {
                         exact = false;
                     }
-                    if (pos > furthest_in_span){
+                    if (pos > furthest_in_span) {
                         furthest_in_span = pos;
                     }
                     ++count;
@@ -137,8 +141,8 @@ uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
             }
         }
 
-        if (count >= 2){
-            if (count <= MAX_SHORT){
+        if (count >= 2) {
+            if (count <= MAX_SHORT) {
                 ++span_count_short;
             } else {
                 ++span_count_long;
@@ -149,17 +153,15 @@ uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
             if (in_order) {
                 ++span_count_inorder;
             }
-            if ((float)furthest_in_span <= MIN_NEAR_TOP*(float)(doc_end - doc_start)){
+            if ((float)furthest_in_span <= MIN_NEAR_TOP * (float)(doc_end - doc_start)) {
                 ++span_count_neartop;
             }
         }
-    } while (rarest.next() && rarest.getStartLocation() <= doc_end);
+    } while (rarest->next() && rarest->getStartLocation() <= doc_end);
 
-    return EXACT_WEIGHT * span_count_exact
-            + INORDER_WEIGHT * span_count_inorder
-            + SHORT_WEIGHT * span_count_short
-            + LONG_WEIGHT * span_count_long
-            + NEARTOP_WEIGHT * span_count_neartop;
+    return EXACT_WEIGHT * span_count_exact + INORDER_WEIGHT * span_count_inorder +
+           SHORT_WEIGHT * span_count_short + LONG_WEIGHT * span_count_long +
+           NEARTOP_WEIGHT * span_count_neartop;
 }
 
 // uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {

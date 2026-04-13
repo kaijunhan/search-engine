@@ -7,7 +7,7 @@
 #include <optional>
 #include <stdexcept>
 
-DictionaryView::DictionaryView(const Self::string& filepath) {
+DictionaryView::DictionaryView(const Self::string &filepath) {
     int fd = open(filepath.cstr(), O_RDONLY);
     if (fd == -1) {
         throw std::runtime_error(("Failed to open file: " + filepath + "\n").cstr());
@@ -31,31 +31,36 @@ DictionaryView::DictionaryView(const Self::string& filepath) {
 
     header = reinterpret_cast<const DictionaryDiskHeader *>(buffer);
     end_doc_plv_start = reinterpret_cast<const uint8_t *>(buffer + sizeof(DictionaryDiskHeader));
-    inverted_index_blob = reinterpret_cast<const Self::GenericHashBlob *>(buffer + sizeof(DictionaryDiskHeader) + header->doc_end_posting_list_bytes);
+    inverted_index_blob = reinterpret_cast<const Self::GenericHashBlob *>(
+        buffer + sizeof(DictionaryDiskHeader) + header->doc_end_posting_list_bytes);
 }
 
 DictionaryView::~DictionaryView() { munmap(reinterpret_cast<void *>(buffer), filesize); }
 
-std::optional<WordISR> DictionaryView::openISR(const char *token) const {
+Self::UniquePtr<WordISR> DictionaryView::openISR(const char *token) const {
     if (!inverted_index_blob) {
-        return std::nullopt;
+        return Self::UniquePtr<WordISR>();
     }
     const Self::GenericSerialTuple *tuple = inverted_index_blob->Find(token);
     if (!tuple) {
-        return std::nullopt;
+        return Self::UniquePtr<WordISR>();
     }
 
-    return WordISR(reinterpret_cast<const uint8_t *>(tuple->ValueDataPtr()));
+    return Self::UniquePtr<WordISR>(
+        new RegularWordISR(reinterpret_cast<const uint8_t *>(tuple->ValueDataPtr())));
 }
 
-DocEndISR DictionaryView::openDocEndISR() const { return DocEndISR(end_doc_plv_start, header->doc_end_posting_list_bytes); }
+Self::UniquePtr<DocEndISR> DictionaryView::openDocEndISR() const {
+    return Self::UniquePtr<DocEndISR>(
+        new RegularDocEndISR(end_doc_plv_start, header->doc_end_posting_list_bytes));
+}
 
 size_t DictionaryView::getNumTokens() { return header->num_tokens; }
 
 size_t DictionaryView::getNumUniqueTokens() { return header->num_unique_tokens; }
 
 ///////////// LinksView ////////////////////
-LinksView::LinksView(const Self::string& filepath) {
+LinksView::LinksView(const Self::string &filepath) {
     int fd = open(filepath.cstr(), O_RDONLY);
     if (fd == -1) {
         throw std::runtime_error(("Failed to open file: " + filepath + "\n").cstr());
@@ -77,34 +82,64 @@ LinksView::LinksView(const Self::string& filepath) {
         throw std::runtime_error(("Magic numbers don't match for " + filepath + "\n").cstr());
     }
 
-    num_links = *reinterpret_cast<const uint32_t *>(file_start + sizeof(IndexChunkWriter::MAGIC_NUM));
-    offsets = reinterpret_cast<const Fileoffset *>(file_start + sizeof(IndexChunkWriter::MAGIC_NUM) + sizeof(uint32_t));
+    num_links =
+        *reinterpret_cast<const uint32_t *>(file_start + sizeof(IndexChunkWriter::MAGIC_NUM));
+    offsets = reinterpret_cast<const LinkRange *>(file_start + sizeof(IndexChunkWriter::MAGIC_NUM) +
+                                                  sizeof(uint32_t));
 }
 
 LinksView::~LinksView() { munmap(reinterpret_cast<void *>(file_start), filesize); }
 
 uint32_t LinksView::getNumUrls() const { return num_links; }
 
-//[uint16_t size][LinkData linkdata][title vec][description vec]
 IndexedLinkView LinksView::getUrl(uint32_t index) const {
     assert(0 <= index && index < num_links);
-    const auto entry_start = reinterpret_cast<const char *>(file_start + offsets[index]);
-    const auto entry_end = reinterpret_cast<const char *>(file_start + offsets[index + 1]);
+    const auto entry_start = reinterpret_cast<const char *>(file_start + offsets[index].start);
+    const auto entry_end = reinterpret_cast<const char *>(file_start + offsets[index].end);
+    // note on layout:
+    // padding is not needed here but its from LinkData's write, would only waste about 3 bytes max
+    // <---------------------IndexedLink----------------------v---->
+    // [StaticRankingData data][uint8_t len][char url[len]][padding][title, desc stuff][padding]
+    //  ^                                                            ^
+    // entry_start                                                entry_end
+    return IndexedLinkView(entry_start, entry_end);
+}
 
-    uint8_t size;
-    memcpy(&size, entry_start, sizeof(uint8_t)); // FIXME:
-
-    const char *linkdata_start = entry_start + sizeof(uint8_t);
-    const char *linkdata_end   = linkdata_start + size;
-
-    assert(linkdata_end <= entry_end);
-
-    return IndexedLinkView(linkdata_start, linkdata_end);
+LinksView::TitleAndDesc LinksView::getTitleAndDescription(uint32_t index) {
+    assert(0 <= index && index < num_links);
+    auto curr_offset = file_start + offsets[index].end;
+    TitleAndDesc res;
+    uint8_t num, word_len;
+    // get num title words
+    std::memcpy(&num, curr_offset, sizeof(uint8_t));
+    curr_offset += sizeof(uint8_t);
+    res.title.reserve(num);
+    // get each title word
+    for (uint8_t i = 0; i < num; ++i) {
+        std::memcpy(&word_len, curr_offset, sizeof(uint8_t));
+        curr_offset += sizeof(uint8_t);
+        res.title.emplaceBack(curr_offset, word_len);
+        curr_offset += word_len;
+    }
+    // get num desc words
+    std::memcpy(&num, curr_offset, sizeof(uint8_t));
+    curr_offset += sizeof(uint8_t);
+    res.desc.reserve(num);
+    for (uint8_t i = 0; i < num; ++i) {
+        std::memcpy(&word_len, curr_offset, sizeof(uint8_t));
+        curr_offset += sizeof(uint8_t);
+        res.desc.emplaceBack(curr_offset, word_len);
+        curr_offset += word_len;
+    }
+    const char *expected_end =
+        (index + 1 < num_links) ? file_start + offsets[index + 1].start : file_start + filesize;
+    assert(curr_offset <= expected_end);
+    return res;
 }
 
 ///////////// AnchorView ////////////////////
 
-AnchorView::AnchorView(const Self::string& filepath) {
+AnchorView::AnchorView(const Self::string &filepath) {
     int fd = open(filepath.cstr(), O_RDONLY);
     if (fd == -1) {
         throw std::runtime_error(("Failed to open file: " + filepath + "\n").cstr());
@@ -121,28 +156,34 @@ AnchorView::AnchorView(const Self::string& filepath) {
     buffer = static_cast<char *>(mapped_region);
 
     header = reinterpret_cast<const AnchorDictionaryDiskHeader *>(buffer);
-    end_doc_plv_start = reinterpret_cast<const uint8_t *>(buffer + sizeof(AnchorDictionaryDiskHeader));
-    inverted_index_blob = reinterpret_cast<const Self::GenericHashBlob *>(buffer + sizeof(AnchorDictionaryDiskHeader) + header->doc_end_posting_list_bytes);
+    end_doc_plv_start =
+        reinterpret_cast<const uint8_t *>(buffer + sizeof(AnchorDictionaryDiskHeader));
+    inverted_index_blob = reinterpret_cast<const Self::GenericHashBlob *>(
+        buffer + sizeof(AnchorDictionaryDiskHeader) + header->doc_end_posting_list_bytes);
 }
 
 AnchorView::~AnchorView() { munmap(reinterpret_cast<void *>(buffer), filesize); }
 
-std::optional<WordISR> AnchorView::openISR(const char *token) const {
+Self::UniquePtr<WordISR> AnchorView::openISR(const char *token) const {
     if (!inverted_index_blob) {
-        return std::nullopt;
+        return Self::UniquePtr<WordISR>();
     }
     const Self::GenericSerialTuple *tuple = inverted_index_blob->Find(token);
     if (!tuple) {
-        return std::nullopt;
+        return Self::UniquePtr<WordISR>();
     }
 
-    return WordISR(reinterpret_cast<const uint8_t *>(tuple->ValueDataPtr()));
+    return Self::UniquePtr<WordISR>(
+        new RegularWordISR(reinterpret_cast<const uint8_t *>(tuple->ValueDataPtr())));
 }
 
-DocEndISR AnchorView::openDocEndISR() const { return DocEndISR(end_doc_plv_start, header->doc_end_posting_list_bytes); }
+Self::UniquePtr<DocEndISR> AnchorView::openDocEndISR() const {
+    return Self::UniquePtr<DocEndISR>(
+        new AnchorDocEndISR(end_doc_plv_start, header->doc_end_posting_list_bytes));
+}
 
 ///////////// IndexChunkView ////////////////////
-IndexChunkView::IndexChunkView(const Self::string &dirpath){
+IndexChunkView::IndexChunkView(const Self::string &dirpath) {
     links = std::move(Self::UniquePtr<LinksView>::make(dirpath + "links.dat"));
     dictionary = std::move(Self::UniquePtr<DictionaryView>::make(dirpath + "dict.dat"));
     anchor_dict = std::move(Self::UniquePtr<AnchorView>::make(dirpath + "anchor_dict.dat"));

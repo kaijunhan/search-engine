@@ -25,6 +25,15 @@ void DocEndPostingList::insertDocEnd(WordPosition pos, DocumentNumber curr_doc) 
     has_prev = true;
 }
 
+void AnchorDocEndPostingList::insertDocEnd(WordPosition pos, DocumentNumber curr_doc,
+                                           WordPosition corresponding_doc_end) {
+    const WordPosition delta = has_prev ? (pos - prev_pos) : pos;
+    assert(delta <= UINT32_MAX);
+    posts.emplaceBack(delta, curr_doc, corresponding_doc_end);
+    prev_pos = pos;
+    has_prev = true;
+}
+
 void AnchorTextPostingList::insertPost(WordPosition pos, uint8_t freq) {
     const WordPosition delta = has_prev ? (pos - prev_pos) : pos;
     assert(delta <= UINT32_MAX);

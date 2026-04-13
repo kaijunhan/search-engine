@@ -100,13 +100,13 @@ const PostView *ContainerISR::seek(WordPosition num) {
                 endLocation = terms[i]->getEndLocation();
             }
         }
-        if (!documentEndISR.seek(endLocation + 1)) {
+        if (!documentEndISR->seek(endLocation + 1)) {
             valid = false;
             return nullptr;
         }
 
-        WordPosition docEnd = documentEndISR.getStartLocation();
-        WordPosition docBegin = documentEndISR.getDocumentStart();
+        WordPosition docEnd = documentEndISR->getStartLocation();
+        WordPosition docBegin = documentEndISR->getDocumentStart();
 
         // 3. Seek all the other terms to past the document begin
         bool anyPastEnd = false;

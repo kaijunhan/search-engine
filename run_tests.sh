@@ -11,6 +11,8 @@ FRONTIER_STORE_TMP="/tmp/test_frontier_queue"
 BLOOM_FILTER_TMP="/tmp/test_bloom_filter"
 INDEX_CHUNK_WRITER_TMP="/tmp/test_index_chunk_writer"
 
+export WEIGHTS_PATH="./storage/weights"
+
 cleanup() {
     [[ "$DISK_QUEUE_TMP" == /tmp/* ]] && rm -rf "$DISK_QUEUE_TMP"
     [[ "$DISK_QUEUE_RECOVERY_TMP" == /tmp/* ]] && rm -rf "$DISK_QUEUE_RECOVERY_TMP"

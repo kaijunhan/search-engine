@@ -2,18 +2,18 @@
 
 #include "GenericHashBlob.h"
 #include "base_types.h"
+#include "indexer.h"
 #include "leaf_ISR.h"
 #include "link_data.h"
 #include "smart_ptr.h"
-#include "types.h"
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 
 class DictionaryViewWrapper {
   public:
-    virtual std::optional<WordISR> openISR(const char *token) const = 0;
-    virtual DocEndISR openDocEndISR() const = 0;
+    virtual Self::UniquePtr<WordISR> openISR(const char *token) const = 0;
+    virtual Self::UniquePtr<DocEndISR> openDocEndISR() const = 0;
     virtual ~DictionaryViewWrapper() = default;
 };
 
@@ -25,8 +25,8 @@ class DictionaryView : public DictionaryViewWrapper {
     EFFECT: creates an ISR for the given token, set to the first occurrence of the token in the
     index, if it exists. Returns nullopt if not found
     */
-    std::optional<WordISR> openISR(const char *token) const override;
-    DocEndISR openDocEndISR() const override;
+    Self::UniquePtr<WordISR> openISR(const char *token) const override;
+    Self::UniquePtr<DocEndISR> openDocEndISR() const override;
 
     // For the functions below: Used when determining the quality of a match between a query and a
     // document, we want to take into account the number of occurrences of the query in the
@@ -54,8 +54,8 @@ class AnchorView : public DictionaryViewWrapper {
     EFFECT: creates an ISR for the given token, set to the first occurrence of the token in the
     index, if it exists. Returns nullopt if not found
     */
-    std::optional<WordISR> openISR(const char *token) const override;
-    DocEndISR openDocEndISR() const override;
+    Self::UniquePtr<WordISR> openISR(const char *token) const override;
+    Self::UniquePtr<DocEndISR> openDocEndISR() const override;
 
     // size_t getNumTokens();
     // size_t getNumUniqueTokens();
@@ -74,16 +74,24 @@ class AnchorView : public DictionaryViewWrapper {
 
 class LinksView {
   public:
+    // NOTE: we use string_view here, but maybe string is better?
+    struct TitleAndDesc {
+        Self::vector<Self::string_view> title;
+        Self::vector<Self::string_view> desc;
+    };
+
     LinksView(const Self::string &filepath);
     uint32_t getNumUrls() const;
     IndexedLinkView getUrl(uint32_t index) const;
+
+    TitleAndDesc getTitleAndDescription(uint32_t index);
     ~LinksView();
 
   private:
     char *file_start; // we keep file_start ptr and not link start since offsets are from
                       // the start of the file
     uint32_t num_links;
-    const Fileoffset *offsets;
+    const LinkRange *offsets;
 
     friend class IndexChunkView;
 

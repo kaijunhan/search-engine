@@ -11,7 +11,7 @@ struct LinkView {
 };
 
 struct ParsedHTMLDataView {
-    StoredLinkView data; // TODO: need a DiscoveredLinkView
+    StoredLinkView data;
     Self::vector<Self::string_view> titleWords;
     Self::vector<Self::string_view> description;
     Self::vector<LinkView> links;

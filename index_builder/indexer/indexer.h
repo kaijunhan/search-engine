@@ -7,6 +7,11 @@
 #include "types.h"
 #include <cstdint>
 
+struct LinkRange {
+    Fileoffset start;
+    Fileoffset end;
+};
+
 class IndexChunkWriter {
   public:
     static constexpr uint32_t MAGIC_NUM = 0x0498EEC5;
@@ -24,7 +29,7 @@ class IndexChunkWriter {
      * EFFECT: stores HTML of a link into our index
      * RETURNS: true if successfully inserted
      */
-    bool insert(ParsedHTMLDataView &&parsed_object, IndexedLink& link_info);
+    bool insert(const ParsedHTMLDataView &parsed_object, IndexedLink &&link_info);
 
     /**
      * Add this anchor text if from->to is not seen before
@@ -59,8 +64,7 @@ class IndexChunkWriter {
     DocEndPostingList doc_ends;
 
     // stores all the current links indexed in this chunk
-    Self::vector<Self::string>
-        indexed_links; // string_view will go out of scope if not careful
+    Self::vector<Self::string> indexed_links; // string_view will go out of scope if not careful
 
     // stores <all links> -> accumulated data
     Self::HashTable<Self::string, AccumulatedLinkData> accumulated_data;
@@ -68,11 +72,6 @@ class IndexChunkWriter {
     // stores the hash of the concatenated "<to>\0<from>" of any anchor text inserted -> prevent
     // duplication
     Self::HashSet<uint64_t> anchor_text_check;
-
-    // stores <Link> : <num_incoming_links aka number of times we've seen this link being referred
-    // to in a document> this Link is not the same as indexed_links - we may or may not have indexed
-    // them in this chunk
-    Self::HashTable<Self::string, uint32_t> num_links_to_page;
 
     // stores <word> : vector<Post>
     Self::HashTable<Self::string, PostingList> inverted_word_index;
@@ -117,20 +116,23 @@ class IndexChunkWriter {
         return words;
     }
 
+    template <size_t Align>
+    constexpr size_t align(size_t n) {
+        static_assert((Align & (Align - 1)) == 0, "alignment must be power of 2");
+        return (n + Align - 1) & ~(Align - 1);
+    }
+
     /**
-     * REQUIRES: indexed_links to be a full URL 
+     * REQUIRES: indexed_links to be a full URL
      * NOTE: writeLinks is a committing write -> MAGIC will appear at the top and is written last
      *--- LINK FILE LAYOUT ---
      * uint32_t magic
      * uint32_t num_links
-     * Fileoffset offsets[num_links + 1]
-     * entries[num_links]:
-     *   uint16_t indexed_link_size
-     *   IndexedLink (StaticRankingData + char[link_len])
-     *   uint8_t title_word_count (0 if empty)
-     *   { uint8_t word_len, char[word_len] } [title_word_count]
-     *   uint8_t desc_word_count (0 if empty)
-     *   { uint8_t word_len, char[word_len] } [desc_word_count]
+     * LinkRange offsets[num_links], rep start and end of an IndexedLink, also used to find start of
+     * title entries[num_links]: IndexedLink (StaticRankingData + char[link_len] + padding) ->
+     * IndexedLink::write uint8_t title_word_count (0 if empty) { uint8_t word_len, char[word_len] }
+     * [title_word_count] uint8_t desc_word_count (0 if empty) { uint8_t word_len, char[word_len] }
+     * [desc_word_count] [padding so next entry begins on alignof(StaticRankingData)]
      */
     void writeLinks(const Self::string &folder);
 

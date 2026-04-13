@@ -59,7 +59,8 @@ Self::string Constraint::debugString(size_t indent) const {
     return s;
 }
 
-UniquePtr<ISR> BaseConstraint::genISR(const DictionaryViewWrapper &dict, const char decorator) const {
+UniquePtr<ISR> BaseConstraint::genISR(const DictionaryViewWrapper &dict,
+                                      const char decorator) const {
     if (left == right && left && !static_cast<SimpleConstraint *>(left)->isNegated()) {
         return left->genISR(dict, decorator);
     }
@@ -104,7 +105,8 @@ Self::string BaseConstraint::debugString(size_t indent) const {
     return s;
 }
 
-UniquePtr<ISR> SimpleConstraint::genISR(const DictionaryViewWrapper &dict, const char decorator) const {
+UniquePtr<ISR> SimpleConstraint::genISR(const DictionaryViewWrapper &dict,
+                                        const char decorator) const {
     return content->genISR(dict, decorator);
 }
 
@@ -163,7 +165,7 @@ Self::string Phrase::debugString(size_t indent) const {
 
 UniquePtr<ISR> SearchWord::genISR(const DictionaryViewWrapper &dict, const char decorator) const {
     Self::string s = text;
-    if (decorator != '\0'){
+    if (decorator != '\0') {
         s.pushBack(decorator);
     }
     auto isr = dict.openISR(s.cstr());
@@ -171,7 +173,7 @@ UniquePtr<ISR> SearchWord::genISR(const DictionaryViewWrapper &dict, const char 
         std::cerr << "Failed to open ISR for " << s << std::endl;
         return UniquePtr<ISR>();
     }
-    return UniquePtr<WordISR>::make(std::move(*isr));
+    return std::move(isr);
 }
 
 Self::string SearchWord::debugString(size_t indent) const {
@@ -181,7 +183,8 @@ Self::string SearchWord::debugString(size_t indent) const {
     return s;
 }
 
-UniquePtr<ISR> NestedConstraint::genISR(const DictionaryViewWrapper &dict, const char decorator) const {
+UniquePtr<ISR> NestedConstraint::genISR(const DictionaryViewWrapper &dict,
+                                        const char decorator) const {
     return content->genISR(dict, decorator);
 }
 

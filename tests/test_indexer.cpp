@@ -346,8 +346,7 @@ class Test {
                 }
 
                 auto &link_data = accumulated_data[current_link];
-                IndexedLink tmp;
-                calculateStaticRank(parsed_html, tmp);
+                IndexedLink tmp = createIndexedLink(parsed_html);
                 link_data.static_ranking = std::move(tmp.data);
 
                 link_data.title.reserve(parsed_html.titleWords.size());
@@ -614,6 +613,7 @@ class Test {
             const char *entry_end = buffer.data() + offsets[i + 1];
             assert(entry < entry_end);
 
+            // TODO: this is stale, no more size here
             uint8_t indexed_link_size = 0;
             std::memcpy(&indexed_link_size, entry, sizeof(uint8_t));
             entry += sizeof(uint8_t);
@@ -644,6 +644,8 @@ class Test {
         return entries;
     }
 
+    // TODO, we compare not the serialized StaticRankingData but a IndexedLinkView's data
+    // ensure view versions are compatible
     void assertStaticRankingEqual(const StaticRankingData &actual,
                                   const StaticRankingData &expected) {
         assert(actual.packed.dist_from_seed() == expected.packed.dist_from_seed());

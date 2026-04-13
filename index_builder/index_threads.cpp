@@ -7,11 +7,14 @@
 #include "hashset.h"
 #include "index_config.h"
 #include "indexer.h"
+#include "link_data.h"
 #include "lock.h"
 #include "parsed_html_data.h"
 #include "spdlog/spdlog.h"
 #include "types.h"
+#include <cstdint>
 #include <filesystem>
+#include <limits>
 #include <stdexcept>
 #include <sys/types.h>
 
@@ -99,23 +102,28 @@ void *CheckpointManager::indexThread(void *arg) {
                 └── dict.dat file
 */
 
-void calculateStaticRank(ParsedHTMLDataView &view, IndexedLink &link) {
+IndexedLink createIndexedLink(const ParsedHTMLDataView &view) {
     const uint32_t body_words = static_cast<uint32_t>(view.words.size());
     const uint32_t title_words = static_cast<uint32_t>(view.titleWords.size());
     const uint32_t total_words = body_words + title_words;
 
-    link.data = StaticRankingData{
+    auto srd = StaticRankingData{
         .packed = view.data.data->packed,
         .desc_length = static_cast<uint8_t>(view.description.size()),
         .title_length = static_cast<uint8_t>(title_words),
-        .num_incoming_links = 0,
-        .num_outgoing_links = 0,
-        .num_header_tags = view.num_header_tags,
-        .gzip_to_original_ratio = (static_cast<float>(view.gzip_size) / view.html_len),
+        .num_incoming_links = 0, // NOTE: this is calculated whenever anchor text inserted
+        .num_outgoing_links = static_cast<uint16_t>(view.links.size()),
+        .num_header_tags = static_cast<uint16_t>(std::min(view.num_header_tags, 65535u)),
+        .gzip_to_original_ratio = (static_cast<float>(view.gzip_size) /
+                                   view.html_len), // TODO: we may need to do this over the body
         .words_to_HTML_ratio = static_cast<float>(total_words / static_cast<double>(view.html_len)),
-        .unique_to_total_words_ratio = 0,
+        .unique_to_total_words_ratio = 0, // remaining 3 are computed below
         .two_shingle_score = 0,
         .three_shingle_score = 0,
+    };
+    IndexedLink link = {
+        .data = std::move(srd),
+        .link = view.data.getLink(),
     };
     auto &static_data = link.data;
     assert(total_words >= min_number_words_in_html);
@@ -123,12 +131,12 @@ void calculateStaticRank(ParsedHTMLDataView &view, IndexedLink &link) {
     Self::HashSet<Self::string_view> unique_words(
         [](const Self::string_view &a, const Self::string_view &b) { return a == b; },
         [](const Self::string_view &key) { return strHash(key); }, 2048);
-    Self::HashTable<uint64_t, float> two_shingles_map([](const uint64_t a, const uint64_t b) { return a == b; },
-                                     [](const uint64_t key) { return key; },
-                                     (title_words == 0 ? 1 : title_words) * 2 * 1.5);
-    Self::HashTable<uint64_t, float> three_shingles_map([](const uint64_t a, const uint64_t b) { return a == b; },
-                                     [](const uint64_t key) { return key; },
-                                     (title_words == 0 ? 1 : title_words) * 2 * 1.5);
+    Self::HashTable<uint64_t, float> two_shingles_map(
+        [](const uint64_t a, const uint64_t b) { return a == b; },
+        [](const uint64_t key) { return key; }, (title_words == 0 ? 1 : title_words) * 2 * 1.5);
+    Self::HashTable<uint64_t, float> three_shingles_map(
+        [](const uint64_t a, const uint64_t b) { return a == b; },
+        [](const uint64_t key) { return key; }, (title_words == 0 ? 1 : title_words) * 2 * 1.5);
     StackCircularBuffer<uint64_t, 3> sliding_window;
 
     // assumes vec.size() >= 2
@@ -164,13 +172,8 @@ void calculateStaticRank(ParsedHTMLDataView &view, IndexedLink &link) {
         };
     if (view.titleWords.size() >= 2) {
         processShinglesAndUniqueWords(
-            view.titleWords, 
-            [&](uint64_t shingle) {
-                two_shingles_map[shingle] = 0;
-            },
-            [&](uint64_t shingle) {
-                three_shingles_map[shingle] = 0;
-            });
+            view.titleWords, [&](uint64_t shingle) { two_shingles_map[shingle] = 0; },
+            [&](uint64_t shingle) { three_shingles_map[shingle] = 0; });
     } else {
         for (auto i = 0; i < view.titleWords.size(); ++i) {
             unique_words.insert(view.titleWords[i]);
@@ -182,27 +185,31 @@ void calculateStaticRank(ParsedHTMLDataView &view, IndexedLink &link) {
         view.words,
         [&](uint64_t shingle) {
             if (two_shingles_map.Find(shingle)) {
-                two_shingles_map[shingle] = std::min(two_shingles_map[shingle] + 1, MAX_TWO_SHINGLE_SCORE);
+                two_shingles_map[shingle]++;
             }
         },
         [&](uint64_t shingle) {
             if (three_shingles_map.Find(shingle)) {
-                three_shingles_map[shingle] = std::min(three_shingles_map[shingle] + 1, MAX_THREE_SHINGLE_SCORE);
+                three_shingles_map[shingle]++;
             }
         });
 
-    for(auto it : two_shingles_map) {
+    for (auto it : two_shingles_map) {
         static_data.two_shingle_score += it.value;
     }
-    for(auto it : three_shingles_map) {
+    for (auto it : three_shingles_map) {
         static_data.three_shingle_score += it.value;
     }
 
-    static_data.two_shingle_score = static_data.two_shingle_score / (two_shingles_map.size() * MAX_TWO_SHINGLE_SCORE);
-    static_data.three_shingle_score = static_data.three_shingle_score / (three_shingles_map.size() * MAX_THREE_SHINGLE_SCORE);
+    // normalize shingle scores
+    static_data.two_shingle_score = static_data.two_shingle_score / static_cast<float>(total_words);
+    static_data.three_shingle_score =
+        static_data.three_shingle_score / static_cast<float>(total_words);
 
     static_data.unique_to_total_words_ratio =
         static_cast<float>(unique_words.size()) / static_cast<float>(total_words);
+
+    return link;
 }
 
 size_t getTierIdx(uint8_t tid, IndexedLink &link) {
@@ -218,11 +225,9 @@ size_t getTierIdx(uint8_t tid, IndexedLink &link) {
     return tier_idx;
 }
 
-WriteResult CheckpointManager::write(uint8_t tid, ParsedHTMLDataView &view) {
+WriteResult CheckpointManager::write(uint8_t tid, const ParsedHTMLDataView &view) {
     assert(tid < num_index_threads);
-    IndexedLink indexed_link{};
-    indexed_link.link = view.data.link;
-    calculateStaticRank(view, indexed_link);
+    IndexedLink indexed_link = createIndexedLink(view);
 
     size_t tier_idx = getTierIdx(tid, indexed_link);
     if (tier_idx == SIZE_MAX)
@@ -243,16 +248,16 @@ WriteResult CheckpointManager::write(uint8_t tid, ParsedHTMLDataView &view) {
     assert(tier_name == tier_folders[tier_idx]);
 
     // check against bloom to see if there's a corresponding link
-    auto &link = view.data.link;
-    if (writer_bloom.contains(view.data.link)) {
+    auto &link = indexed_link.link;
+    if (writer_bloom.contains(link)) {
         return WriteResult::NoFlush; //* already in bloom, no need to write out
     }
 
     // not found in bloom -> so insert
-    writer_bloom.insert(view.data.link);
+    writer_bloom.insert(link);
 
     // index writer insert
-    auto success = index_writer.insert(std::move(view), indexed_link);
+    auto success = index_writer.insert(view, std::move(indexed_link));
     if (!success) [[unlikely]] {
         SPDLOG_ERROR("[index_threads - IndexChunkWriter]: failed to index [{}]",
                      Self::string(link).cstr());
@@ -263,16 +268,18 @@ WriteResult CheckpointManager::write(uint8_t tid, ParsedHTMLDataView &view) {
     chunk_writer.num_links_in_chunk++;
 
     // if not full we just exit
-    if (chunk_writer.num_links_in_chunk != config.num_links_per_chunk) [[likely]] {
+    if (chunk_writer.num_links_in_chunk < config.num_links_per_chunk) [[likely]] {
         return WriteResult::NoFlush; // no need to write out chunk to disk
     }
 
-    assert(chunk_writer.num_links_in_chunk <= config.num_links_per_chunk);
+    assert(chunk_writer.num_links_in_chunk == config.num_links_per_chunk);
 
     // get the original value of the num_chunks_written
     const uint32_t slot = num_chunks_written.fetch_add(1, std::memory_order_acq_rel);
     // if chunk_limit hit then just subtract and stop
     if (slot >= config.num_chunks) {
+        // TODO Kai: should we just write out the chunk here since we have it alrdy?
+        // also right now this means that the stop happens after num_chunks + 1
         num_chunks_written.fetch_sub(1, std::memory_order_acq_rel);
         return WriteResult::Stop;
     }

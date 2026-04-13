@@ -27,7 +27,11 @@ struct AnchorTextDiskHeader {
     uint32_t num_skip_nodes;
 };
 
-// TODO: DocEnd for anchor text -> include a doc_num of the regular dictionary's doc end position
+// TODO: not sure what to put here
+struct AnchorDocEndDiskHeader {
+    uint32_t num_skip_nodes;
+    uint32_t num_posts;
+};
 
 ///////////////////////////////////////////////
 
@@ -52,6 +56,24 @@ struct Post {
     }
 };
 
+struct AnchorTextPost {
+    uint32_t delta;
+    uint8_t log_count;
+
+    Utf8 *writeUTF8(Utf8 *start, Utf8 *end) const {
+        start = WriteUtf8(start, delta, end);
+        return WriteUtf8(start, log_count, end);
+    }
+
+    uint32_t bytesUTF8() const { return SizeOfUtf8(delta) + SizeOfUtf8(log_count); }
+
+    static AnchorTextPost readUTF8(const Utf8 **start, const Utf8 *end = nullptr) {
+        uint32_t delta = static_cast<uint32_t>(ReadUtf8Integer(start, end));
+        uint8_t log_count = static_cast<uint8_t>(ReadUtf8Integer(start, end));
+        return {delta, log_count};
+    }
+};
+
 struct DocEndPost {
     uint32_t delta;
     DocumentNumber doc_num;
@@ -70,21 +92,26 @@ struct DocEndPost {
     }
 };
 
-struct AnchorTextPost {
+struct AnchorDocEndPost {
     uint32_t delta;
-    uint8_t log_count;
+    DocumentNumber doc_num;
+    WordPosition corresponding_doc_end; // word position of the original doc end
 
     Utf8 *writeUTF8(Utf8 *start, Utf8 *end) const {
         start = WriteUtf8(start, delta, end);
-        return WriteUtf8(start, log_count, end);
+        start = WriteUtf8(start, doc_num, end);
+        return WriteUtf8(start, corresponding_doc_end, end);
     }
 
-    uint32_t bytesUTF8() const { return SizeOfUtf8(delta) + SizeOfUtf8(log_count); }
+    uint32_t bytesUTF8() const {
+        return SizeOfUtf8(delta) + SizeOfUtf8(doc_num) + SizeOfUtf8(corresponding_doc_end);
+    }
 
-    static AnchorTextPost readUTF8(const Utf8 **start, const Utf8 *end = nullptr) {
+    static AnchorDocEndPost readUTF8(const Utf8 **start, const Utf8 *end = nullptr) {
         uint32_t delta = static_cast<uint32_t>(ReadUtf8Integer(start, end));
-        uint8_t log_count = static_cast<uint8_t>(ReadUtf8Integer(start, end));
-        return {delta, log_count};
+        DocumentNumber doc_num = static_cast<DocumentNumber>(ReadUtf8Integer(start, end));
+        WordPosition corresponding_doc_end = static_cast<WordPosition>(ReadUtf8Integer(start, end));
+        return {delta, doc_num, corresponding_doc_end};
     }
 };
 

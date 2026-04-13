@@ -44,7 +44,7 @@ class OrISR : public CompositeISR {
 
 class ContainerISR : public CompositeISR {
   public:
-    ContainerISR(Self::vector<UniquePtr<ISR>> &&contained, DocEndISR &&end_doc_isr,
+    ContainerISR(Self::vector<UniquePtr<ISR>> &&contained, UniquePtr<DocEndISR> &&end_doc_isr,
                  Self::vector<UniquePtr<ISR>> &&excluded = Self::vector<UniquePtr<ISR>>())
         : CompositeISR(std::move(contained)), excluded(std::move(excluded)),
           documentEndISR(std::move(end_doc_isr)) {}
@@ -55,13 +55,13 @@ class ContainerISR : public CompositeISR {
 
   private:
     Self::vector<UniquePtr<ISR>> excluded;
-    DocEndISR documentEndISR;
+    UniquePtr<DocEndISR> documentEndISR;
 };
 
 // AndISR is a special case of a ContainerISR with no excluded terms
 class AndISR : public ContainerISR {
   public:
-    AndISR(Self::vector<UniquePtr<ISR>> &&terms_in, DocEndISR &&end_doc_isr)
+    AndISR(Self::vector<UniquePtr<ISR>> &&terms_in, UniquePtr<DocEndISR> &&end_doc_isr)
         : ContainerISR(std::move(terms_in), std::move(end_doc_isr)) {}
 };
 

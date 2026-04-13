@@ -8,61 +8,54 @@
 #include <cstdint>
 
 //////// Return types for the various ISR classes /////////
-class PostView {
-  public:
+struct PostView {
     virtual WordPosition getStartLocation() const = 0;
     virtual WordPosition getEndLocation() const = 0;
 };
 
-class WordView : public PostView {
-  public:
+struct WordView : PostView {
     WordPosition getStartLocation() const override { return pos; }
     WordPosition getEndLocation() const override { return pos; }
-    WordView(WordPosition n) : pos(n) {}
+    WordView(WordPosition n = 0) : pos(n) {}
 
-  private:
-    friend class WordISR;
     WordPosition pos;
 };
 
-class PhraseView : public PostView {
+struct AnchorWordView : WordView {
+  public:
+    AnchorWordView(WordPosition n = 0, uint8_t lc = 0) : WordView(n), log_count(lc) {}
+    uint8_t getLogCount() const { return log_count; }
+
+    uint8_t log_count;
+};
+
+struct PhraseView : PostView {
   public:
     WordPosition getStartLocation() const override { return pos_start; }
     WordPosition getEndLocation() const override { return pos_end; }
     PhraseView(uint32_t start, uint32_t end) : pos_start(start), pos_end(end) {}
 
-  private:
-    friend class PhraseISR;
     WordPosition pos_start;
     WordPosition pos_end;
 };
 
-class DocEndView : public PostView {
-  public:
+struct DocEndView : PostView {
     WordPosition getStartLocation() const override { return pos; }
     WordPosition getEndLocation() const override { return pos; }
     DocumentNumber getDocNum() const { return doc_num; }
 
-    // NOTE: we can use string_view here IFF we only support ASCII title chars
-    // currently, HTMLParser keeps track of this and rejects NON-ASCII
-    // Self::vector<Self::string_view> getTitleWords() {
-    //     Self::vector<Self::string_view> res;
-    //     const Utf8 *curr = title_start;
-    //     uint32_t size;
-    //     while (curr < title_end) {
-    //         size = ReadUtf8Integer(&curr, title_end);
-    //         res.emplaceBack(reinterpret_cast<const char *>(curr), size);
-    //         curr += size;
-    //     }
-    //     return res;
-    // }
+    DocEndView(WordPosition p = 0, DocumentNumber d = 0) : pos(p), doc_num(d) {}
 
-    DocEndView(WordPosition p, DocumentNumber d) : pos(p), doc_num(d) {}
-
-  private:
-    friend class DocEndISR;
     WordPosition pos;
     DocumentNumber doc_num;
+};
+
+// TODO: add a WordPosition for the regular dict's DocEnd
+struct AnchorDocEndView : DocEndView {
+  public:
+    AnchorDocEndView(WordPosition p = 0, DocumentNumber d = 0) : DocEndView(p, d) {}
+    WordPosition getCorrespondingDocEnd() const { return corresponding_doc_end; }
+    WordPosition corresponding_doc_end;
 };
 
 // ISR for each token has to be able to report its current location and attributes, and needs a

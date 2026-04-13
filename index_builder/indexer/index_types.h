@@ -66,14 +66,16 @@ class PostingListBase {
 
     char *write(char *buffer, char *end) const {
         auto *child = static_cast<const Derived *>(this);
-        char *curr = buffer + child->getHeaderSize();
+        const auto header_size = child->getHeaderSize();
+        char *curr = buffer + header_size;
         // skip header until we know size
 
         // copy index
         Index index = buildIndex();
         if (index.skip_nodes.size() > 0) {
             size_t skip_bytes = index.skip_nodes.size() * sizeof(Index::SkipNode);
-            memcpy(curr, index.skip_nodes.data(), skip_bytes);
+            assert(curr + skip_bytes <= end);
+            std::memcpy(curr, index.skip_nodes.data(), skip_bytes);
             curr += skip_bytes;
         }
 
@@ -86,10 +88,12 @@ class PostingListBase {
 
         // utf8 is now at end
         curr = reinterpret_cast<char *>(utf8);
-        assert(curr < end);
-        auto header = child->makeHeader(PostingListDiskCommon{
+        assert(curr <= end);
+        const auto header_data = PostingListDiskCommon{
             static_cast<uint32_t>(curr - buffer), static_cast<uint32_t>(index.skip_nodes.size()),
-            static_cast<uint32_t>(posts.size())});
+            static_cast<uint32_t>(posts.size())};
+        auto header = child->makeHeader(header_data);
+        assert(header_size == sizeof(child->makeHeader(header_data)));
 
         // copy the header into buffer
         std::memcpy(buffer, &header, sizeof(header));
@@ -226,3 +230,24 @@ class AnchorTextPostingList : public PostingListBase<AnchorTextPost, AnchorTextP
 inline const Self::ValueSerializer<AnchorTextPostingList>
     AnchorTextPostingListSerializer(AnchorTextPostingList::postingListBytesRequired,
                                     AnchorTextPostingList::writePostingList);
+
+class AnchorDocEndPostingList : public PostingListBase<AnchorDocEndPost, AnchorDocEndPostingList> {
+  public:
+    void insertDocEnd(WordPosition pos, DocumentNumber curr_doc,
+                      WordPosition corresponding_doc_end);
+
+  private:
+    friend PostingListBase;
+
+    AnchorDocEndDiskHeader makeHeader(const PostingListDiskCommon &common) const {
+        return AnchorDocEndDiskHeader{
+            .num_skip_nodes = common.num_skip_nodes,
+            .num_posts = common.num_posts,
+        };
+    }
+
+    uint32_t getHeaderSize() const { return sizeof(AnchorDocEndDiskHeader); }
+
+    WordPosition prev_pos = 0;
+    bool has_prev = false;
+};

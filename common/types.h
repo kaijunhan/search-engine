@@ -32,8 +32,6 @@ constexpr auto MAX_URL_LENGTH_ALLOWED = std::numeric_limits<uint8_t>::max() - 28
 // Note: We should probably only index links that aren't nested too deep in the web server's
 // directory
 constexpr auto MAX_NESTING_ALLOWED = 10;
-constexpr uint16_t MAX_INCOMING_ALLOWED = 500;
-constexpr uint16_t MAX_OUTGOING_ALLOWED = 500;
 constexpr float MAX_TWO_SHINGLE_SCORE = 5;
 constexpr float MAX_THREE_SHINGLE_SCORE = 5;
 
