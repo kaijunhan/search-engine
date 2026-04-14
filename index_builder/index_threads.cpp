@@ -120,7 +120,7 @@ IndexedLink createIndexedLink(const ParsedHTMLDataView &view) {
                                      ? static_cast<uint16_t>(IDEAL_LINK_DENSITY)
                                      : static_cast<uint16_t>(
                                            body_words / static_cast<uint16_t>(view.links.size()))),
-                .banned_freq = 0,
+                .restricted_freq = 0,
                 .original_to_gzip_ratio = 0, // computed below
                 .words_to_HTML_ratio =
                     static_cast<float>(total_words / static_cast<double>(view.html_len)),

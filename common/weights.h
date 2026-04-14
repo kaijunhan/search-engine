@@ -41,7 +41,7 @@ const float DESC_TAG_WEIGHT = weight_parser.weights["DESC_TAG_WEIGHT"];
 const float TWO_SHINGLE_WEIGHT = weight_parser.weights["TWO_SHINGLE_WEIGHT"];
 const float THREE_SHINGLE_WEIGHT = weight_parser.weights["THREE_SHINGLE_WEIGHT"];
 const float GZIP_RATIO_WEIGHT = weight_parser.weights["GZIP_RATIO_WEIGHT"];
-const float BANNED_WORDS_WEIGHT = weight_parser.weights["BANNED_WORDS_WEIGHT"];
+const float RESTRICTED_WORDS_WEIGHT = weight_parser.weights["RESTRICTED_WORDS_WEIGHT"];
 
 // shared
 const float ROBOTS_WEIGHT = weight_parser.weights["ROBOTS_WEIGHT"];
