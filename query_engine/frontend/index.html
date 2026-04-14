@@ -50,7 +50,7 @@
       container.innerHTML = "";
 
       if (data.total_matches !== undefined) {
-        matchInfo.textContent = "About " + data.total_matches.toLocaleString() + " results";
+        matchInfo.textContent = data.total_matches.toLocaleString() + " results";
       } else {
         matchInfo.textContent = "";
       }
