@@ -31,6 +31,7 @@ void QueryRanker::populate() {
             std::move(matched_page));
 
         LinksView::TitleAndDesc title_desc = result->page->get_title_and_description();
+        result->title = std::move(title_desc.title);
         result->description = std::move(title_desc.desc);
 
         Self::LockGuard pq_guard(mutex);

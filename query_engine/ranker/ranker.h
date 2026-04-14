@@ -16,7 +16,8 @@ inline constexpr uint64_t TIMELIMIT = 3;
 
 struct RankedDocument {
     Self::string_view url;
-    Self::vector<Self::string_view> description; // TODO: Fill in
+    Self::vector<Self::string_view> title;
+    Self::vector<Self::string_view> description;
     uint32_t score;
 
     // Keeps the shared pointer of the IndexedLinkView inside the page object in scope

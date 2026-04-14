@@ -54,12 +54,18 @@ convert_local_ranked_results(Self::vector<Self::UniquePtr<RankedDocument>> &rank
     results.resize(ranked_results.size());
 
     for(size_t i = 0; i < ranked_results.size(); ++i) {
+        Self::string title;
+        for (size_t j = 0; j < ranked_results[i]->title.size(); ++j) {
+            if (j > 0) title += " ";
+            title += ranked_results[i]->title[j];
+        }
         Self::string desc;
         for (size_t j = 0; j < ranked_results[i]->description.size(); ++j) {
             if (j > 0) desc += " ";
             desc += ranked_results[i]->description[j];
         }
         results[i].url = ranked_results[i]->url;
+        results[i].title = std::move(title);
         results[i].description = std::move(desc);
         results[i].score = ranked_results[i]->score;
     }
@@ -331,7 +337,7 @@ void *handle_request_thread(void *arg) {
                   });
 
         const Self::string body = build_external_response_body(total_matches, merged, requested_k);
-        send_http_ok_response(talk_socket, body);
+        send_http_json_response(talk_socket, body);
     } else {
         LocalRankedResults local = execute_local_query(query);
         Self::vector<RemoteRankedResult> flattened =
@@ -343,7 +349,11 @@ void *handle_request_thread(void *arg) {
             is_internal_request
                 ? build_internal_response_body(local.total_matches, flattened, requested_k)
                 : build_external_response_body(local.total_matches, flattened, requested_k);
-        send_http_ok_response(talk_socket, body);
+        if (is_internal_request) {
+            send_http_ok_response(talk_socket, body);
+        } else {
+            send_http_json_response(talk_socket, body);
+        }
     }
 
     close(talk_socket);
