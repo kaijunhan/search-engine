@@ -42,7 +42,8 @@ bool IndexChunkWriter::insert(const ParsedHTMLDataView &parsed_object, IndexedLi
 
     // validate + collect and return early if no valid words
     for (auto &w : parsed_object.titleWords) {
-        auto clean = safeCreate(w);
+        auto decoded = decodeHtmlEntities(w);
+        auto clean = safeCreate(Self::string_view(decoded));
         if (clean.empty()) {
             continue;
         }
@@ -60,7 +61,8 @@ bool IndexChunkWriter::insert(const ParsedHTMLDataView &parsed_object, IndexedLi
     }
 
     for (const auto &w : parsed_object.words) {
-        auto clean = safeCreate(w);
+        auto decoded = decodeHtmlEntities(w);
+        auto clean = safeCreate(Self::string_view(decoded));
         if (clean.empty()) {
             continue;
         }
@@ -78,7 +80,8 @@ bool IndexChunkWriter::insert(const ParsedHTMLDataView &parsed_object, IndexedLi
     }
 
     for (const auto &w : parsed_object.description) {
-        auto clean = safeCreate(w);
+        auto decoded = decodeHtmlEntities(w);
+        auto clean = safeCreate(Self::string_view(decoded));
         if (clean.empty()) {
             continue;
         }
