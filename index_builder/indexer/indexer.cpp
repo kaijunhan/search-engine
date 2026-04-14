@@ -74,6 +74,10 @@ bool IndexChunkWriter::insert(const ParsedHTMLDataView &parsed_object, IndexedLi
         entry.description.pushBack(Self::string(sv));
     }
 
+    for (const auto &link : parsed_object.links) {
+        addAnchorText(link, link_info.link);
+    }
+
     return true;
 }
 
@@ -120,7 +124,7 @@ void IndexChunkWriter::writeLinks(const Self::string &folder) {
         return size;
     };
 
-    // write N+1 offsets, ensuring next entry is alignof(StaticRankingData) == 4
+    // write N offsets, ensuring next entry is alignof(StaticRankingData) == 4
     static_assert(alignof(StaticRankingData) == 4);
     LinkRange byte_offset{
         .start = static_cast<Fileoffset>(sizeof(uint32_t) + sizeof(uint32_t) +
@@ -165,7 +169,7 @@ void IndexChunkWriter::writeLinks(const Self::string &folder) {
 
     // write entries
     auto writeStrVec = [&](const Self::vector<Self::string> &vec) {
-        assert(vec.size() < UINT8_MAX);
+        assert(vec.size() <= UINT8_MAX);
         const uint8_t count = static_cast<uint8_t>(vec.size());
         fwrite(&count, sizeof(uint8_t), 1, f);
         for (const auto &w : vec) {

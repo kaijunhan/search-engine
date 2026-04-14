@@ -15,6 +15,7 @@ target_link_libraries(query
         isr_lib
         ranker_lib
         constraint_solver_lib
+        index_view_lib
 )
 
 set_target_properties(query PROPERTIES

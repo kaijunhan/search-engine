@@ -67,6 +67,7 @@ class WordISRBase : public WordISR {
         : curr_view(), next_post(nullptr), header(nullptr), skip_nodes(nullptr),
           posts_start(nullptr), posts_end(nullptr), valid(false) {
         header = reinterpret_cast<const HeaderType *>(buffer);
+        posts_end = buffer + header->posting_list_size;
         buffer += sizeof(HeaderType);
         if (header->num_skip_nodes > 0) {
             skip_nodes = reinterpret_cast<const Index::SkipNode *>(buffer);
@@ -76,7 +77,8 @@ class WordISRBase : public WordISR {
         // Posts follow the header and skip nodes immediately
 
         posts_start = reinterpret_cast<const Utf8 *>(buffer);
-        posts_end = posts_start + header->posting_list_size;
+        assert(posts_end == posts_start + header->posting_list_size - sizeof(HeaderType) -
+                                header->num_skip_nodes * sizeof(Index::SkipNode));
     }
 
     const WordView *getCurrent() const override { return valid ? &curr_view : nullptr; }
@@ -317,6 +319,10 @@ class RegularWordISR : public WordISRBase<Post, PostingListDiskHeader, WordView>
 class AnchorWordISR : public WordISRBase<AnchorTextPost, AnchorTextDiskHeader, AnchorWordView> {
   public:
     uint32_t getNumOccurrences() const override {
+        return 0;
+    } // shouldn't be called, is here so that code compiles
+
+    uint32_t getNumDocuments() const override {
         return 0;
     } // shouldn't be called, is here so that code compiles
 

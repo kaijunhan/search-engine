@@ -43,10 +43,10 @@ cd ..
 "$TEST_DIR"/test_circular_buffer
 "$TEST_DIR"/test_generic_hashblob
 "$TEST_DIR"/test_parsed_html_data
+"$TEST_DIR"/test_index_chunk_writer
+"$TEST_DIR"/test_index_views
 "$TEST_DIR"/test_disk_queue -f "$DISK_QUEUE_TMP"
 "$TEST_DIR"/test_disk_queue_recovery -f "$DISK_QUEUE_RECOVERY_TMP"
 "$TEST_DIR"/test_disk_queue_viewer -f "$DISK_QUEUE_VIEWER_TMP"
 "$TEST_DIR"/test_frontier_store -f "$FRONTIER_STORE_TMP"
 "$TEST_DIR"/test_bloom_filter -f "$BLOOM_FILTER_TMP"
-
-# "$TEST_DIR"/test_index_chunk_writer -f "$INDEX_CHUNK_WRITER_TMP"

@@ -195,15 +195,22 @@ DiskQueue<T, SizeType>::DiskQueue(const Self::string &path, size_t num_blocks_pe
         return;
     }
     // existing dir case
-    initMetadata(false); // mmaps metadata
-    if (metadata->magic != MAGIC_NUM) {
-        // corrupt metadata in this folder — delete it and start fresh
-        munmap(metadata, sizeof(ChunkMetadata)); // unmap before deleting
-        metadata = nullptr;
-        if (std::remove(metadata_path.cstr()) != 0) {
-            throw std::runtime_error(
-                ("Failed to delete corrupt metadata: " + metadata_path).cstr());
+    bool corrupt = false;
+    if (stat(metadata_path.cstr(), &st) != 0 ||
+        static_cast<size_t>(st.st_size) < sizeof(ChunkMetadata)) {
+        corrupt = true;
+    } else {
+        initMetadata(false);
+        if (metadata->magic != MAGIC_NUM)
+            corrupt = true;
+    }
+
+    if (corrupt) {
+        if (metadata) {
+            munmap(metadata, sizeof(ChunkMetadata));
+            metadata = nullptr;
         }
+        std::remove(metadata_path.cstr());
         initFromEmptyDir();
         return;
     }

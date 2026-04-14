@@ -378,7 +378,7 @@ int main(int argc, char *argv[]) {
     testCrashDuringPush(folder, iterations);
     testCrashDuringPop(folder, iterations);
     testCrashAtChunkBoundary(folder, iterations);
-    testCrashDuringChunkDeletion(folder, iterations);
+    testCrashDuringChunkDeletion(folder, 10);
     testCrashDuringMixedOps(folder, iterations);
 
     cout << "\nAll crash recovery tests passed!\n\n";

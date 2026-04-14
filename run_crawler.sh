@@ -4,7 +4,7 @@ export WEIGHTS_PATH=../storage/weights
 set -e
 
 BUILD_DIR="build"
-NUMBER=500000
+NUMBER=10000
 
 usage() {
     echo "Usage: $0 [-r] [-d] [-m] [--number <n>]"

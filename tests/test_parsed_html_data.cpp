@@ -1166,6 +1166,8 @@ void testDiskQueueViewerMultiChunk(const std::string &tmp) {
     cout << "testDiskQueueViewerMultiChunk passed\n";
 }
 
+void testHtmlBuggy() { Self::string(); }
+
 // -----------------------------------------------------------------------
 // main
 // -----------------------------------------------------------------------

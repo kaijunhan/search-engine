@@ -297,7 +297,7 @@ void ChunkWriters::reset(const IndexConfig &config) {
 }
 
 void CheckpointManager::forceSave(double threshold) {
-    assert(threshold > 0 && threshold <= 1.0);
+    assert(threshold >= 0 && threshold <= 1.0);
     SPDLOG_INFO("[checkpoint_manager] force saving {} tiers",
                 static_cast<int>(LinkTierList::Valid_Count));
     for (int i = 0; i < static_cast<int>(LinkTierList::Valid_Count); ++i) {

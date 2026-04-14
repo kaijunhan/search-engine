@@ -174,7 +174,7 @@ Self::UniquePtr<WordISR> AnchorView::openISR(const char *token) const {
     }
 
     return Self::UniquePtr<WordISR>(
-        new RegularWordISR(reinterpret_cast<const uint8_t *>(tuple->ValueDataPtr())));
+        new AnchorWordISR(reinterpret_cast<const uint8_t *>(tuple->ValueDataPtr())));
 }
 
 Self::UniquePtr<DocEndISR> AnchorView::openDocEndISR() const {
@@ -184,10 +184,12 @@ Self::UniquePtr<DocEndISR> AnchorView::openDocEndISR() const {
 
 ///////////// IndexChunkView ////////////////////
 IndexChunkView::IndexChunkView(const Self::string &dirpath) {
-    links = std::move(Self::UniquePtr<LinksView>::make(dirpath + "links.dat"));
-    dictionary = std::move(Self::UniquePtr<DictionaryView>::make(dirpath + "dict.dat"));
-    anchor_dict = std::move(Self::UniquePtr<AnchorView>::make(dirpath + "anchor_dict.dat"));
-};
+    links = Self::UniquePtr<LinksView>::make(dirpath + "/" + IndexChunkWriter::links_filename);
+    dictionary = Self::UniquePtr<DictionaryView>::make(dirpath + "/" +
+                                                       IndexChunkWriter::dictionary_filename);
+    anchor_dict =
+        Self::UniquePtr<AnchorView>::make(dirpath + "/" + IndexChunkWriter::anchor_filename);
+}
 
 const LinksView &IndexChunkView::getLinksView() const { return *links; }
 const DictionaryView &IndexChunkView::getDictionaryView() const { return *dictionary; }
