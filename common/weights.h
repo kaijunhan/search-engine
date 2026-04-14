@@ -1,9 +1,14 @@
 #pragma once
 #include "weight_parser.h"
 #include <cstdlib>
+
+inline const char *banned_env_path = std::getenv("BANNED_WORDS_PATH");
+inline const char * banned_words = banned_env_path ? banned_env_path : "../storage/banned_words";
+inline BannedWordsParser banned_words_parser(banned_words);
+
 // Weights for static scoring:
-inline const char *env_path = std::getenv("WEIGHTS_PATH");
-inline const char * weights_path = env_path ? env_path : "../storage/weights";
+inline const char *weights_env_path = std::getenv("WEIGHTS_PATH");
+inline const char * weights_path = weights_env_path ? weights_env_path : "../storage/weights";
 inline WeightParser weight_parser(weights_path);
 
 // links
@@ -32,7 +37,7 @@ const float DESC_TAG_WEIGHT = weight_parser.weights["DESC_TAG_WEIGHT"];
 const float TWO_SHINGLE_WEIGHT = weight_parser.weights["TWO_SHINGLE_WEIGHT"];
 const float THREE_SHINGLE_WEIGHT = weight_parser.weights["THREE_SHINGLE_WEIGHT"];
 const float GZIP_RATIO_WEIGHT = weight_parser.weights["GZIP_RATIO_WEIGHT"];
-const float NUM_HEADER_WEIGHT = weight_parser.weights["NUM_HEADER_WEIGHT"];
+const float BANNED_WORDS_WEIGHT = weight_parser.weights["BANNED_WORDS_WEIGHT"];
 
 // shared
 const float ROBOTS_WEIGHT = weight_parser.weights["ROBOTS_WEIGHT"];
