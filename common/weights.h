@@ -9,7 +9,11 @@ inline const char *restricted_env_path = std::getenv("RESTRICTED_WORDS_PATH");
 inline const char *restricted_words =
     restricted_env_path ? restricted_env_path : "../storage/restricted_words";
 
-inline BannedWordsParser banned_words_parser(banned_words, restricted_words);
+inline const char *stopwords_env_path = std::getenv("STOPWORDS_PATH");
+inline const char *stopwords =
+    restricted_env_path ? restricted_env_path : "../storage/stopwords/stopwords_cleaned_v1.txt";
+
+inline BannedWordsParser banned_words_parser(banned_words, restricted_words, stopwords);
 
 // Weights for static scoring:
 inline const char *weights_env_path = std::getenv("WEIGHTS_PATH");
@@ -42,7 +46,7 @@ const float DESC_TAG_WEIGHT = weight_parser.weights["DESC_TAG_WEIGHT"];
 const float TWO_SHINGLE_WEIGHT = weight_parser.weights["TWO_SHINGLE_WEIGHT"];
 const float THREE_SHINGLE_WEIGHT = weight_parser.weights["THREE_SHINGLE_WEIGHT"];
 const float GZIP_RATIO_WEIGHT = weight_parser.weights["GZIP_RATIO_WEIGHT"];
-const float BANNED_WORDS_WEIGHT = weight_parser.weights["BANNED_WORDS_WEIGHT"];
+const float RESTRICTED_WORDS_WEIGHT = weight_parser.weights["RESTRICTED_WORDS_WEIGHT"];
 
 // shared
 const float ROBOTS_WEIGHT = weight_parser.weights["ROBOTS_WEIGHT"];

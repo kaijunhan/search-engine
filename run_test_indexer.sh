@@ -9,6 +9,11 @@ WRITE_PATH="$DIR_PATH/index"
 LINKS_PER_CHUNK=1000
 NUM_CHUNKS=100
 
+export BANNED_WORDS_PATH="$(pwd)/storage/banned_words"
+export RESTRICTED_WORDS_PATH="$(pwd)/storage/restricted_words"
+export WEIGHTS_PATH="$(pwd)/storage/weights"
+export STOPWORDS_PATH="$(pwd)/storage/stopwords/stopwords_cleaned_v1.txt"
+
 FORCE_DELETE=0
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
@@ -84,4 +89,4 @@ mkdir $WRITE_PATH
 ./index -r "$READ_PATH" -w "$WRITE_PATH" -n "$LINKS_PER_CHUNK" -c "$NUM_CHUNKS" 
 
 cd "tests"
-./test_indexer -r "$READ_PATH" -w "$WRITE_PATH" -n "$LINKS_PER_CHUNK"
+./test_indexer -r "$READ_PATH" -w "$WRITE_PATH" -n "$LINKS_PER_CHUNK" -c "$NUM_CHUNKS" 

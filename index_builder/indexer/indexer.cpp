@@ -5,6 +5,7 @@
 #include "StringLib.h"
 #include "VectorLib.h"
 #include "config.h"
+#include "file_parser.h"
 #include "hashset.h"
 #include "index_types.h"
 #include "link_payload.h"
@@ -30,103 +31,23 @@ IndexChunkWriter::IndexChunkWriter(uint32_t expected_num_links_per_chunk, uint32
 
 IndexChunkWriter::~IndexChunkWriter() {}
 
-bool IndexChunkWriter::insert(const ParsedHTMLDataView &parsed_object, IndexedLink &&link_info) {
-    // validate all content before we consider committing -> ensure we dont end up in half mutated
-    // states
-    docs_total.fetch_add(1, std::memory_order_relaxed);
-    thread_local Self::vector<Self::string> title_scratch;
-    thread_local Self::vector<Self::string> body_scratch;
-    thread_local Self::vector<Self::string> desc_scratch;
-    title_scratch.clear();
-    body_scratch.clear();
-    desc_scratch.clear();
-
-    // validate + collect and return early if no valid words
-    for (auto &w : parsed_object.titleWords) {
-        auto clean = safeCreate(w);
-        if (clean.empty()) { // we are stricter in the title, no ban words, no misparsed things
-            docs_rejected.fetch_add(1, std::memory_order_relaxed);
-            SPDLOG_DEBUG(
-                "[insert] rejecting link [{}] title_words={} body_words={} first_title=[{}]",
-                Self::string(link_info.link).cstr(), parsed_object.titleWords.size(),
-                parsed_object.words.size(),
-                parsed_object.titleWords.size() > 0
-                    ? Self::string(parsed_object.titleWords[0]).cstr()
-                    : "");
-            return false; // we rejct the whole doc if title is invalid
-        }
-        title_scratch.pushBack(std::move(clean));
-    }
-
-    if (title_scratch.empty()) {
-        docs_rejected.fetch_add(1, std::memory_order_relaxed);
-        SPDLOG_DEBUG("[insert] rejecting link [{}] title_words={} body_words={} first_title=[{}]",
-                     Self::string(link_info.link).cstr(), parsed_object.titleWords.size(),
-                     parsed_object.words.size(),
-                     parsed_object.titleWords.size() > 0
-                         ? Self::string(parsed_object.titleWords[0]).cstr()
-                         : "");
-        return false;
-    }
-
-    for (const auto &w : parsed_object.words) {
-        auto clean = safeCreate(w);
-        if (clean.empty()) {
-            continue;
-        }
-        body_scratch.pushBack(std::move(clean));
-    }
-    if (body_scratch.empty() || body_scratch.size() + title_scratch.size() < min_words_in_html) {
-        docs_rejected.fetch_add(1, std::memory_order_relaxed);
-        SPDLOG_DEBUG("[insert] rejecting link [{}] title_words={} body_words={} first_title=[{}]",
-                     Self::string(link_info.link).cstr(), parsed_object.titleWords.size(),
-                     parsed_object.words.size(),
-                     parsed_object.titleWords.size() > 0
-                         ? Self::string(parsed_object.titleWords[0]).cstr()
-                         : "");
-        return false;
-    }
-
-    for (const auto &w : parsed_object.description) {
-        auto clean = safeCreate(w);
-        if (clean.empty()) {
-            desc_scratch.pushBack("...");
-            continue;
-        }
-        desc_scratch.pushBack(std::move(clean));
-    }
-
+bool IndexChunkWriter::insert(SafeParser &&parsed_obj) {
     // we use 0-index for doc_num
     const DocumentNumber doc_num = static_cast<DocumentNumber>(indexed_links.size());
-    const auto &curr_link = link_info.link;
-    auto &entry = accumulated_data[curr_link];
+    auto &entry = accumulated_data[parsed_obj.link.link];
 
-    entry.title.reserve(title_scratch.size());
-    for (auto &word : title_scratch) {
+    entry.title = std::move(parsed_obj.title);
+    for (auto &word : entry.title) {
         inverted_word_index[word + title_token].insertPost(num_tokens++, doc_num);
-        entry.title.pushBack(std::move(word));
-        if (banned_words_parser.restricted_words.contains(strHash(word))) {
-            link_info.data.banned_freq++;
-        }
     }
 
-    for (auto &word : body_scratch) {
-        if (word == "cottage") {
-            SPDLOG_INFO("WRITER cottage body pos={} doc={} url={}", num_tokens, doc_num,
-                        link_info.link.cstr());
-        }
+    for (auto &word : parsed_obj.body) {
         inverted_word_index[word].insertPost(num_tokens++, doc_num);
-        if (banned_words_parser.restricted_words.contains(strHash(word))) {
-            link_info.data.banned_freq++;
-        }
     }
 
-    entry.description.reserve(desc_scratch.size());
-    for (auto &word : desc_scratch) {
+    entry.description.reserve(parsed_obj.desc.size());
+    for (auto &word : parsed_obj.desc) {
         entry.description.pushBack(std::move(word));
-        if (banned_words_parser.restricted_words.contains(strHash(word))) {
-            link_info.data.banned_freq++;
-        }
     }
 
     // we incr to keep doc end as its own token for phrase ISR to work
@@ -134,24 +55,27 @@ bool IndexChunkWriter::insert(const ParsedHTMLDataView &parsed_object, IndexedLi
 
     // update StaticRankingData for this page in accumulated_data
     const uint32_t preserved_incoming = entry.static_ranking.num_incoming_links;
-    const uint16_t preserved_banned_freq = entry.static_ranking.banned_freq;
-    entry.static_ranking = std::move(link_info.data);
+    const uint16_t preserved_restricted_freq = entry.static_ranking.restricted_freq;
+    entry.static_ranking = std::move(parsed_obj.link.data);
     entry.static_ranking.num_incoming_links = preserved_incoming;
-    entry.static_ranking.banned_freq += preserved_banned_freq;
-
-    for (const auto &link : parsed_object.links) {
-        // NOTE: we force a full https:// view since we hash full links
-        addAnchorText(LinkCodec::read(link.URL.data(), link.URL.size()), curr_link,
-                      link.anchorText);
+    if (entry.static_ranking.restricted_freq <= UINT16_MAX - preserved_restricted_freq) {
+        entry.static_ranking.restricted_freq += preserved_restricted_freq;
     }
 
-    indexed_links.pushBack(std::move(link_info.link));
+    for (const auto &link : parsed_obj.outgoing_links) {
+        // NOTE: we force a full https:// view since we hash full links
+        assert(link.URL.startsWith("https://"));
+        assert(parsed_obj.link.link.startsWith("https://"));
+        addAnchorText(link.URL, parsed_obj.link.link, link.anchorText);
+    }
+
+    indexed_links.pushBack(std::move(parsed_obj.link.link));
 
     return true;
 }
 
 bool IndexChunkWriter::addAnchorText(const Self::string &to_url, const Self::string &from_url,
-                                     const Self::vector<Self::string_view> &text) {
+                                     const Self::vector<Self::string> &text) {
     auto key = strHash(from_url, to_url); // hash the concatenated string value
     if (anchor_text_check.contains(key)) {
         return false;
@@ -160,17 +84,24 @@ bool IndexChunkWriter::addAnchorText(const Self::string &to_url, const Self::str
     if (anchor_phrase.empty()) {
         return false;
     }
-    // NOTE: its hard to drop banned words in achor, so we increase by a huge amount
     for (auto t : text) {
         auto clean = safeCreate(t);
-        const auto hash = strHash(clean);
-        if (banned_words_parser.banned_words.contains(hash)) {
-            accumulated_data[to_url].static_ranking.banned_freq += 50;
-        } else if (banned_words_parser.restricted_words.contains(hash)) {
-            accumulated_data[to_url].static_ranking.banned_freq++;
+        assert(!clean.empty());
+        auto decision = banned_words_parser.getDecision(clean);
+        switch (decision) {
+        case BannedWordsParserDecision::None:
+            [[fallthrough]];
+        case BannedWordsParserDecision::StopWord:
+            continue;
+        case BannedWordsParserDecision::Restricted: {
+            auto &freq = accumulated_data[to_url].static_ranking.restricted_freq;
+            if (freq <= UINT16_MAX - 1) {
+                freq++;
+            }
+            break;
+        }
         }
     }
-    SPDLOG_DEBUG("addAnchorText accepted to={} from={}", to_url.cstr(), from_url.cstr());
     anchor_text_check.insert(key);
     accumulated_data[to_url].static_ranking.num_incoming_links++;
     auto &anchors = accumulated_data[to_url].anchor_phrases;
@@ -183,8 +114,6 @@ void IndexChunkWriter::write(const Self::string &folder) {
     writeAnchorDictionary(folder);
     // NOTE: write anchor before links, links is committing and changes internal state
     writeLinks(folder);
-    logSafeCreateStats();
-    logDocsRejectedStats();
 }
 
 void IndexChunkWriter::writeLinks(const Self::string &folder) {

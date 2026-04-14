@@ -35,22 +35,41 @@ class WeightParser {
     }
 };
 
+enum class BannedWordsParserDecision {
+    None,
+    Restricted,
+    StopWord,
+};
+
 class BannedWordsParser {
   public:
-    Self::HashSet<uint64_t> banned_words;
     Self::HashSet<uint64_t> restricted_words;
+    Self::HashSet<uint64_t> stopwords;
 
-    BannedWordsParser(Self::string &&banned_words_path, Self::string &&restricted_words_path)
-        : banned_words([](const uint64_t a, const uint64_t b) { return a == b; },
-                       [](const uint64_t key) { return key; }, 411 * 1.5),
-          restricted_words([](const uint64_t a, const uint64_t b) { return a == b; },
-                           [](const uint64_t key) { return key; }, 411 * 1.5) {
-
-        FILE *banned_words_file = fopen(banned_words_path.cstr(), "r");
-        if (!banned_words_file) {
-            throw std::runtime_error(
-                ("Unable to open banned words file: " + banned_words_path).cstr());
+    BannedWordsParserDecision getDecision(uint64_t hash) const {
+        if (restricted_words.contains(hash)) {
+            return BannedWordsParserDecision::Restricted;
         }
+        if (stopwords.contains(hash)) {
+            return BannedWordsParserDecision::StopWord;
+        }
+        return BannedWordsParserDecision::None;
+    }
+
+    BannedWordsParserDecision getDecision(const Self::string &w) const {
+        return getDecision(strHash(w));
+    }
+
+    BannedWordsParserDecision getDecision(const Self::string_view &w) const {
+        return getDecision(strHash(w));
+    }
+
+    BannedWordsParser(Self::string &&banned_words_path, Self::string &&restricted_words_path,
+                      Self::string &&stopwords_path)
+        : restricted_words([](const uint64_t a, const uint64_t b) { return a == b; },
+                           [](const uint64_t key) { return key; }, 300 * 1.5),
+          stopwords([](const uint64_t a, const uint64_t b) { return a == b; },
+                    [](const uint64_t key) { return key; }, 300 * 1.5) {
 
         FILE *restricted_words_file = fopen(restricted_words_path.cstr(), "r");
         if (!restricted_words_file) {
@@ -58,27 +77,12 @@ class BannedWordsParser {
                 ("Unable to open restricted words file: " + restricted_words_path).cstr());
         }
 
-        char buf[100] = {0};
-
-        std::cerr << "Banned Words:" << std::endl;
-
-        while (fgets(buf, sizeof(buf), banned_words_file) != nullptr) {
-
-            Self::string line(buf);
-
-            if (line[line.size() - 1] == '\n') {
-                line.popBack(); // Remove newline character if present
-            }
-
-            std::cerr << line.cstr() << std::endl;
-
-            banned_words.insert(strHash(line));
-
-            // Zero out buffer to get rid of residual values
-            memset(buf, 0, sizeof(buf));
+        FILE *stop_words_file = fopen(stopwords_path.cstr(), "r");
+        if (!stop_words_file) {
+            throw std::runtime_error(("Unable to open stop words file: " + stopwords_path).cstr());
         }
 
-        std::cerr << "Restricted Words:" << std::endl;
+        char buf[100] = {0};
 
         while (fgets(buf, sizeof(buf), restricted_words_file) != nullptr) {
 
@@ -88,15 +92,27 @@ class BannedWordsParser {
                 line.popBack(); // Remove newline character if present
             }
 
-            std::cerr << line.cstr() << std::endl;
-
             restricted_words.insert(strHash(line));
 
             // Zero out buffer to get rid of residual values
             memset(buf, 0, sizeof(buf));
         }
 
-        fclose(banned_words_file);
+        while (fgets(buf, sizeof(buf), stop_words_file) != nullptr) {
+
+            Self::string line(buf);
+
+            if (line[line.size() - 1] == '\n') {
+                line.popBack(); // Remove newline character if present
+            }
+
+            stopwords.insert(strHash(line));
+
+            // Zero out buffer to get rid of residual values
+            memset(buf, 0, sizeof(buf));
+        }
+
         fclose(restricted_words_file);
+        fclose(stop_words_file);
     }
 };

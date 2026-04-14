@@ -98,7 +98,7 @@ CheckpointManager::CheckpointManager(const IndexConfig &cfg)
     bool restored_any_checkpoint = false;
 
     for (int i = 0; i < static_cast<int>(LinkTierList::Valid_Count); ++i) {
-        writers.emplaceBack(config.num_links_per_chunk, bloom_size, bloom_fp_rate, 0,
+        writers.emplaceBack(config.num_links_per_chunk, config.bloom_size, bloom_fp_rate, 0,
                             config.write_folder, tier_folders[i]);
 
         initTier(tier_folders[i], writers[i]);
@@ -116,7 +116,7 @@ CheckpointManager::CheckpointManager(const IndexConfig &cfg)
             const auto chunk_folder = writers[i].getChunkFolderPath(config.write_folder, chunk_num);
             const auto bloom_path = getBfCheckpointPath(chunk_folder);
 
-            Bloomfilter chunk_bloom(bloom_size, bloom_fp_rate);
+            Bloomfilter chunk_bloom(config.bloom_size, bloom_fp_rate);
             if (!chunk_bloom.load(bloom_path)) {
                 throw std::runtime_error(
                     ("Failed to load bloom filter from: " + bloom_path).cstr());
@@ -291,7 +291,7 @@ BucketIndexNums *ChunkWriters::restoreCheckPointIndices(const Self::string &chun
 
 void ChunkWriters::reset(const IndexConfig &config) {
     index = IndexChunkWriter(config.num_links_per_chunk);
-    curr_bloom = Bloomfilter(bloom_size, bloom_filter_fp_rate);
+    curr_bloom = Bloomfilter(config.bloom_size, bloom_filter_fp_rate);
     curr_chunk_num++;
     num_links_in_chunk = 0;
 }

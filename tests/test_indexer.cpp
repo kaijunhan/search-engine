@@ -57,12 +57,16 @@ namespace {
 } // namespace
 
 struct TestConfig {
-    uint8_t bucket_id = 0;
-    uint32_t expected_num_links_in_chunk = 2;
+    uint8_t bucket_id;
+    uint32_t expected_num_links_in_chunk;
+    uint16_t num_chunks;
     Self::string read_folder;
     Self::string write_folder;
+    const uint32_t bloom_size;
 
-    TestConfig(const Self::string &rf, const Self::string &wf, uint32_t num_links) {
+    TestConfig(const Self::string &rf, const Self::string &wf, uint32_t num_links,
+               uint16_t num_chunks)
+        : num_chunks(num_chunks), bloom_size(num_links * num_chunks * 8) {
         read_folder = rf;
         write_folder = wf;
         expected_num_links_in_chunk = num_links;
@@ -72,7 +76,7 @@ struct TestConfig {
         std::cout << "Configuration { " << std::endl;
         std::cout << "    bucket id: " << static_cast<uint32_t>(bucket_id) << std::endl
                   << "    expected_num_links_in_chunk: " << expected_num_links_in_chunk
-                  << std::endl;
+                  << "total chunks: " << num_chunks << std::endl;
         std::cout << "};" << std::endl;
     }
 };
@@ -297,7 +301,7 @@ class Test {
         indexed_links.clear();
         regular_doc_end_positions.clear();
 
-        Bloomfilter curr_bloom(bloom_size, bloom_fp_rate);
+        Bloomfilter curr_bloom(config.bloom_size, bloom_fp_rate);
 
         bool checkpoint_set = false;
         std::cout << "[buildExpectedChunkState] Attempting read from bucket "
@@ -327,13 +331,8 @@ class Test {
                 auto &parsed_html = entry.value();
                 read_head.file_index++;
 
-                const uint32_t doc_num = num_links_in_chunk;
+                const uint32_t doc_num = indexed_links.size();
                 const Self::string current_link(parsed_html.data.getLink());
-
-                if (entry.value().titleWords.size() + entry.value().words.size() <
-                    min_number_words_in_html) {
-                    continue;
-                }
 
                 for (int i = 0; i < expected_state.bloom_links.size(); i++) {
                     if (expected_state.bloom_links[i] == current_link) {
@@ -341,62 +340,73 @@ class Test {
                     }
                 }
 
+                // safe parse first before inserting into bloom because the production indexer needs
+                // to safe parse in order to get the tier
+                SafeParser parsed_obj(parsed_html);
+
+                if (!parsed_obj.valid) {
+                    continue;
+                }
+                // parsed obj is valid
+
+                // writer updates indices
+                expected_state.read_indices[config.bucket_id].file_num = current_file_num;
+                expected_state.read_indices[config.bucket_id].file_index = read_head.file_index;
+
+                // then check bloom
                 if (curr_bloom.contains(current_link)) {
                     continue;
                 }
                 curr_bloom.insert(current_link);
                 expected_state.bloom_links.pushBack(current_link);
 
-                // we insert into bloom first before checking validity
-                size_t valid_title = 0;
-                for (auto &w : parsed_html.titleWords) {
-                    if (!IndexChunkWriter::safeCreate(w).empty()) {
-                        ++valid_title;
-                    }
-                }
-                if (valid_title == 0) {
-                    continue;
-                }
-
-                size_t valid_body = 0;
-                for (auto &w : parsed_html.words) {
-                    if (!IndexChunkWriter::safeCreate(w).empty()) {
-                        ++valid_body;
-                    }
-                }
-                if (valid_body == 0 || valid_title + valid_body < min_number_words_in_html) {
-                    continue;
-                }
-
                 // only if valid is indexed_links pushed back to
                 indexed_links.pushBack(current_link);
 
-                for (auto &title_word : parsed_html.titleWords) {
-                    auto clean = IndexChunkWriter::safeCreate(title_word,
-                                                              static_cast<char>(TokenType::Title));
-                    if (clean.empty()) {
-                        continue;
-                    }
+                // title first
+                for (auto &title_word : parsed_obj.title) {
                     testInsertPost(expected_state.dictionary, num_tokens++, doc_num,
-                                   toStdString(clean));
+                                   toStdString(title_word + static_cast<char>(TokenType::Title)));
                 }
-                for (auto &word : parsed_html.words) {
-                    auto clean = IndexChunkWriter::safeCreate(word);
-                    if (clean.empty()) {
-                        continue;
-                    }
-                    testInsertPost(expected_state.dictionary, num_tokens++, doc_num,
-                                   toStdString(clean));
-                }
-                regular_doc_end_positions.pushBack(num_tokens++);
-                expected_state.read_indices[config.bucket_id].file_num = current_file_num;
-                expected_state.read_indices[config.bucket_id].file_index = read_head.file_index;
 
-                for (const auto &outgoing_link : parsed_html.links) {
-                    auto target_link =
-                        LinkCodec::read(outgoing_link.URL.data(), outgoing_link.URL.size());
-                    auto canonical_src =
-                        LinkCodec::read(parsed_html.data.link.data(), parsed_html.data.link.size());
+                // then body text
+                for (auto &word : parsed_obj.body) {
+                    testInsertPost(expected_state.dictionary, num_tokens++, doc_num,
+                                   toStdString(word));
+                }
+
+                // then doc ends
+                regular_doc_end_positions.pushBack(num_tokens++);
+
+                // then static ranking data
+                auto &accum_link_data = accumulated_data[current_link];
+                const uint32_t preserved_incoming =
+                    accum_link_data.static_ranking.num_incoming_links;
+                const uint16_t preserved_restricted_freq =
+                    accum_link_data.static_ranking.restricted_freq;
+                accum_link_data.static_ranking = std::move(parsed_obj.link.data);
+                accum_link_data.static_ranking.num_incoming_links = preserved_incoming;
+
+                if (accum_link_data.static_ranking.restricted_freq <=
+                    UINT16_MAX - preserved_restricted_freq) {
+                    accum_link_data.static_ranking.restricted_freq += preserved_restricted_freq;
+                }
+
+                accum_link_data.title.reserve(parsed_obj.title.size());
+                for (const auto &title_word : parsed_obj.title) {
+                    accum_link_data.title.pushBack(title_word);
+                }
+                accum_link_data.description.reserve(parsed_obj.desc.size());
+                for (const auto &description_word : parsed_obj.desc) {
+                    accum_link_data.description.pushBack(description_word);
+                }
+
+                // then anchor text
+                for (const auto &outgoing_link : parsed_obj.outgoing_links) {
+                    Self::string target_link = outgoing_link.URL;
+                    Self::string canonical_src = current_link;
+                    assert(target_link.startsWith("https://"));
+                    assert(canonical_src.startsWith("https://"));
                     const uint64_t pair_hash = strHash(canonical_src, target_link);
 
                     if (anchor_text_check.contains(pair_hash))
@@ -407,34 +417,30 @@ class Test {
                     if (anchor_phrase.empty())
                         continue;
 
+                    for (auto t : outgoing_link.anchorText) {
+                        auto clean = safeCreate(t);
+                        assert(!clean.empty());
+                        auto decision = banned_words_parser.getDecision(clean);
+                        switch (decision) {
+                        case BannedWordsParserDecision::None:
+                            [[fallthrough]];
+                        case BannedWordsParserDecision::StopWord:
+                            continue;
+                        case BannedWordsParserDecision::Restricted:
+                            auto &freq =
+                                accumulated_data[target_link].static_ranking.restricted_freq;
+                            if (freq <= UINT16_MAX - 1) {
+                                freq++;
+                            }
+                            break;
+                        }
+                    }
                     anchor_text_check.insert(pair_hash);
                     auto &target_data = accumulated_data[target_link];
                     target_data.static_ranking.num_incoming_links++;
                     target_data.anchor_phrases[anchor_phrase]++;
                 }
 
-                auto &link_data = accumulated_data[current_link];
-                IndexedLink tmp = createIndexedLink(parsed_html);
-                const uint32_t preserved_incoming = link_data.static_ranking.num_incoming_links;
-                link_data.static_ranking = std::move(tmp.data);
-                link_data.static_ranking.num_incoming_links = preserved_incoming;
-
-                link_data.title.reserve(parsed_html.titleWords.size());
-                for (const auto &title_word : parsed_html.titleWords) {
-                    auto clean = IndexChunkWriter::safeCreate(title_word);
-                    if (clean.empty()) {
-                        continue;
-                    }
-                    link_data.title.pushBack(std::move(clean));
-                }
-                link_data.description.reserve(parsed_html.description.size());
-                for (const auto &description_word : parsed_html.description) {
-                    auto clean = IndexChunkWriter::safeCreate(description_word);
-                    if (clean.empty()) {
-                        continue;
-                    }
-                    link_data.description.pushBack(std::move(clean));
-                }
                 num_links_in_chunk++;
                 if (num_links_in_chunk == config.expected_num_links_in_chunk) {
                     checkpoint_set = true;
@@ -540,6 +546,17 @@ class Test {
             const auto *header =
                 reinterpret_cast<const PostingListDiskHeader *>(serial_tuple->ValueDataPtr());
             assert(header->num_doc_occurrences == expected_state.doc_occurrences.at(word));
+            if (header->num_posts != correct_posts.size()) {
+                std::cerr << "num_posts mismatch word='";
+                for (char c : word) {
+                    if (c >= 32 && c < 127)
+                        std::cerr << c;
+                    else
+                        fprintf(stderr, "\\x%02x", (unsigned char)c);
+                }
+                std::cerr << "' actual=" << header->num_posts
+                          << " expected=" << correct_posts.size() << "\n";
+            }
             assert(header->num_posts == correct_posts.size());
 
             PostingList pl = PostingList::ReadPostingList(serial_tuple->ValueDataPtr());
@@ -774,7 +791,11 @@ class Test {
         assert(actual.title_length == expected.title_length);
         assert(actual.num_incoming_links == expected.num_incoming_links);
         assert(actual.link_density == expected.link_density);
-        assert(actual.banned_freq == expected.banned_freq);
+        if (actual.restricted_freq != expected.restricted_freq) {
+            std::cerr << "restricted_freq mismatch: actual=" << actual.restricted_freq
+                      << " expected=" << expected.restricted_freq << "\n";
+        }
+        assert(actual.restricted_freq == expected.restricted_freq);
         assert(actual.words_to_HTML_ratio == expected.words_to_HTML_ratio);
         assert(actual.two_shingle_score == expected.two_shingle_score);
         assert(actual.three_shingle_score == expected.three_shingle_score);
@@ -809,8 +830,8 @@ class Test {
                          const ExpectedChunkState &expected_state, uint16_t chunk_num) {
         const auto filepath =
             testGetBloomFilePath(config.write_folder, test_case.tier_name, chunk_num);
-        Bloomfilter bloom(filepath, bloom_size); // TODO: verify this num_obj here, idk
-                                                 // where it even writes out in the test
+        Bloomfilter bloom(filepath, config.bloom_size); // TODO: verify this num_obj here, idk
+                                                        // where it even writes out in the test
         assert(bloom.count() == expected_state.bloom_links.size());
         for (const auto &link : expected_state.bloom_links) {
             // std::cout << "expected: " << link << std::endl;
@@ -867,6 +888,7 @@ int main(int argc, char *argv[]) {
         ("r,read", "Read folder storing documents", cxxopts::value<std::string>())
         ("w,write", "Write folder to store index chunks", cxxopts::value<std::string>())
         ("n,number", "Number of links per index chunk", cxxopts::value<uint32_t>())
+        ("c,chunks", "Number of chunks", cxxopts::value<uint16_t>())
     ;
     // clang-format on
     auto result = options.parse(argc, argv);
@@ -888,8 +910,9 @@ int main(int argc, char *argv[]) {
     }
 
     const auto num_links_per_chunk = result["number"].as<uint32_t>();
+    const auto num_chunks = result["chunks"].as<uint16_t>();
 
-    TestConfig config(read_folder, write_folder, num_links_per_chunk);
+    TestConfig config(read_folder, write_folder, num_links_per_chunk, num_chunks);
     Test t1(config);
     t1.run();
 }

@@ -25,4 +25,10 @@ struct ThreadArgs {
 const Self::string getBucketPath(const Self::string &curr_folder, uint8_t bucket_id,
                                  uint16_t file_num);
 
-IndexedLink createIndexedLink(const ParsedHTMLDataView &view);
+inline std::atomic<size_t> docs_total{0};
+inline std::atomic<size_t> docs_rejected{0};
+
+inline void logDocsRejectedStats() {
+    SPDLOG_INFO("[insert] docs rejected={}/{} ({:.2f}%)", docs_rejected.load(), docs_total.load(),
+                100.0 * docs_rejected.load() / std::max<size_t>(1, docs_total.load()));
+}

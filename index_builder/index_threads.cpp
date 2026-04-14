@@ -11,8 +11,10 @@
 #include "link_data.h"
 #include "lock.h"
 #include "parsed_html_data.h"
+#include "safe_parser.h"
 #include "spdlog/spdlog.h"
 #include "types.h"
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <limits>
@@ -104,157 +106,35 @@ void *CheckpointManager::indexThread(void *arg) {
                 └── dict.dat file
 */
 
-IndexedLink createIndexedLink(const ParsedHTMLDataView &view) {
-    const uint32_t body_words = static_cast<uint32_t>(view.words.size());
-    const uint32_t title_words = static_cast<uint32_t>(view.titleWords.size());
-    const uint32_t total_words = body_words + title_words;
-
-    IndexedLink link = {
-        .data =
-            StaticRankingData{
-                .packed = view.data.data->packed,
-                .desc_length = static_cast<uint8_t>(view.description.size()),
-                .title_length = 0, // NOTE: computed below as num chars
-                .banned_freq = 0,  // NOTE: computed in IndexChunkWriter for safe creates
-                .num_incoming_links = 0,
-                .link_density = view.links.size() == 0
-                                    ? IDEAL_LINK_DENSITY
-                                    : (static_cast<float>(body_words) / view.links.size()),
-                .original_to_gzip_ratio = 0, // computed below
-                .words_to_HTML_ratio =
-                    static_cast<float>(total_words / static_cast<double>(view.html_len)),
-                .two_shingle_score = 0,   // computed below
-                .three_shingle_score = 0, // computed below
-            },
-        .link = view.data.getLink(),
-    };
-    auto &static_data = link.data;
-    assert(total_words >= min_number_words_in_html);
-
-    thread_local GzipSignal gzip;
-    gzip.reset();
-    size_t words_original_size = 0;
-
-    for (auto &w : view.titleWords) {
-        link.data.title_length += w.size();
-    }
-    const char space = ' ';
-
-    Self::HashTable<uint64_t, float> two_shingles_map(
-        [](const uint64_t a, const uint64_t b) { return a == b; },
-        [](const uint64_t key) { return key; }, (title_words == 0 ? 1 : title_words) * 2 * 1.5);
-    Self::HashTable<uint64_t, float> three_shingles_map(
-        [](const uint64_t a, const uint64_t b) { return a == b; },
-        [](const uint64_t key) { return key; }, (title_words == 0 ? 1 : title_words) * 2 * 1.5);
-    StackCircularBuffer<uint64_t, 3> sliding_window;
-
-    const auto processWords = [&](const Self::vector<Self::string_view> &vec,
-                                  const std::function<void(uint64_t)> two_shingle_cb,
-                                  const std::function<void(uint64_t)> three_shingle_cb) {
-        if (vec.size() < 2)
-            return;
-
-        auto feedGzip = [&](Self::string_view w) {
-            gzip.feed(w.data(), w.size());
-            gzip.feed(&space, 1);
-            words_original_size += w.size() + 1;
-        };
-
-        feedGzip(vec[0]);
-        feedGzip(vec[1]);
-
-        sliding_window.push(strHash(vec[0]));
-        sliding_window.push(strHash(vec[1]));
-
-        for (size_t i = 2; i < vec.size(); ++i) {
-            const auto &word = vec[i];
-            feedGzip(word);
-            sliding_window.push(strHash(word));
-
-            // get 2-shingles hash
-            auto combined = sliding_window[0];
-            hash_combine(combined, sliding_window[1]);
-            two_shingle_cb(combined);
-
-            // get 3-shingles hash
-            hash_combine(combined, sliding_window[2]);
-            three_shingle_cb(combined);
-
-            sliding_window.pop();
-        }
-        // we missed the last 2-shingle hash
-        hash_combine(sliding_window[0], sliding_window[1]);
-        two_shingle_cb(sliding_window[0]);
-    };
-
-    // go through title words
-    if (view.titleWords.size() >= 2) {
-        processWords(
-            view.titleWords, [&](uint64_t shingle) { two_shingles_map[shingle] = 0; },
-            [&](uint64_t shingle) { three_shingles_map[shingle] = 0; });
-    } else {
-        for (const auto &w : view.titleWords) {
-            gzip.feed(w.data(), w.size());
-            gzip.feed(&space, 1);
-            words_original_size += w.size() + 1;
-        }
-    }
-    sliding_window.clear();
-
-    // go through body words
-    processWords(
-        view.words,
-        [&](uint64_t shingle) {
-            if (two_shingles_map.Find(shingle))
-                two_shingles_map[shingle]++;
-        },
-        [&](uint64_t shingle) {
-            if (three_shingles_map.Find(shingle))
-                three_shingles_map[shingle]++;
-        });
-
-    size_t words_compressed_size = gzip.finish();
-    static_data.original_to_gzip_ratio =
-        words_compressed_size > 0
-            ? static_cast<float>(words_original_size) / static_cast<float>(words_compressed_size)
-            : 1.0f;
-
-    // sum shingle scores
-    for (auto it : two_shingles_map) {
-        static_data.two_shingle_score += it.value;
-    }
-    for (auto it : three_shingles_map) {
-        static_data.three_shingle_score += it.value;
-    }
-
-    static_data.two_shingle_score = static_data.two_shingle_score / static_cast<float>(total_words);
-    static_data.three_shingle_score =
-        static_data.three_shingle_score / static_cast<float>(total_words);
-
-    return link;
-}
-
 size_t getTierIdx(uint8_t tid, IndexedLink &link) {
     const LinkTierList tier = link.getLinkTier();
-    // if (tier == LinkTierList::Discard) {
-    //     SPDLOG_INFO("[index thread {}] discarding link [{}] when getting tier", tid,
-    //                 link.link.cstr());
-    //     return SIZE_MAX;
-    // } // TODO: uncomment out when not testing
+    if (tier == LinkTierList::Discard) {
+        SPDLOG_INFO("[index thread {}] discarding link [{}] when getting tier", tid,
+                    link.link.cstr());
+        return SIZE_MAX;
+    } // TODO: uncomment out when not testing and running in production
     size_t tier_idx = static_cast<size_t>(tier);
-    // tier_idx = 0; // TODO: comment this out when not testing test_indexer_concurrent
-    tier_idx = tid; // TODO: comment this out when not running test_indexer
+    // tier_idx = 0; // TODO: make sure this is commented out when not testing
+    // test_indexer_concurrent tier_idx = tid; // TODO: make sure this is commented out when not
+    // running test_indexer
     return tier_idx;
 }
 
 WriteResult CheckpointManager::write(uint8_t tid, const ParsedHTMLDataView &view) {
     assert(tid < num_index_threads);
-    IndexedLink indexed_link = createIndexedLink(view);
+
+    docs_total.fetch_add(1, std::memory_order_relaxed);
+
+    SafeParser parser(view, min_number_words_in_html);
+
+    if (!parser.valid) {
+        return WriteResult::NoFlush;
+    }
 
     // Uncomment this if you want SRD details. Num incoming links is 0 at this point
     // SPDLOG_DEBUG("static ranking: {}", fmt::streamed(indexed_link));
 
-    size_t tier_idx = getTierIdx(tid, indexed_link);
+    size_t tier_idx = getTierIdx(tid, parser.link);
     if (tier_idx == SIZE_MAX)
         return WriteResult::NoFlush;
 
@@ -273,7 +153,7 @@ WriteResult CheckpointManager::write(uint8_t tid, const ParsedHTMLDataView &view
     assert(tier_name == tier_folders[tier_idx]);
 
     // check against bloom to see if there's a corresponding link
-    auto &link = indexed_link.link;
+    auto link = parser.link.link; // copy here since we need for logging
     if (writer_bloom.contains(link)) {
         return WriteResult::NoFlush; //* already in bloom, no need to write out
     }
@@ -282,8 +162,9 @@ WriteResult CheckpointManager::write(uint8_t tid, const ParsedHTMLDataView &view
     writer_bloom.insert(link);
 
     // index writer insert
-    auto success = index_writer.insert(view, std::move(indexed_link));
+    auto success = index_writer.insert(std::move(parser));
     if (!success) [[unlikely]] {
+        docs_rejected.fetch_add(1, std::memory_order_relaxed);
         SPDLOG_DEBUG("[index_threads - IndexChunkWriter]: rejecting link [{}]",
                      Self::string(link).cstr());
         return WriteResult::NoFlush;
@@ -339,6 +220,8 @@ WriteResult CheckpointManager::write(uint8_t tid, const ParsedHTMLDataView &view
 
     SPDLOG_INFO("[index_threads] thread {} has written chunk {} for tier [{}] to {}", tid,
                 chunk_num, tier_name.cstr(), curr_folder.cstr());
+    logSafeCreateStats();
+    logDocsRejectedStats();
 
     return WriteResult::Flushed;
 }

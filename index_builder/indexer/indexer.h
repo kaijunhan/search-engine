@@ -5,6 +5,7 @@
 #include "StringLib.h"
 #include "index_types.h"
 #include "parsed_html_data.h"
+#include "safe_parser.h"
 #include "types.h"
 #include "weights.h"
 #include <cstdint>
@@ -32,14 +33,14 @@ class IndexChunkWriter {
      * EFFECT: stores HTML of a link into our index
      * RETURNS: true if successfully inserted
      */
-    bool insert(const ParsedHTMLDataView &parsed_object, IndexedLink &&link_info);
+    bool insert(SafeParser &&parsed_obj);
 
     /**
      * Add this anchor text if from->to is not seen before
      * Does not guarantee it appears in index, it only appears if the corresponding link is indexed
      */
     bool addAnchorText(const Self::string &to_url, const Self::string &from_url,
-                       const Self::vector<Self::string_view> &text);
+                       const Self::vector<Self::string> &text);
 
     /**
      * MODIFIES: disk
@@ -48,97 +49,7 @@ class IndexChunkWriter {
      */
     void write(const Self::string &folder);
 
-    static constexpr BoolTable safe_word_char_table = [] {
-        BoolTable t{};
-        // ASCII alphanumeric: 0-9, A-Z, a-z
-        for (unsigned char c = 48; c <= 57; ++c) {
-            t.data[c] = true;
-        }
-        for (unsigned char c = 65; c <= 90; ++c) {
-            t.data[c] = true;
-        }
-        for (unsigned char c = 97; c <= 122; ++c) {
-            t.data[c] = true;
-        }
-        // Punctuation whitelist
-        for (unsigned char c : {'.', ',', '!', '?', '\'', '"', '-', '_', ':', ';', '(', ')',
-                                '[', ']', '/', '&', '@',  '#', '$', '%', '+', '=', '*'}) {
-            {
-                t.data[c] = true;
-            }
-        }
-        return t;
-    }();
-
-    // mapping of word -> lowercase/identity for all safe words
-    static constexpr Uint8Table safe_word_lowercase_table = [] {
-        Uint8Table t{};
-        for (unsigned char c = 48; c <= 57; ++c) {
-            t.data[c] = c;
-        }
-        for (unsigned char c = 65; c <= 90; ++c) {
-            t.data[c] = c + 32;
-        }
-        for (unsigned char c = 97; c <= 122; ++c) {
-            t.data[c] = c;
-        }
-        for (unsigned char c : {'.', ',', '!', '?', '\'', '"', '-', '_', ':', ';', '(', ')',
-                                '[', ']', '/', '&', '@',  '#', '$', '%', '+', '=', '*'}) {
-            {
-                t.data[c] = c;
-            }
-        }
-        return t;
-    }();
-
-    static inline std::atomic<size_t> safe_create_total{0};
-    static inline std::atomic<size_t> safe_create_rejected{0};
-
-    static inline void logSafeCreateStats() {
-        const auto total = safe_create_total.load();
-        const auto rejected = safe_create_rejected.load();
-        if (total == 0) {
-            return;
-        }
-        SPDLOG_INFO("[safeCreate] rejected={}/{} ({:.2f}%)", rejected, total,
-                    100.0 * rejected / total);
-    }
-
-    static Self::string safeCreate(const Self::string_view &sv, char end = '\0', bool ban = true) {
-        safe_create_total.fetch_add(1, std::memory_order_relaxed);
-        if (sv.empty() || sv.size() > 64) { // reject long words
-            safe_create_rejected.fetch_add(1, std::memory_order_relaxed);
-            return Self::string();
-        }
-
-        Self::string out;
-        out.reserve(sv.size() + (end == '\0' ? 0 : 1));
-
-        bool has_alnum = false;
-        for (char c : sv) {
-            unsigned char b = static_cast<unsigned char>(c);
-            if (!safe_word_char_table[b]) {
-                safe_create_rejected.fetch_add(1, std::memory_order_relaxed);
-                return Self::string();
-            }
-            if (ascii_alphanum_table[b]) {
-                has_alnum = true;
-            }
-            out += static_cast<char>(safe_word_lowercase_table[b]);
-        }
-        // pure-punctuation tokens are usually noise. Allow up to 3 chars like ... maybe
-        if (!has_alnum && sv.size() > 3) {
-            safe_create_rejected.fetch_add(1, std::memory_order_relaxed);
-            return Self::string();
-        }
-        auto hash = strHash(out);
-        if (ban && banned_words_parser.banned_words.contains(hash)) {
-            return Self::string();
-        }
-        return end == '\0' ? out : out + end;
-    }
-
-    static Self::string safeJoinWithNull(const Self::vector<Self::string_view> &words) {
+    static Self::string safeJoinWithNull(const Self::vector<Self::string> &words) {
         Self::string key;
         for (size_t i = 0; i < words.size(); ++i) {
             if (i > 0) {
@@ -184,15 +95,6 @@ class IndexChunkWriter {
 
     // stores <word> : vector<Post>
     Self::HashTable<Self::string, PostingList> inverted_word_index;
-
-    static inline std::atomic<size_t> docs_total{0};
-    static inline std::atomic<size_t> docs_rejected{0};
-
-    void logDocsRejectedStats() {
-        SPDLOG_INFO("[insert] docs rejected={}/{} ({:.2f}%)", docs_rejected.load(),
-                    docs_total.load(),
-                    100.0 * docs_rejected.load() / std::max<size_t>(1, docs_total.load()));
-    }
 
     // just to rep end_token in a string
     static inline const Self::string end_token =

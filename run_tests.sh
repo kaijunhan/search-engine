@@ -14,6 +14,7 @@ INDEX_CHUNK_WRITER_TMP="/tmp/test_index_chunk_writer"
 export WEIGHTS_PATH="./storage/weights"
 export BANNED_WORDS_PATH="./storage/banned_words"
 export RESTRICTED_WORDS_PATH="./storage/restricted_words"
+export STOPWORDS_PATH="./storage/stopwords/stopwords_cleaned_v1.txt"
 
 cleanup() {
     [[ "$DISK_QUEUE_TMP" == /tmp/* ]] && rm -rf "$DISK_QUEUE_TMP"
@@ -45,7 +46,7 @@ cd ..
 "$TEST_DIR"/test_circular_buffer
 "$TEST_DIR"/test_generic_hashblob
 "$TEST_DIR"/test_parsed_html_data
-"$TEST_DIR"/test_index_chunk_writer
+"$TEST_DIR"/test_index_chunk_writer -f "$INDEX_CHUNK_WRITER_TMP"
 "$TEST_DIR"/test_index_views
 "$TEST_DIR"/test_disk_queue -f "$DISK_QUEUE_TMP"
 "$TEST_DIR"/test_disk_queue_recovery -f "$DISK_QUEUE_RECOVERY_TMP"

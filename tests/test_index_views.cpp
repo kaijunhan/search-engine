@@ -1,6 +1,7 @@
 #include "index_types.h"
 #include "index_views.h"
 #include "indexer.h"
+#include "safe_parser.h"
 #include "types.h"
 #include <cassert>
 #include <cstdio>
@@ -17,7 +18,7 @@ struct MockDoc {
     Self::vector<Self::string> title_words;
     Self::vector<Self::string> body_words;
     Self::vector<Self::string> desc_words;
-    StoredLink stored_link;
+    std::vector<char> link_buffer; // backing storage for view.data
     ParsedHTMLDataView view;
 
     MockDoc(const char *u, std::vector<const char *> titles, std::vector<const char *> bodies,
@@ -36,25 +37,31 @@ struct MockDoc {
             view.words.pushBack(Self::string_view(b.data(), b.size()));
         for (const auto &d : desc_words)
             view.description.pushBack(Self::string_view(d.data(), d.size()));
+
+        // Build the StoredLink and serialize into link_buffer
+        StoredLink stored{PostCrawlData{1, false, false}, url};
+        link_buffer.resize(stored.encodingSize() + 8); // some padding
+        uint8_t written = stored.write(link_buffer.data(), link_buffer.data() + link_buffer.size());
+        assert(written > 0);
+
+        // Construct StoredLinkView pointing into link_buffer
+        view.data = StoredLinkView(link_buffer.data(), link_buffer.data() + link_buffer.size());
+
         view.html_len = 1000;
         view.gzip_size = 400;
         view.num_header_tags = 2;
         view.min_shingles_hash = 0;
     }
+
+    // No copy — we have a moved-only view inside.
+    MockDoc(const MockDoc &) = delete;
+    MockDoc &operator=(const MockDoc &) = delete;
+    MockDoc(MockDoc &&) = default;
+    MockDoc &operator=(MockDoc &&) = default;
 };
 
-IndexedLink makeIndexedLink(const Self::string &url) {
-    StaticRankingData srd{};
-    srd.desc_length = 0;
-    srd.title_length = 1;
-    srd.num_incoming_links = 0;
-    srd.link_density = 0;
-    srd.banned_freq = 1;
-    srd.original_to_gzip_ratio = 2.0f;
-    srd.words_to_HTML_ratio = 0.1f;
-    srd.two_shingle_score = 0.0f;
-    srd.three_shingle_score = 0.0f;
-    return IndexedLink{std::move(srd), url};
+static SafeParser makeParser(const ParsedHTMLDataView &view, uint32_t min_words = 0) {
+    return SafeParser(view, min_words);
 }
 
 // ============ test harness (same as before) ============
@@ -119,7 +126,10 @@ Self::string buildTestChunk(const char *name, int num_docs = 3) {
         snprintf(url, sizeof(url), "https://doc%d.com/page", i);
         std::vector<const char *> body(20, "bodyword");
         MockDoc doc(url, {"title"}, body);
-        writer.insert(doc.view, makeIndexedLink(doc.url));
+        SafeParser parser(doc.view, 0);
+        if (!parser.valid)
+            continue;
+        writer.insert(std::move(parser));
     }
     auto dir = makeTestDir(name);
     writer.write(dir);
@@ -244,13 +254,14 @@ TEST(test_dictview_title_suffix_distinct) {
 TEST(test_anchorview_basic) {
     IndexChunkWriter writer(16, 0);
     MockDoc doc("https://target.com/", {"T"}, std::vector<const char *>(20, "w"));
-    writer.insert(doc.view, makeIndexedLink(doc.url));
+    SafeParser parser(doc.view, 0);
+    CHECK(parser.valid);
+    writer.insert(std::move(parser));
 
-    LinkView to;
-    to.URL = Self::string_view(doc.url.data(), doc.url.size());
-    Self::string w = "anchor";
-    to.anchorText.pushBack(Self::string_view(w.data(), w.size()));
-    writer.addAnchorText(to.URL, "https://src.com/", to.anchorText);
+    Self::vector<Self::string> anchor_text;
+    anchor_text.pushBack(Self::string("anchor"));
+    writer.addAnchorText(Self::string("https://target.com/"), Self::string("https://src.com/"),
+                         anchor_text);
 
     auto dir = makeTestDir("anchorview_basic");
     writer.write(dir);
@@ -268,7 +279,9 @@ TEST(test_anchorview_doc_end_isr) {
         char url[64];
         snprintf(url, sizeof(url), "https://d%d.com/", i);
         MockDoc doc(url, {"T"}, std::vector<const char *>(20, "w"));
-        writer.insert(doc.view, makeIndexedLink(doc.url));
+        SafeParser parser(doc.view, 0);
+        CHECK(parser.valid);
+        writer.insert(std::move(parser));
     }
     auto dir = makeTestDir("anchorview_docend");
     writer.write(dir);
@@ -281,19 +294,19 @@ TEST(test_anchorview_doc_end_isr) {
 }
 
 TEST(test_anchorview_isr_returns_anchor_type) {
-    // Verify the runtime type is AnchorWordISR and view has log_count field
     IndexChunkWriter writer(16, 0);
     MockDoc doc("https://target.com/", {"T"}, std::vector<const char *>(20, "w"));
-    writer.insert(doc.view, makeIndexedLink(doc.url));
+    SafeParser parser(doc.view, 0);
+    CHECK(parser.valid);
+    writer.insert(std::move(parser));
 
-    LinkView to;
-    to.URL = Self::string_view(doc.url.data(), doc.url.size());
-    Self::string w = "check";
-    to.anchorText.pushBack(Self::string_view(w.data(), w.size()));
+    Self::vector<Self::string> anchor_text;
+    anchor_text.pushBack(Self::string("check"));
+
     for (int i = 0; i < 4; ++i) {
         char src[64];
         snprintf(src, sizeof(src), "https://s%d.com/", i);
-        writer.addAnchorText(to.URL, src, to.anchorText);
+        writer.addAnchorText(Self::string("https://target.com/"), Self::string(src), anchor_text);
     }
 
     auto dir = makeTestDir("anchorview_type");
@@ -378,14 +391,15 @@ TEST(test_dict_wrapper_polymorphism) {
 
 TEST(test_anchor_wrapper_polymorphism) {
     IndexChunkWriter writer(16, 0);
-    MockDoc doc("https://x.com/", {"T"}, std::vector<const char *>(20, "w"));
-    writer.insert(doc.view, makeIndexedLink(doc.url));
+    MockDoc doc("https://x.com/", {"hello"}, std::vector<const char *>(20, "bodyword"));
+    SafeParser parser(doc.view, 0);
+    CHECK(parser.valid);
+    writer.insert(std::move(parser));
 
-    LinkView to;
-    to.URL = Self::string_view(doc.url.data(), doc.url.size());
-    Self::string w = "z";
-    to.anchorText.pushBack(Self::string_view(w.data(), w.size()));
-    writer.addAnchorText(to.URL, "https://s.com/", to.anchorText);
+    Self::vector<Self::string> anchor_text;
+    anchor_text.pushBack(Self::string("z"));
+    writer.addAnchorText(Self::string("https://x.com/"), Self::string("https://s.com/"),
+                         anchor_text);
 
     auto dir = makeTestDir("poly_anchor");
     writer.write(dir);

@@ -33,7 +33,7 @@ uint64_t strHash(const Self::string_view key) {
     return h;
 }
 
-uint64_t strHash(const Self::string_view key1, const Self::string_view key2) {
+uint64_t strHash(const Self::string &key1, const Self::string &key2) {
     uint64_t h = 525201411107845655ULL;
 
     for (auto it = key1.begin(); it != key1.end(); ++it) {

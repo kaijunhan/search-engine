@@ -284,21 +284,15 @@ int main(int argc, char **argv) {
 
         ParsedHTMLDataView view = ParsedHTMLDataView::read(buf.data(), buf.data() + written);
 
-        // Create IndexedLink with basic static ranking data
-        IndexedLink indexed_link;
-        memset(&indexed_link.data, 0, sizeof(StaticRankingData));
-        indexed_link.data.packed.set_dist_from_seed(1);
-        indexed_link.data.title_length =
-            static_cast<uint8_t>(std::min<size_t>(view.titleWords.size(), 255));
-        indexed_link.data.desc_length =
-            static_cast<uint8_t>(std::min<size_t>(view.words.size(), 255));
-        indexed_link.link = url_self;
+        SafeParser safe_parser(view, 0 /* min_words */);
+        if (!safe_parser.valid) {
+            std::cout << "SKIP (SafeParser rejected)\n";
+            continue;
+        }
 
-        writer.insert(view, std::move(indexed_link));
+        writer.insert(std::move(safe_parser));
 
-        // Keep buffer alive (not strictly needed since insert copies, but safe)
         serialized_buffers.push_back(std::move(buf));
-
         documents.push_back(std::move(doc));
     }
 

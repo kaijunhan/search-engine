@@ -25,7 +25,7 @@ inline const float calc_static_ranking_score(uint8_t dist_from_seed, bool has_ro
                                              uint16_t num_incoming, float link_density,
                                              float two_shingle_score, float three_shingle_score,
                                              uint8_t title_length, uint8_t desc_length,
-                                             float gzip_ratio, uint16_t banned_freq) {
+                                             float gzip_ratio, uint16_t restricted_freq) {
     return STATIC_DATA_WEIGHT *
            (INDEXED_SEEDLIST_WEIGHT * ((MAX_DIST_ALLOWED - dist_from_seed)) +
             ROBOTS_WEIGHT * has_robots + SITEMAP_WEIGHT * has_sitemap +
@@ -34,7 +34,7 @@ inline const float calc_static_ranking_score(uint8_t dist_from_seed, bool has_ro
             TWO_SHINGLE_WEIGHT * two_shingle_score + THREE_SHINGLE_WEIGHT * three_shingle_score +
             TITLE_LENGTH_WEIGHT * (-0.003f * pow(title_length - IDEAL_TITLE_LENGTH, 2) + 1) +
             DESC_TAG_WEIGHT * (-0.0006f * pow(desc_length - IDEAL_DESC_LENGTH, 2) + 1) +
-            GZIP_RATIO_WEIGHT * gzip_ratio + BANNED_WORDS_WEIGHT * banned_freq);
+            GZIP_RATIO_WEIGHT * gzip_ratio + RESTRICTED_WORDS_WEIGHT * restricted_freq);
 }
 
 const float MAX_PRECRAWL_SCORE = PRE_SEEDLIST_WEIGHT * MAX_DIST_ALLOWED;
@@ -90,16 +90,13 @@ inline LinkTierList generatePostCrawlTier(uint32_t score) {
 
 inline LinkTierList generateStaticIndexTier(uint32_t score) {
     static const auto max_score = MAX_LINKDATA_SCORE + MAX_STATIC_RANKING_SCORE;
-    if (score < static_cast<uint32_t>(0.05f * max_score)) {
-        return LinkTierList::Discard;
-    }
-    if (score < static_cast<uint32_t>(0.35f * max_score)) {
+    if (score < static_cast<uint32_t>(0.25f * max_score)) {
         return LinkTierList::D_tier;
     }
-    if (score < static_cast<uint32_t>(0.50f * max_score)) {
+    if (score < static_cast<uint32_t>(0.45f * max_score)) {
         return LinkTierList::C_tier;
     }
-    if (score < static_cast<uint32_t>(0.70f * max_score)) {
+    if (score < static_cast<uint32_t>(0.65f * max_score)) {
         return LinkTierList::B_tier;
     }
     if (score < static_cast<uint32_t>(0.90f * max_score)) {
