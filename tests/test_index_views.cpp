@@ -48,7 +48,7 @@ IndexedLink makeIndexedLink(const Self::string &url) {
     srd.desc_length = 0;
     srd.title_length = 1;
     srd.num_incoming_links = 0;
-    srd.num_outgoing_links = 0;
+    srd.link_density = 0;
     srd.num_header_tags = 1;
     srd.original_to_gzip_ratio = 2.0f;
     srd.words_to_HTML_ratio = 0.1f;

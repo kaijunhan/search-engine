@@ -28,12 +28,13 @@ constexpr auto MAX_DIST_ALLOWED = 10;
 // NOTE: we depend on URL being less than UINT8_MAX - sizeof(StaticRankingData) elsewhere
 // -10 for buffer space in case of off by 1 errors anywhere -> ideally should never happen
 // but we have a lot of restrictions on link_size so its very possible something was missed
-constexpr auto MAX_URL_LENGTH_ALLOWED = std::numeric_limits<uint8_t>::max() - 28 - 10;
+constexpr auto MAX_URL_LENGTH_ALLOWED = std::numeric_limits<uint8_t>::max() - 28 -
+                                        10; // NOTE: SRD size has changed, but -10 buffer is enough
 // Note: We should probably only index links that aren't nested too deep in the web server's
 // directory
 constexpr auto MAX_NESTING_ALLOWED = 10;
 constexpr float IDEAL_NUM_INCOMING_LINKS = 400;
-constexpr uint16_t IDEAL_LINK_DENSITY = 100;
+constexpr float IDEAL_LINK_DENSITY = 100;
 constexpr uint16_t IDEAL_TITLE_LENGTH = 50;
 constexpr float MAX_TWO_SHINGLE_SCORE = 10;
 constexpr float MAX_THREE_SHINGLE_SCORE = 10;
@@ -167,6 +168,14 @@ constexpr auto make_table = [](std::initializer_list<unsigned char> chars) {
     for (auto c : chars)
         t.data[c] = true;
     return t;
+};
+
+struct Uint8Table {
+    uint8_t data[256];
+    constexpr Uint8Table() : data{} {}
+    __attribute__((always_inline)) constexpr uint8_t operator[](unsigned char c) const {
+        return data[c];
+    }
 };
 
 // Fast lookup table for ASCII alphanumeric characters (0-9, A-Z, a-z)

@@ -108,11 +108,11 @@ struct PostCrawlData {
 struct alignas(4) StaticRankingData {
     PackedData packed;
     uint8_t desc_length;
+    // 2B padding here typically
     uint16_t title_length;
-    // 1B padding here typically
+    uint16_t num_header_tags; // header (h1-6) imply better structure
     uint32_t num_incoming_links;
-    uint16_t link_density;
-    uint16_t num_header_tags;     // header (h1-6) imply better structure
+    float link_density;           // outgoing links / body.size()
     float original_to_gzip_ratio; // higher -> more compression -> more spam
     float words_to_HTML_ratio;    // higher means more info
     float two_shingle_score;      // # 2-shingle hits of body to title / (length of title + body)
@@ -140,11 +140,10 @@ struct alignas(4) StaticRankingData {
     uint8_t encodingSize() const { return sizeof(StaticRankingData); }
 
     float score() const {
-        return calc_static_ranking_score(packed.dist_from_seed(), packed.has_robots_file(),
-                                         packed.has_sitemap_file(), words_to_HTML_ratio,
-                                         num_incoming_links, link_density, two_shingle_score,
-                                         three_shingle_score, title_length, desc_length,
-                                         original_to_gzip_ratio);
+        return calc_static_ranking_score(
+            packed.dist_from_seed(), packed.has_robots_file(), packed.has_sitemap_file(),
+            words_to_HTML_ratio, num_incoming_links, link_density, two_shingle_score,
+            three_shingle_score, title_length, desc_length, original_to_gzip_ratio);
     }
 
     friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {
@@ -169,7 +168,7 @@ struct alignas(4) StaticRankingData {
 // we want aligned access so we store aligned on disk
 static_assert(sizeof(PreCrawlData) == 1);
 static_assert(sizeof(PostCrawlData) == 1);
-static_assert(sizeof(StaticRankingData) == 28);
+static_assert(sizeof(StaticRankingData) == 32);
 static_assert(alignof(StaticRankingData) == 4);
 static_assert(sizeof(StaticRankingData) + sizeof(uint8_t) + MAX_URL_LENGTH_ALLOWED <= UINT8_MAX);
 static_assert(std::is_trivially_copyable_v<StaticRankingData>);

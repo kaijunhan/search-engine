@@ -22,18 +22,19 @@ inline const float calc_linkdata_score(uint8_t url_length, LinkTierList tld_tier
 
 inline const float calc_static_ranking_score(uint8_t dist_from_seed, bool has_robots,
                                              bool has_sitemap, float HTML_to_words,
-                                             uint16_t num_incoming, uint16_t link_density,
+                                             uint16_t num_incoming, float link_density,
                                              float two_shingle_score, float three_shingle_score,
                                              uint8_t title_length, uint8_t desc_length,
                                              float gzip_ratio) {
-    return STATIC_DATA_WEIGHT * (INDEXED_SEEDLIST_WEIGHT * ((MAX_DIST_ALLOWED - dist_from_seed)) +
+    return STATIC_DATA_WEIGHT *
+           (INDEXED_SEEDLIST_WEIGHT * ((MAX_DIST_ALLOWED - dist_from_seed)) +
             ROBOTS_WEIGHT * has_robots + SITEMAP_WEIGHT * has_sitemap +
-            HTML_WORDS_WEIGHT * HTML_to_words +
-            NUM_INCOMING_WEIGHT * log10(num_incoming + 1) +
+            HTML_WORDS_WEIGHT * HTML_to_words + NUM_INCOMING_WEIGHT * log10(num_incoming + 1) +
             LINK_DENSITY_WEIGHT * std::min(link_density, IDEAL_LINK_DENSITY) +
             TWO_SHINGLE_WEIGHT * two_shingle_score + THREE_SHINGLE_WEIGHT * three_shingle_score +
-            TITLE_LENGTH_WEIGHT * (-0.003f*pow(title_length - IDEAL_TITLE_LENGTH,2) + 1) +
-            DESC_TAG_WEIGHT * (-0.0006f*pow(desc_length - IDEAL_DESC_LENGTH,2) + 1) + GZIP_RATIO_WEIGHT * gzip_ratio);
+            TITLE_LENGTH_WEIGHT * (-0.003f * pow(title_length - IDEAL_TITLE_LENGTH, 2) + 1) +
+            DESC_TAG_WEIGHT * (-0.0006f * pow(desc_length - IDEAL_DESC_LENGTH, 2) + 1) +
+            GZIP_RATIO_WEIGHT * gzip_ratio);
 }
 
 const float MAX_PRECRAWL_SCORE = PRE_SEEDLIST_WEIGHT * MAX_DIST_ALLOWED;

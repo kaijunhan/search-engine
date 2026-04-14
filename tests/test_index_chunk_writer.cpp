@@ -109,7 +109,7 @@ IndexedLink makeIndexedLink(const Self::string &url) {
     srd.desc_length = 0;
     srd.title_length = 1;
     srd.num_incoming_links = 0;
-    srd.num_outgoing_links = 0;
+    srd.link_density = 0;
     srd.num_header_tags = 1;
     srd.original_to_gzip_ratio = 2.0f;
     srd.words_to_HTML_ratio = 0.1f;
@@ -161,7 +161,7 @@ TEST(test_magic_number_written_last) {
 
 TEST(test_single_link_roundtrip) {
     IndexChunkWriter writer(16, 0);
-    MockDoc doc("https://example.com/foo", {"Example", "Domain"},
+    MockDoc doc("https://example.com/foo", {"Example", "DomAin"},
                 {"word1",  "word2",  "word3",  "word4",  "word5",  "word6",  "word7",
                  "word8",  "word9",  "word10", "word11", "word12", "word13", "word14",
                  "word15", "word16", "word17", "word18", "word19", "word20"});
@@ -175,8 +175,8 @@ TEST(test_single_link_roundtrip) {
 
     auto td = view.getTitleAndDescription(0);
     CHECK_EQ(td.title.size(), 2u);
-    CHECK(td.title[0] == "Example");
-    CHECK(td.title[1] == "Domain");
+    CHECK(td.title[0] == "example");
+    CHECK(td.title[1] == "domain");
     CHECK_EQ(td.desc.size(), 0u);
     result.passed++;
 }
@@ -206,7 +206,7 @@ TEST(test_many_links_roundtrip) {
     for (uint32_t i = 0; i < 50; ++i) {
         auto td = view.getTitleAndDescription(i);
         CHECK_EQ(td.title.size(), 1u);
-        CHECK(td.title[0] == "T");
+        CHECK(td.title[0] == "t");
     }
     result.passed++;
 }
@@ -304,9 +304,9 @@ TEST(test_title_description_roundtrip) {
     LinksView view(dir + "/" + IndexChunkWriter::links_filename);
     auto td = view.getTitleAndDescription(0);
     CHECK_EQ(td.title.size(), 3u);
-    CHECK(td.title[0] == "Alpha");
-    CHECK(td.title[1] == "Beta");
-    CHECK(td.title[2] == "Gamma");
+    CHECK(td.title[0] == "alpha");
+    CHECK(td.title[1] == "beta");
+    CHECK(td.title[2] == "gamma");
     CHECK_EQ(td.desc.size(), 2u);
     CHECK(td.desc[0] == "short");
     CHECK(td.desc[1] == "desc");
@@ -1115,7 +1115,7 @@ TEST(test_static_ranking_data_preserved) {
     IndexChunkWriter writer(16, 0);
     MockDoc doc("https://a.com/", {"T"}, std::vector<const char *>(20, "w"));
     auto il = makeIndexedLink(doc.url);
-    il.data.num_outgoing_links = 42;
+    il.data.link_density = 42;
     il.data.num_header_tags = 7;
     il.data.two_shingle_score = 0.5f;
     il.data.three_shingle_score = 0.25f;
@@ -1127,7 +1127,7 @@ TEST(test_static_ranking_data_preserved) {
 
     LinksView view(dir + "/" + IndexChunkWriter::links_filename);
     auto lv = view.getUrl(0);
-    CHECK_EQ(lv.data->num_outgoing_links, 42u);
+    CHECK_EQ(lv.data->link_density, 42);
     CHECK_EQ(lv.data->num_header_tags, 7u);
     // num_incoming_links is 0 since no addAnchorText was called
     CHECK_EQ(lv.data->num_incoming_links, 0u);

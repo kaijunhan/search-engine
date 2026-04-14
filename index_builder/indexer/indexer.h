@@ -68,6 +68,27 @@ class IndexChunkWriter {
         return t;
     }();
 
+    // mapping of word -> lowercase/identity for all safe words
+    static constexpr Uint8Table safe_word_lowercase_table = [] {
+        Uint8Table t{};
+        for (unsigned char c = 48; c <= 57; ++c) {
+            t.data[c] = c;
+        }
+        for (unsigned char c = 65; c <= 90; ++c) {
+            t.data[c] = c + 32;
+        }
+        for (unsigned char c = 97; c <= 122; ++c) {
+            t.data[c] = c;
+        }
+        for (unsigned char c : {'.', ',', '!', '?', '\'', '"', '-', '_', ':', ';', '(', ')',
+                                '[', ']', '/', '&', '@',  '#', '$', '%', '+', '=', '*'}) {
+            {
+                t.data[c] = c;
+            }
+        }
+        return t;
+    }();
+
     static inline std::atomic<size_t> safe_create_total{0};
     static inline std::atomic<size_t> safe_create_rejected{0};
 
@@ -88,6 +109,9 @@ class IndexChunkWriter {
             return Self::string();
         }
 
+        Self::string out;
+        out.reserve(sv.size() + (end == '\0' ? 0 : 1));
+
         bool has_alnum = false;
         for (char c : sv) {
             unsigned char b = static_cast<unsigned char>(c);
@@ -98,20 +122,14 @@ class IndexChunkWriter {
             if (ascii_alphanum_table[b]) {
                 has_alnum = true;
             }
+            out += static_cast<char>(safe_word_lowercase_table[b]);
         }
-
         // pure-punctuation tokens are usually noise. Allow up to 3 chars like ... maybe
         if (!has_alnum && sv.size() > 3) {
+            safe_create_rejected.fetch_add(1, std::memory_order_relaxed);
             return Self::string();
         }
-        if (end == '\0') {
-            return Self::string(sv.data(), sv.size());
-        }
-        Self::string out;
-        out.reserve(sv.size() + 1);
-        out.append(sv.data(), sv.size());
-        out += end;
-        return out;
+        return end == '\0' ? out : out + end;
     }
 
     static Self::string safeJoinWithNull(const Self::vector<Self::string_view> &words) {
@@ -124,7 +142,7 @@ class IndexChunkWriter {
             if (safe.empty()) {
                 return Self::string();
             }
-            key += words[i];
+            key += safe;
         }
         return key;
     }

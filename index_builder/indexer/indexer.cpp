@@ -97,6 +97,10 @@ bool IndexChunkWriter::insert(const ParsedHTMLDataView &parsed_object, IndexedLi
     }
 
     for (auto &word : body_scratch) {
+        if (word == "cottage") {
+            SPDLOG_INFO("WRITER cottage body pos={} doc={} url={}", num_tokens, doc_num,
+                        link_info.link.cstr());
+        }
         inverted_word_index[word].insertPost(num_tokens++, doc_num);
     }
 

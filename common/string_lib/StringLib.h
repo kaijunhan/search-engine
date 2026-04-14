@@ -560,6 +560,12 @@ namespace Self {
         return result;
     }
 
+    inline string operator+(const string &lhs, char c) {
+        string result(lhs);
+        result.pushBack(c);
+        return result;
+    }
+
     template <typename T>
     inline string to_string(T n) {
         char buf[32];
