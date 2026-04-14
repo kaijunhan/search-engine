@@ -302,3 +302,7 @@ uint32_t PageObject::calculate_score(const Self::string &query) const {
 }
 
 IndexedLinkView PageObject::get_link_data() const { return index->getLinksView().getUrl(doc_id); }
+
+LinksView::TitleAndDesc PageObject::get_title_and_description() const {
+    return index->getLinksView().getTitleAndDescription(doc_id);
+}

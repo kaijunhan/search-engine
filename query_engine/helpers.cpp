@@ -127,7 +127,15 @@ Self::string build_response_body(const size_t total_matches,
         const size_t max_results = std::min<size_t>(results.size(), 50);
         for (size_t rank = 0; rank < max_results; ++rank) {
             body_stream << (rank + 1) << ". " << results[rank]->url
-                        << " | score=" << results[rank]->score << "\n";
+                        << " | score=" << results[rank]->score;
+            if (!results[rank]->description.empty()) {
+                body_stream << " | desc=";
+                for (size_t j = 0; j < results[rank]->description.size(); ++j) {
+                    if (j > 0) body_stream << " ";
+                    body_stream << results[rank]->description[j];
+                }
+            }
+            body_stream << "\n";
         }
     }
 
@@ -292,11 +300,17 @@ bool parse_internal_body(const Self::string &body, size_t &total_matches,
                     line.substr(result_prefix.size(), tab_pos - result_prefix.size());
                 const uint32_t score =
                     static_cast<uint32_t>(std::strtoul(score_text.cstr(), nullptr, 10));
-                const Self::string url = line.substr(tab_pos + 1);
+                const Self::string url_and_desc = line.substr(tab_pos + 1);
+                const auto desc_tab = url_and_desc.find('\t');
 
                 RemoteRankedResult parsed;
                 parsed.score = score;
-                parsed.url = url;
+                if (desc_tab != Self::string::npos) {
+                    parsed.url = url_and_desc.substr(0, desc_tab);
+                    parsed.description = url_and_desc.substr(desc_tab + 1);
+                } else {
+                    parsed.url = url_and_desc;
+                }
                 results.pushBack(std::move(parsed));
             }
         }
@@ -324,6 +338,8 @@ Self::string build_internal_response_body(size_t total_matches,
         body += Self::to_string(results[i].score);
         body += "\t";
         body += results[i].url;
+        body += "\t";
+        body += results[i].description;
         body += "\n";
     }
 
@@ -349,6 +365,10 @@ Self::string build_external_response_body(size_t total_matches,
             body += results[rank].url;
             body += " | score=";
             body += Self::to_string(results[rank].score);
+            if (!results[rank].description.empty()) {
+                body += " | desc=";
+                body += results[rank].description;
+            }
             body += "\n";
         }
     }

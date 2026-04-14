@@ -54,7 +54,14 @@ convert_local_ranked_results(Self::vector<Self::UniquePtr<RankedDocument>> &rank
     results.resize(ranked_results.size());
 
     for(size_t i = 0; i < ranked_results.size(); ++i) {
-        results[i] = {ranked_results[i]->url, ranked_results[i]->score};
+        Self::string desc;
+        for (size_t j = 0; j < ranked_results[i]->description.size(); ++j) {
+            if (j > 0) desc += " ";
+            desc += ranked_results[i]->description[j];
+        }
+        results[i].url = ranked_results[i]->url;
+        results[i].description = std::move(desc);
+        results[i].score = ranked_results[i]->score;
     }
 
     // while (!ranked_results.empty()) {

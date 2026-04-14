@@ -105,7 +105,7 @@ IndexedLinkView LinksView::getUrl(uint32_t index) const {
     return IndexedLinkView(entry_start, entry_end);
 }
 
-LinksView::TitleAndDesc LinksView::getTitleAndDescription(uint32_t index) {
+LinksView::TitleAndDesc LinksView::getTitleAndDescription(uint32_t index) const {
     assert(0 <= index && index < num_links);
     auto curr_offset = file_start + offsets[index].end;
     TitleAndDesc res;

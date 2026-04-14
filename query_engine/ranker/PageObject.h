@@ -44,4 +44,5 @@ class PageObject {
 
     // Only guaranteed that the returned link data is valid while this PageObject is in scope
     IndexedLinkView get_link_data() const;
+    LinksView::TitleAndDesc get_title_and_description() const;
 };

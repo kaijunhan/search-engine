@@ -30,6 +30,9 @@ void QueryRanker::populate() {
             matched_page->get_link_data().link, matched_page->calculate_score(flattened_query),
             std::move(matched_page));
 
+        LinksView::TitleAndDesc title_desc = result->page->get_title_and_description();
+        result->description = std::move(title_desc.desc);
+
         Self::LockGuard pq_guard(mutex);
         pq.push(std::move(result));
         if (pq.size() > ranker_size) {
