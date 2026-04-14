@@ -1,6 +1,7 @@
 // Common code used by the various hashing sample applications.
 #include "Common.h"
 #include "HashTable.h"
+#include "StringLib.h"
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -15,17 +16,8 @@ bool optVerbose = false;
 
 uint64_t strHash(const char *key) {
     // https://zimbry.blogspot.com/2011/09/better-bit-mixing-improving-on.html
-    const uint8_t *data = reinterpret_cast<const uint8_t *>(key);
-    uint64_t h = 525201411107845655ULL;
-    while (*data) {
-        h ^= *data++;
-        h *= 0x5851f42d4c957f2dULL;
-        h ^= h >> 33;
-    }
-    h ^= h >> 33;
-    h *= 0xff51afd7ed558ccdULL;
-    h ^= h >> 33;
-    return h;
+    auto size = strlen(key);
+    return strHash(Self::string_view(key, size));
 }
 
 uint64_t strHash(const Self::string_view key) {
@@ -83,7 +75,9 @@ bool CompareEqual(const char *word1, const char *word2) {
     return false;
 }
 
-uint64_t strHash(const Self::string &key) { return strHash(static_cast<const char *>(key.cstr())); }
+uint64_t strHash(const Self::string &key) {
+    return strHash(Self::string_view{key.data(), key.size()});
+}
 
 bool CompareEqual(const Self::string &word1, const Self::string &word2) {
     return CompareEqual(word1.cstr(), word2.cstr());

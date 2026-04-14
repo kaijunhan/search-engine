@@ -774,7 +774,7 @@ class Test {
         assert(actual.title_length == expected.title_length);
         assert(actual.num_incoming_links == expected.num_incoming_links);
         assert(actual.link_density == expected.link_density);
-        assert(actual.num_header_tags == expected.num_header_tags);
+        assert(actual.banned_freq == expected.banned_freq);
         assert(actual.words_to_HTML_ratio == expected.words_to_HTML_ratio);
         assert(actual.two_shingle_score == expected.two_shingle_score);
         assert(actual.three_shingle_score == expected.three_shingle_score);

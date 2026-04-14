@@ -31,6 +31,7 @@ void QueryRanker::populate() {
             std::move(matched_page));
 
         LinksView::TitleAndDesc title_desc = result->page->get_title_and_description();
+        result->title = std::move(title_desc.title);
         result->description = std::move(title_desc.desc);
 
         Self::LockGuard pq_guard(mutex);
@@ -52,8 +53,10 @@ void *populate_helper(void *arg) {
     return nullptr;
 }
 
-QueryRanker::QueryRanker(const Self::string &query, size_t num_constraint_solvers, uint16_t pool_size, uint16_t num_results)
-    : is_dead(false), threads(pool_size), ranker_size(num_results), num_constraint_solvers_working(num_constraint_solvers), num_currently_computing_score(0) {
+QueryRanker::QueryRanker(const Self::string &query, size_t num_constraint_solvers,
+                         uint16_t pool_size, uint16_t num_results)
+    : is_dead(false), threads(pool_size), ranker_size(num_results),
+      num_constraint_solvers_working(num_constraint_solvers), num_currently_computing_score(0) {
 
     TokenStream stream(query);
     Self::string token;
@@ -66,7 +69,7 @@ QueryRanker::QueryRanker(const Self::string &query, size_t num_constraint_solver
             stream.TryToTakeNonWord(token);
         }
     }
-    if (!flattened_query.empty()){
+    if (!flattened_query.empty()) {
         // Extra tailing space
         flattened_query.popBack();
     }
@@ -104,11 +107,9 @@ Self::vector<Self::UniquePtr<RankedDocument>> QueryRanker::get_results() {
     return results;
 }
 
-bool QueryRanker::alive() const{
-    return !is_dead;
-}
+bool QueryRanker::alive() const { return !is_dead; }
 
-void QueryRanker::dec_num_solvers(){
+void QueryRanker::dec_num_solvers() {
     if (--num_constraint_solvers_working == 0) {
         Self::LockGuard guard(mutex);
         buffer_cv.broadcast();
@@ -116,20 +117,23 @@ void QueryRanker::dec_num_solvers(){
     }
 }
 
-void QueryRanker::start_timer(){
+void QueryRanker::start_timer() {
     auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(TIMELIMIT);
 
     {
         Self::LockGuard guard(mutex);
-        while (num_constraint_solvers_working > 0 || buffer.size() || num_currently_computing_score > 0) {
+        while (num_constraint_solvers_working > 0 || buffer.size() ||
+               num_currently_computing_score > 0) {
             auto now = std::chrono::steady_clock::now();
-            auto remaining_ms = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+            auto remaining_ms =
+                std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
 
-            if (remaining_ms <= 0 || !done_cv.wait_for(mutex, static_cast<int>(remaining_ms))){ // False means timed out
+            if (remaining_ms <= 0 ||
+                !done_cv.wait_for(mutex, static_cast<int>(remaining_ms))) { // False means timed out
                 break;
             }
         }
-        
+
         is_dead = true;
         buffer_cv.broadcast();
     }

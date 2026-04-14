@@ -110,9 +110,9 @@ struct alignas(4) StaticRankingData {
     uint8_t desc_length;
     // 2B padding here typically
     uint16_t title_length;
-    uint16_t num_header_tags; // header (h1-6) imply better structure
+    uint16_t banned_freq; // higher banned_freq = worse quality
     uint32_t num_incoming_links;
-    float link_density;           // outgoing links / body.size()
+    float link_density;
     float original_to_gzip_ratio; // higher -> more compression -> more spam
     float words_to_HTML_ratio;    // higher means more info
     float two_shingle_score;      // # 2-shingle hits of body to title / (length of title + body)
@@ -143,7 +143,7 @@ struct alignas(4) StaticRankingData {
         return calc_static_ranking_score(
             packed.dist_from_seed(), packed.has_robots_file(), packed.has_sitemap_file(),
             words_to_HTML_ratio, num_incoming_links, link_density, two_shingle_score,
-            three_shingle_score, title_length, desc_length, original_to_gzip_ratio);
+            three_shingle_score, title_length, desc_length, original_to_gzip_ratio, banned_freq);
     }
 
     friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {
@@ -155,7 +155,7 @@ struct alignas(4) StaticRankingData {
            << "  title_length=" << static_cast<int>(p.title_length) << "\n"
            << "  num_incoming_links=" << p.num_incoming_links << "\n"
            << "  link_density=" << p.link_density << "\n"
-           << "  num_header_tags=" << p.num_header_tags << "\n"
+           << "  banned_freq=" << p.banned_freq << "\n"
            << "  original_to_gzip_ratio=" << p.original_to_gzip_ratio << "\n"
            << "  words_to_HTML_ratio=" << p.words_to_HTML_ratio << "\n"
            << "  two_shingle_score=" << p.two_shingle_score << "\n"

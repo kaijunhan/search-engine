@@ -38,8 +38,7 @@ Self::vector<Self::string> get_index_chunk_files(const Self::string &index_locat
 
     for (const auto &tier : tiers) {
         for (size_t num = 0;; num++) {
-            Self::string dir_path =
-                index_location_path + tier + "/" + Self::to_string(num) + "/";
+            Self::string dir_path = index_location_path + tier + "/" + Self::to_string(num) + "/";
             SPDLOG_INFO("[main] scanning index directory={} for chunk files", dir_path.cstr());
             DIR *dir = opendir(dir_path.cstr());
             if (!dir) {
@@ -55,7 +54,8 @@ Self::vector<Self::string> get_index_chunk_files(const Self::string &index_locat
                 }
                 if (strncmp(entry->d_name, dict_prefix, sizeof(dict_prefix) - 1) == 0) {
                     paths.pushBack(dir_path);
-                    SPDLOG_INFO("[main] discovered index chunk file={}", paths[paths.size() - 1].cstr());
+                    SPDLOG_INFO("[main] discovered index chunk file={}",
+                                paths[paths.size() - 1].cstr());
                     break;
                 }
             }
@@ -131,7 +131,8 @@ Self::string build_response_body(const size_t total_matches,
             if (!results[rank]->description.empty()) {
                 body_stream << " | desc=";
                 for (size_t j = 0; j < results[rank]->description.size(); ++j) {
-                    if (j > 0) body_stream << " ";
+                    if (j > 0)
+                        body_stream << " ";
                     body_stream << results[rank]->description[j];
                 }
             }
@@ -251,6 +252,20 @@ void send_http_ok_response(int talk_socket, const Self::string &body) {
     SPDLOG_INFO("[main] response sent bytes={}", response.size());
 }
 
+void send_http_json_response(int talk_socket, const Self::string &body) {
+    Self::string response;
+    response += "HTTP/1.1 200 OK\r\n";
+    response += "Content-Type: application/json\r\n";
+    response += "Content-Length: ";
+    response += Self::to_string(body.size());
+    response += "\r\n";
+    response += "Access-Control-Allow-Origin: *\r\n";
+    response += "Connection: close\r\n\r\n";
+    response += body;
+    sendall(talk_socket, response);
+    SPDLOG_INFO("[main] json response sent bytes={}", response.size());
+}
+
 void send_http_error_response(int talk_socket, int status_code, const char *reason,
                               const Self::string &message) {
     Self::string response;
@@ -300,16 +315,24 @@ bool parse_internal_body(const Self::string &body, size_t &total_matches,
                     line.substr(result_prefix.size(), tab_pos - result_prefix.size());
                 const uint32_t score =
                     static_cast<uint32_t>(std::strtoul(score_text.cstr(), nullptr, 10));
-                const Self::string url_and_desc = line.substr(tab_pos + 1);
-                const auto desc_tab = url_and_desc.find('\t');
+                const Self::string remainder = line.substr(tab_pos + 1);
 
                 RemoteRankedResult parsed;
                 parsed.score = score;
-                if (desc_tab != Self::string::npos) {
-                    parsed.url = url_and_desc.substr(0, desc_tab);
-                    parsed.description = url_and_desc.substr(desc_tab + 1);
+
+                const auto first_tab = remainder.find('\t');
+                if (first_tab != Self::string::npos) {
+                    parsed.url = remainder.substr(0, first_tab);
+                    const Self::string title_and_desc = remainder.substr(first_tab + 1);
+                    const auto second_tab = title_and_desc.find('\t');
+                    if (second_tab != Self::string::npos) {
+                        parsed.title = title_and_desc.substr(0, second_tab);
+                        parsed.description = title_and_desc.substr(second_tab + 1);
+                    } else {
+                        parsed.title = title_and_desc;
+                    }
                 } else {
-                    parsed.url = url_and_desc;
+                    parsed.url = remainder;
                 }
                 results.pushBack(std::move(parsed));
             }
@@ -339,6 +362,8 @@ Self::string build_internal_response_body(size_t total_matches,
         body += "\t";
         body += results[i].url;
         body += "\t";
+        body += results[i].title;
+        body += "\t";
         body += results[i].description;
         body += "\n";
     }
@@ -350,28 +375,48 @@ Self::string build_external_response_body(size_t total_matches,
                                           const Self::vector<RemoteRankedResult> &results,
                                           size_t top_k) {
     Self::string body;
-    body += "total_matches: ";
+    body += "{\"total_matches\":";
     body += Self::to_string(total_matches);
-    body += "\n";
-    body += "ranked_results:\n";
+    body += ",\"results\":[";
 
-    if (results.empty()) {
-        body += "(no matches)\n";
-    } else {
-        const size_t max_results = std::min(top_k, results.size());
-        for (size_t rank = 0; rank < max_results; ++rank) {
-            body += Self::to_string(rank + 1);
-            body += ". ";
-            body += results[rank].url;
-            body += " | score=";
-            body += Self::to_string(results[rank].score);
-            if (!results[rank].description.empty()) {
-                body += " | desc=";
-                body += results[rank].description;
-            }
-            body += "\n";
+    const size_t max_results = std::min(top_k, results.size());
+    for (size_t rank = 0; rank < max_results; ++rank) {
+        if (rank > 0)
+            body += ",";
+        body += "{\"url\":\"";
+        // JSON-escape url, title, desc
+        for (size_t i = 0; i < results[rank].url.size(); ++i) {
+            char c = results[rank].url[i];
+            if (c == '"')
+                body += "\\\"";
+            else if (c == '\\')
+                body += "\\\\";
+            else
+                body.pushBack(c);
         }
+        body += "\",\"title\":\"";
+        for (size_t i = 0; i < results[rank].title.size(); ++i) {
+            char c = results[rank].title[i];
+            if (c == '"')
+                body += "\\\"";
+            else if (c == '\\')
+                body += "\\\\";
+            else
+                body.pushBack(c);
+        }
+        body += "\",\"description\":\"";
+        for (size_t i = 0; i < results[rank].description.size(); ++i) {
+            char c = results[rank].description[i];
+            if (c == '"')
+                body += "\\\"";
+            else if (c == '\\')
+                body += "\\\\";
+            else
+                body.pushBack(c);
+        }
+        body += "\"}";
     }
 
+    body += "]}";
     return body;
 }

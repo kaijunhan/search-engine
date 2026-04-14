@@ -1,10 +1,12 @@
 #pragma once
 
+#include "Common.h"
 #include "HashTable.h"
 #include "StringLib.h"
 #include "index_types.h"
 #include "parsed_html_data.h"
 #include "types.h"
+#include "weights.h"
 #include <cstdint>
 
 struct LinkRange {
@@ -102,7 +104,7 @@ class IndexChunkWriter {
                     100.0 * rejected / total);
     }
 
-    static Self::string safeCreate(const Self::string_view &sv, char end = '\0') {
+    static Self::string safeCreate(const Self::string_view &sv, char end = '\0', bool ban = true) {
         safe_create_total.fetch_add(1, std::memory_order_relaxed);
         if (sv.empty() || sv.size() > 64) { // reject long words
             safe_create_rejected.fetch_add(1, std::memory_order_relaxed);
@@ -127,6 +129,10 @@ class IndexChunkWriter {
         // pure-punctuation tokens are usually noise. Allow up to 3 chars like ... maybe
         if (!has_alnum && sv.size() > 3) {
             safe_create_rejected.fetch_add(1, std::memory_order_relaxed);
+            return Self::string();
+        }
+        auto hash = strHash(out);
+        if (ban && banned_words_parser.banned_words.contains(hash)) {
             return Self::string();
         }
         return end == '\0' ? out : out + end;

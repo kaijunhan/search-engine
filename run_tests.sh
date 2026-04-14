@@ -12,6 +12,8 @@ BLOOM_FILTER_TMP="/tmp/test_bloom_filter"
 INDEX_CHUNK_WRITER_TMP="/tmp/test_index_chunk_writer"
 
 export WEIGHTS_PATH="./storage/weights"
+export BANNED_WORDS_PATH="./storage/banned_words"
+export RESTRICTED_WORDS_PATH="./storage/restricted_words"
 
 cleanup() {
     [[ "$DISK_QUEUE_TMP" == /tmp/* ]] && rm -rf "$DISK_QUEUE_TMP"

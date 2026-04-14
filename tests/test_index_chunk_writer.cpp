@@ -110,7 +110,7 @@ IndexedLink makeIndexedLink(const Self::string &url) {
     srd.title_length = 1;
     srd.num_incoming_links = 0;
     srd.link_density = 0;
-    srd.num_header_tags = 1;
+    srd.banned_freq = 1;
     srd.original_to_gzip_ratio = 2.0f;
     srd.words_to_HTML_ratio = 0.1f;
     srd.two_shingle_score = 0.0f;
@@ -1116,7 +1116,7 @@ TEST(test_static_ranking_data_preserved) {
     MockDoc doc("https://a.com/", {"T"}, std::vector<const char *>(20, "w"));
     auto il = makeIndexedLink(doc.url);
     il.data.link_density = 42;
-    il.data.num_header_tags = 7;
+    il.data.banned_freq = 7;
     il.data.two_shingle_score = 0.5f;
     il.data.three_shingle_score = 0.25f;
     // don't set num_incoming_links — that's managed by addAnchorText
@@ -1128,7 +1128,7 @@ TEST(test_static_ranking_data_preserved) {
     LinksView view(dir + "/" + IndexChunkWriter::links_filename);
     auto lv = view.getUrl(0);
     CHECK_EQ(lv.data->link_density, 42);
-    CHECK_EQ(lv.data->num_header_tags, 7u);
+    CHECK_EQ(lv.data->banned_freq, 7u);
     // num_incoming_links is 0 since no addAnchorText was called
     CHECK_EQ(lv.data->num_incoming_links, 0u);
     result.passed++;

@@ -114,9 +114,8 @@ IndexedLink createIndexedLink(const ParsedHTMLDataView &view) {
             StaticRankingData{
                 .packed = view.data.data->packed,
                 .desc_length = static_cast<uint8_t>(view.description.size()),
-                .title_length = 0,
-                .num_header_tags = static_cast<uint16_t>(
-                    std::min(static_cast<uint16_t>(view.num_header_tags), MAX_NUM_HEADER_TAGS)),
+                .title_length = 0, // NOTE: computed below as num chars
+                .banned_freq = 0,  // NOTE: computed in IndexChunkWriter for safe creates
                 .num_incoming_links = 0,
                 .link_density = view.links.size() == 0
                                     ? IDEAL_LINK_DENSITY
@@ -124,8 +123,8 @@ IndexedLink createIndexedLink(const ParsedHTMLDataView &view) {
                 .original_to_gzip_ratio = 0, // computed below
                 .words_to_HTML_ratio =
                     static_cast<float>(total_words / static_cast<double>(view.html_len)),
-                .two_shingle_score = 0,
-                .three_shingle_score = 0,
+                .two_shingle_score = 0,   // computed below
+                .three_shingle_score = 0, // computed below
             },
         .link = view.data.getLink(),
     };

@@ -37,6 +37,7 @@ struct RequestThreadArgs {
 
 struct RemoteRankedResult {
     Self::string url;
+    Self::string title;
     Self::string description;
     uint32_t score = 0;
 };

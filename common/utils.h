@@ -25,7 +25,7 @@ inline const float calc_static_ranking_score(uint8_t dist_from_seed, bool has_ro
                                              uint16_t num_incoming, float link_density,
                                              float two_shingle_score, float three_shingle_score,
                                              uint8_t title_length, uint8_t desc_length,
-                                             float gzip_ratio) {
+                                             float gzip_ratio, uint16_t banned_freq) {
     return STATIC_DATA_WEIGHT *
            (INDEXED_SEEDLIST_WEIGHT * ((MAX_DIST_ALLOWED - dist_from_seed)) +
             ROBOTS_WEIGHT * has_robots + SITEMAP_WEIGHT * has_sitemap +
@@ -34,15 +34,16 @@ inline const float calc_static_ranking_score(uint8_t dist_from_seed, bool has_ro
             TWO_SHINGLE_WEIGHT * two_shingle_score + THREE_SHINGLE_WEIGHT * three_shingle_score +
             TITLE_LENGTH_WEIGHT * (-0.003f * pow(title_length - IDEAL_TITLE_LENGTH, 2) + 1) +
             DESC_TAG_WEIGHT * (-0.0006f * pow(desc_length - IDEAL_DESC_LENGTH, 2) + 1) +
-            GZIP_RATIO_WEIGHT * gzip_ratio);
+            GZIP_RATIO_WEIGHT * gzip_ratio + BANNED_WORDS_WEIGHT * banned_freq);
 }
 
 const float MAX_PRECRAWL_SCORE = PRE_SEEDLIST_WEIGHT * MAX_DIST_ALLOWED;
 const float MAX_POSTCRAWL_SCORE = MAX_PRECRAWL_SCORE + ROBOTS_WEIGHT + SITEMAP_WEIGHT;
 
 // TODO: fix the magic numbers according to constants that are reflective of real world scenario
-const float MAX_STATIC_RANKING_SCORE = calc_static_ranking_score(
-    0, true, true, 0, IDEAL_NUM_INCOMING_LINKS, IDEAL_LINK_DENSITY, 1, 1, 0, IDEAL_DESC_LENGTH, 1);
+const float MAX_STATIC_RANKING_SCORE =
+    calc_static_ranking_score(0, true, true, 0, IDEAL_NUM_INCOMING_LINKS, IDEAL_LINK_DENSITY, 1, 1,
+                              0, IDEAL_DESC_LENGTH, 1, 0);
 
 // a good link is smtg like "https://science.nasa.gov/earth/"
 const float MAX_LINKDATA_SCORE = calc_linkdata_score(31, LinkTierList::S_tier, 2, 0, 0, 0, 0);

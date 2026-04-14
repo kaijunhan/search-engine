@@ -6,17 +6,18 @@
 #include <StringLib.h>
 #include <VectorLib.h>
 #include <atomic>
+#include <chrono>
 #include <lock.h>
 #include <pthread.h>
 #include <unistd.h>
-#include <chrono>
 
 // NOTE: SET THIS MANUALLY (seconds)
 inline constexpr uint64_t TIMELIMIT = 3;
 
 struct RankedDocument {
     Self::string_view url;
-    Self::vector<Self::string_view> description; // TODO: Fill in
+    Self::vector<Self::string_view> title;
+    Self::vector<Self::string_view> description;
     uint32_t score;
 
     // Keeps the shared pointer of the IndexedLinkView inside the page object in scope
@@ -57,7 +58,8 @@ class QueryRanker {
     Self::priority_queue<Self::UniquePtr<RankedDocument>, CalculateScore> pq;
 
   public:
-    QueryRanker(const Self::string &query, size_t num_constraint_solver, uint16_t pool_size = 1, uint16_t num_results = 100);
+    QueryRanker(const Self::string &query, size_t num_constraint_solver, uint16_t pool_size = 1,
+                uint16_t num_results = 100);
 
     /*
     This function will pop an PageObject from the buffer, calculate its score,

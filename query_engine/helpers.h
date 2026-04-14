@@ -37,6 +37,8 @@ Self::string url_encode_query_value(const Self::string &value);
 
 void send_http_ok_response(int talk_socket, const Self::string &body);
 
+void send_http_json_response(int talk_socket, const Self::string &body);
+
 void send_http_error_response(int talk_socket, int status_code, const char *reason,
                               const Self::string &message);
 

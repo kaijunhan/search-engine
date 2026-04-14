@@ -36,12 +36,14 @@ LocalRankedResults execute_local_query(const Self::string &query) {
 
     auto end = std::chrono::high_resolution_clock::now();
     auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(end - start);
-    SPDLOG_INFO("[execute_local_query] local workers joined after {}ms (time limit: {}ms)", elapsed.count(), TIMELIMIT*1000);
+    SPDLOG_INFO("[execute_local_query] local workers joined after {}ms (time limit: {}ms)",
+                elapsed.count(), TIMELIMIT * 1000);
 
     local.total_matches = request_state.total_matches;
     local.ranked_results = request_state.ranker->get_results();
 
-    SPDLOG_INFO("[execute_local_query] local query done successful tasks={} total_matches={} ranked_results={}",
+    SPDLOG_INFO("[execute_local_query] local query done successful tasks={} total_matches={} "
+                "ranked_results={}",
                 request_state.successful_tasks, request_state.total_matches,
                 local.ranked_results.size());
 
@@ -53,13 +55,21 @@ convert_local_ranked_results(Self::vector<Self::UniquePtr<RankedDocument>> &rank
     Self::vector<RemoteRankedResult> results;
     results.resize(ranked_results.size());
 
-    for(size_t i = 0; i < ranked_results.size(); ++i) {
+    for (size_t i = 0; i < ranked_results.size(); ++i) {
+        Self::string title;
+        for (size_t j = 0; j < ranked_results[i]->title.size(); ++j) {
+            if (j > 0)
+                title += " ";
+            title += ranked_results[i]->title[j];
+        }
         Self::string desc;
         for (size_t j = 0; j < ranked_results[i]->description.size(); ++j) {
-            if (j > 0) desc += " ";
+            if (j > 0)
+                desc += " ";
             desc += ranked_results[i]->description[j];
         }
         results[i].url = ranked_results[i]->url;
+        results[i].title = std::move(title);
         results[i].description = std::move(desc);
         results[i].score = ranked_results[i]->score;
     }
@@ -69,9 +79,10 @@ convert_local_ranked_results(Self::vector<Self::UniquePtr<RankedDocument>> &rank
     //     RemoteRankedResult item;
     //     item.url = Self::string(ranked->url.data());
     //     item.score = ranked->score;
-    //     SPDLOG_INFO("[convert_local_ranked_results] item url = {}, item score = {}", item.url.cstr(), item.score);
-    //     results.emplaceBack(item);
-    //     SPDLOG_INFO("[convert_local_ranked_results] finished pushing into globally ranked results");
+    //     SPDLOG_INFO("[convert_local_ranked_results] item url = {}, item score = {}",
+    //     item.url.cstr(), item.score); results.emplaceBack(item);
+    //     SPDLOG_INFO("[convert_local_ranked_results] finished pushing into globally ranked
+    //     results");
     // }
 
     SPDLOG_INFO("[convert_local_ranked_results] finished");
@@ -251,8 +262,8 @@ void *handle_request_thread(void *arg) {
     const auto search_query =
         query_pos == Self::string::npos ? Self::string() : remaining.substr(query_pos + 1);
 
-    SPDLOG_INFO("[handle_request_thread] parsed action={} path={} raw_query='{}'", action.cstr(), path.cstr(),
-                search_query.cstr());
+    SPDLOG_INFO("[handle_request_thread] parsed action={} path={} raw_query='{}'", action.cstr(),
+                path.cstr(), search_query.cstr());
 
     if (action != "GET" || !SafePath(path.cstr())) {
         SPDLOG_INFO("[handle_request_thread] rejected request action/path");
@@ -331,7 +342,7 @@ void *handle_request_thread(void *arg) {
                   });
 
         const Self::string body = build_external_response_body(total_matches, merged, requested_k);
-        send_http_ok_response(talk_socket, body);
+        send_http_json_response(talk_socket, body);
     } else {
         LocalRankedResults local = execute_local_query(query);
         Self::vector<RemoteRankedResult> flattened =
@@ -343,7 +354,11 @@ void *handle_request_thread(void *arg) {
             is_internal_request
                 ? build_internal_response_body(local.total_matches, flattened, requested_k)
                 : build_external_response_body(local.total_matches, flattened, requested_k);
-        send_http_ok_response(talk_socket, body);
+        if (is_internal_request) {
+            send_http_ok_response(talk_socket, body);
+        } else {
+            send_http_json_response(talk_socket, body);
+        }
     }
 
     close(talk_socket);
