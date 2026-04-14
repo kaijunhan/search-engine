@@ -21,31 +21,44 @@ bool distributed_query_mode = false;
 
 static bool is_whitespace(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; }
 
-static Self::vector<Self::string> parse_shard_endpoints(const Self::string &csv) {
+static Self::vector<Self::string> parse_shard_endpoints_file(const Self::string &filepath) {
     Self::vector<Self::string> endpoints;
-    Self::vector<Self::string> tokens = csv.split(',');
+    if (filepath.empty()) {
+        return endpoints;
+    }
 
-    for (const auto &item : tokens) {
-        if (item.empty()) {
-            continue;
-        }
+    FILE *f = fopen(filepath.cstr(), "r");
+    if (!f) {
+        SPDLOG_ERROR("[main] failed to open hosts file: {}", filepath.cstr());
+        return endpoints;
+    }
 
+    constexpr auto buffer_size = 256;
+    char buf[buffer_size];
+    while (fgets(buf, buffer_size, f)) {
+        Self::string line(buf);
+
+        // trim leading whitespace
         size_t start = 0;
-        while (start < item.size() && is_whitespace(item[start])) {
+        while (start < line.size() && is_whitespace(line[start])) {
             ++start;
         }
-        if (start == item.size()) {
+        if (start == line.size()) {
             continue;
         }
 
-        size_t end = item.size();
-        while (end > start && is_whitespace(item[end - 1])) {
+        // trim trailing whitespace
+        size_t end = line.size();
+        while (end > start && is_whitespace(line[end - 1])) {
             --end;
         }
 
-        endpoints.pushBack(item.substr(start, end - start));
+        if (end > start) {
+            endpoints.pushBack(line.substr(start, end - start));
+        }
     }
 
+    fclose(f);
     return endpoints;
 }
 
@@ -57,7 +70,7 @@ int main(int argc, char **argv) {
     options.add_options()
     ("h,help", "Print help")
     ("p,port", "Port to listen on", cxxopts::value<int>())
-    ("s,shards", "List of machines (host:port,...) to distribute searches across",cxxopts::value<std::string>()->default_value(""))
+    ("s,shards", "File containing hosts",cxxopts::value<std::string>()->default_value(""))
     ("i,indexlocation", "Index Location", cxxopts::value<std::string>());
 
     auto result = options.parse(argc, argv);
@@ -76,7 +89,7 @@ int main(int argc, char **argv) {
     // TODO: Change get_index_chunk_files() implementation to take input from cxxopts
     index_locations = get_index_chunk_files(index_location_path);
     shard_endpoints =
-        parse_shard_endpoints(Self::string(result["shards"].as<std::string>().c_str()));
+        parse_shard_endpoints_file(Self::string(result["shards"].as<std::string>().c_str()));
     distributed_query_mode = !shard_endpoints.empty();
     SPDLOG_INFO("[main] startup configuration port={} rootdirectory={} chunks={}", port,
                 index_location_path.cstr(), index_locations.size());
