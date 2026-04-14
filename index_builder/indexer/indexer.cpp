@@ -4,6 +4,7 @@
 #include "HashTable.h"
 #include "StringLib.h"
 #include "VectorLib.h"
+#include "config.h"
 #include "hashset.h"
 #include "index_types.h"
 #include "link_payload.h"
@@ -13,8 +14,8 @@
 #include <cstdint>
 #include <cstdio>
 
-IndexChunkWriter::IndexChunkWriter(uint32_t expected_num_links_per_chunk)
-    : num_tokens(0), doc_ends(), indexed_links(),
+IndexChunkWriter::IndexChunkWriter(uint32_t expected_num_links_per_chunk, uint32_t min_words)
+    : min_words_in_html(min_words), num_tokens(0), doc_ends(), indexed_links(),
       accumulated_data([](const Self::string &a, const Self::string &b) { return a == b; },
                        [](const Self::string &key) { return strHash(key); },
                        expected_num_links_per_chunk * hashtable_load_factor),
@@ -29,58 +30,96 @@ IndexChunkWriter::IndexChunkWriter(uint32_t expected_num_links_per_chunk)
 IndexChunkWriter::~IndexChunkWriter() {}
 
 bool IndexChunkWriter::insert(const ParsedHTMLDataView &parsed_object, IndexedLink &&link_info) {
+    // validate all content before we consider committing -> ensure we dont end up in half mutated
+    // states
+    docs_total.fetch_add(1, std::memory_order_relaxed);
+    thread_local Self::vector<Self::string> title_scratch;
+    thread_local Self::vector<Self::string> body_scratch;
+    thread_local Self::vector<Self::string> desc_scratch;
+    title_scratch.clear();
+    body_scratch.clear();
+    desc_scratch.clear();
+
+    // validate + collect and return early if no valid words
+    for (auto &w : parsed_object.titleWords) {
+        auto clean = safeCreate(w);
+        if (clean.empty()) {
+            continue;
+        }
+        title_scratch.pushBack(std::move(clean));
+    }
+    if (title_scratch.empty()) {
+        docs_rejected.fetch_add(1, std::memory_order_relaxed);
+        SPDLOG_DEBUG("[insert] rejecting link [{}] title_words={} body_words={} first_title=[{}]",
+                     Self::string(link_info.link).cstr(), parsed_object.titleWords.size(),
+                     parsed_object.words.size(),
+                     parsed_object.titleWords.size() > 0
+                         ? Self::string(parsed_object.titleWords[0]).cstr()
+                         : "");
+        return false;
+    }
+
+    for (const auto &w : parsed_object.words) {
+        auto clean = safeCreate(w);
+        if (clean.empty()) {
+            continue;
+        }
+        body_scratch.pushBack(std::move(clean));
+    }
+    if (body_scratch.empty() || body_scratch.size() + title_scratch.size() < min_words_in_html) {
+        docs_rejected.fetch_add(1, std::memory_order_relaxed);
+        SPDLOG_DEBUG("[insert] rejecting link [{}] title_words={} body_words={} first_title=[{}]",
+                     Self::string(link_info.link).cstr(), parsed_object.titleWords.size(),
+                     parsed_object.words.size(),
+                     parsed_object.titleWords.size() > 0
+                         ? Self::string(parsed_object.titleWords[0]).cstr()
+                         : "");
+        return false;
+    }
+
+    for (const auto &w : parsed_object.description) {
+        auto clean = safeCreate(w);
+        if (clean.empty()) {
+            continue;
+        }
+        desc_scratch.pushBack(std::move(clean));
+    }
+
     // we use 0-index for doc_num
     const DocumentNumber doc_num = static_cast<DocumentNumber>(indexed_links.size());
+    const auto &curr_link = link_info.link;
+    auto &entry = accumulated_data[curr_link];
 
-    // creates a copy of link and pushes it into indexed_links vector
-    indexed_links.pushBack(link_info.link);
-    const auto &curr_link = indexed_links.back();
-
-    // get the number of words
-    const auto num_words = parsed_object.titleWords.size() + parsed_object.words.size();
-
-    // to count num unique within this doc
-    const auto keys_before = inverted_word_index.GetUniqueKeys();
-
-    // we order titles then regular words
-    for (auto &title_word : parsed_object.titleWords) {
-        // back decorate with Title token
-        inverted_word_index[title_word + title_token].insertPost(num_tokens++, doc_num);
+    entry.title.reserve(title_scratch.size());
+    for (auto &word : title_scratch) {
+        inverted_word_index[word + title_token].insertPost(num_tokens++, doc_num);
+        entry.title.pushBack(std::move(word));
     }
-    for (const auto &word : parsed_object.words) {
+
+    for (auto &word : body_scratch) {
         inverted_word_index[word].insertPost(num_tokens++, doc_num);
     }
-    const auto keys_after = inverted_word_index.GetUniqueKeys();
-    assert(keys_after >= keys_before);
+
+    entry.description.reserve(desc_scratch.size());
+    for (auto &word : desc_scratch) {
+        entry.description.pushBack(std::move(word));
+    }
 
     // we incr to keep doc end as its own token for phrase ISR to work
     doc_ends.insertDocEnd(num_tokens++, doc_num);
 
-    auto &entry = accumulated_data[curr_link];
-
-    // Create StaticRankingData for this page and store into accumulated_data
+    // update StaticRankingData for this page in accumulated_data
     const uint32_t preserved_incoming = entry.static_ranking.num_incoming_links;
     entry.static_ranking = std::move(link_info.data);
     entry.static_ranking.num_incoming_links = preserved_incoming;
 
-    // copy the title and description vectors - we cannot std::move because titlewords and
-    // description are string views and disk queue viewer will be destructed thereby rendering the
-    // string view invalid
-    entry.title.reserve(parsed_object.titleWords.size());
-    for (const auto &sv : parsed_object.titleWords) {
-        entry.title.pushBack(Self::string(sv));
-    }
-
-    entry.description.reserve(parsed_object.description.size());
-    for (const auto &sv : parsed_object.description) {
-        entry.description.pushBack(Self::string(sv));
-    }
-
     for (const auto &link : parsed_object.links) {
         // NOTE: we force a full https:// view since we hash full links
-        addAnchorText(LinkCodec::read(link.URL.data(), link.URL.size()), link_info.link,
+        addAnchorText(LinkCodec::read(link.URL.data(), link.URL.size()), curr_link,
                       link.anchorText);
     }
+
+    indexed_links.pushBack(std::move(link_info.link));
 
     return true;
 }
@@ -91,11 +130,14 @@ bool IndexChunkWriter::addAnchorText(const Self::string &to_url, const Self::str
     if (anchor_text_check.contains(key)) {
         return false;
     }
+    auto anchor_phrase = safeJoinWithNull(text);
+    if (anchor_phrase.empty()) {
+        return false;
+    }
     anchor_text_check.insert(key);
     // NOTE: this should be the only time ICW modifies static_ranking
     accumulated_data[to_url].static_ranking.num_incoming_links++;
     auto &anchors = accumulated_data[to_url].anchor_phrases;
-    auto anchor_phrase = joinWithNull(text);
     anchors[anchor_phrase]++;
     return true;
 }
@@ -105,6 +147,8 @@ void IndexChunkWriter::write(const Self::string &folder) {
     writeAnchorDictionary(folder);
     // NOTE: write anchor before links, links is committing and changes internal state
     writeLinks(folder);
+    logSafeCreateStats();
+    logDocsRejectedStats();
 }
 
 void IndexChunkWriter::writeLinks(const Self::string &folder) {

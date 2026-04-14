@@ -335,13 +335,6 @@ class Test {
                     continue;
                 }
 
-                // if(current_link == "https://eightfold.ai/nyc-eightfold-matching-model"){
-                //     std::cout << "FOUND THE LINK AT FILE_NUM: " << read_head.file_num << ";
-                //     FILE_INDEX: " << read_head.file_index << std::endl;
-                //     // std::cout << parsed_html << std::endl;
-                //     assert(false);
-                // }
-                // std::cout << parsed_html << std::endl;
                 for (int i = 0; i < expected_state.bloom_links.size(); i++) {
                     if (expected_state.bloom_links[i] == current_link) {
                         std::cout << "duplicate link found! link: " << current_link << std::endl;
@@ -352,20 +345,48 @@ class Test {
                     continue;
                 }
                 curr_bloom.insert(current_link);
-
-                indexed_links.pushBack(current_link);
                 expected_state.bloom_links.pushBack(current_link);
 
-                // std::cout << "[DEBUG] Doc " << num_links_in_chunk << ": pos=" << num_tokens
-                //           << " url=" << current_link << std::endl;
+                // we insert into bloom first before checking validity
+                size_t valid_title = 0;
+                for (auto &w : parsed_html.titleWords) {
+                    if (!IndexChunkWriter::safeCreate(w).empty()) {
+                        ++valid_title;
+                    }
+                }
+                if (valid_title == 0) {
+                    continue;
+                }
+
+                size_t valid_body = 0;
+                for (auto &w : parsed_html.words) {
+                    if (!IndexChunkWriter::safeCreate(w).empty()) {
+                        ++valid_body;
+                    }
+                }
+                if (valid_body == 0 || valid_title + valid_body < min_number_words_in_html) {
+                    continue;
+                }
+
+                // only if valid is indexed_links pushed back to
+                indexed_links.pushBack(current_link);
 
                 for (auto &title_word : parsed_html.titleWords) {
+                    auto clean = IndexChunkWriter::safeCreate(title_word,
+                                                              static_cast<char>(TokenType::Title));
+                    if (clean.empty()) {
+                        continue;
+                    }
                     testInsertPost(expected_state.dictionary, num_tokens++, doc_num,
-                                   toStdString(appendTokenSuffix(title_word, TokenType::Title)));
+                                   toStdString(clean));
                 }
                 for (auto &word : parsed_html.words) {
+                    auto clean = IndexChunkWriter::safeCreate(word);
+                    if (clean.empty()) {
+                        continue;
+                    }
                     testInsertPost(expected_state.dictionary, num_tokens++, doc_num,
-                                   std::string(word.data(), word.size()));
+                                   toStdString(clean));
                 }
                 regular_doc_end_positions.pushBack(num_tokens++);
                 expected_state.read_indices[config.bucket_id].file_num = current_file_num;
@@ -378,20 +399,17 @@ class Test {
                         LinkCodec::read(parsed_html.data.link.data(), parsed_html.data.link.size());
                     const uint64_t pair_hash = strHash(canonical_src, target_link);
 
-                    const bool is_new = anchor_text_check.insert(pair_hash);
-
-                    if (target_link == "https://qodeinteractive.com/wordpress-theme/"
-                                       "bridge-creative-multi-purpose-wordpress-theme/") {
-                        std::cerr << "VERIFIER: src=" << canonical_src << " dst=" << target_link
-                                  << " hash=" << pair_hash << " new=" << is_new << "\n";
-                    }
-
-                    if (!is_new)
+                    if (anchor_text_check.contains(pair_hash))
                         continue;
 
+                    auto anchor_phrase =
+                        IndexChunkWriter::safeJoinWithNull(outgoing_link.anchorText);
+                    if (anchor_phrase.empty())
+                        continue;
+
+                    anchor_text_check.insert(pair_hash);
                     auto &target_data = accumulated_data[target_link];
                     target_data.static_ranking.num_incoming_links++;
-                    const Self::string anchor_phrase = joinWithNull(outgoing_link.anchorText);
                     target_data.anchor_phrases[anchor_phrase]++;
                 }
 
@@ -403,13 +421,20 @@ class Test {
 
                 link_data.title.reserve(parsed_html.titleWords.size());
                 for (const auto &title_word : parsed_html.titleWords) {
-                    link_data.title.pushBack(Self::string(title_word));
+                    auto clean = IndexChunkWriter::safeCreate(title_word);
+                    if (clean.empty()) {
+                        continue;
+                    }
+                    link_data.title.pushBack(std::move(clean));
                 }
                 link_data.description.reserve(parsed_html.description.size());
                 for (const auto &description_word : parsed_html.description) {
-                    link_data.description.pushBack(Self::string(description_word));
+                    auto clean = IndexChunkWriter::safeCreate(description_word);
+                    if (clean.empty()) {
+                        continue;
+                    }
+                    link_data.description.pushBack(std::move(clean));
                 }
-
                 num_links_in_chunk++;
                 if (num_links_in_chunk == config.expected_num_links_in_chunk) {
                     checkpoint_set = true;
@@ -592,8 +617,8 @@ class Test {
     Self::vector<AnchorTextPost> readAnchorPostingList(const Self::GenericSerialTuple *serial_tuple,
                                                        size_t expected_num_posts) {
         const auto *header =
-            reinterpret_cast<const DocEndDiskHeader *>(serial_tuple->ValueDataPtr());
-        const char *ptr = serial_tuple->ValueDataPtr() + sizeof(DocEndDiskHeader) +
+            reinterpret_cast<const AnchorTextDiskHeader *>(serial_tuple->ValueDataPtr());
+        const char *ptr = serial_tuple->ValueDataPtr() + sizeof(AnchorTextDiskHeader) +
                           header->num_skip_nodes * sizeof(Index::SkipNode);
         const char *end = reinterpret_cast<const char *>(serial_tuple) + serial_tuple->Length;
 
@@ -636,8 +661,6 @@ class Test {
             readAnchorDocEndPostingList(doc_end_buffer.data(), doc_end_buffer.size());
         assert(actual_doc_ends.size() == expected_state.anchor_doc_ends.size());
         for (size_t i = 0; i < expected_state.anchor_doc_ends.size(); ++i) {
-            std::cerr << actual_doc_ends[i].delta << ' ' << expected_state.anchor_doc_ends[i].delta
-                      << '\n';
             assert(actual_doc_ends[i].delta == expected_state.anchor_doc_ends[i].delta);
             assert(actual_doc_ends[i].doc_num == expected_state.anchor_doc_ends[i].doc_num);
             assert(actual_doc_ends[i].corresponding_doc_end ==
@@ -749,7 +772,6 @@ class Test {
         assert(actual.packed.has_sitemap_file() == expected.packed.has_sitemap_file());
         assert(actual.desc_length == expected.desc_length);
         assert(actual.title_length == expected.title_length);
-        std::cerr << actual.num_incoming_links << ' ' << expected.num_incoming_links << '\n';
         assert(actual.num_incoming_links == expected.num_incoming_links);
         assert(actual.num_outgoing_links == expected.num_outgoing_links);
         assert(actual.num_header_tags == expected.num_header_tags);
@@ -777,7 +799,6 @@ class Test {
             const auto &actual = actual_links[i];
             const auto &expected = expected_state.links[i];
             assert(actual.link.link == expected.link);
-            std::cerr << actual.link.link << '\n';
             assertStaticRankingEqual(actual.link.data, expected.static_ranking);
             assertStringVectorsEqual(actual.title_words, expected.title_words);
             assertStringVectorsEqual(actual.description_words, expected.description_words);

@@ -113,7 +113,7 @@ Self::string makeTestDir(const char *name) {
 }
 
 Self::string buildTestChunk(const char *name, int num_docs = 3) {
-    IndexChunkWriter writer(32);
+    IndexChunkWriter writer(32, 0);
     for (int i = 0; i < num_docs; ++i) {
         char url[64];
         snprintf(url, sizeof(url), "https://doc%d.com/page", i);
@@ -242,7 +242,7 @@ TEST(test_dictview_title_suffix_distinct) {
 // ============ AnchorView tests ============
 
 TEST(test_anchorview_basic) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://target.com/", {"T"}, std::vector<const char *>(20, "w"));
     writer.insert(doc.view, makeIndexedLink(doc.url));
 
@@ -263,7 +263,7 @@ TEST(test_anchorview_basic) {
 }
 
 TEST(test_anchorview_doc_end_isr) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     for (int i = 0; i < 4; ++i) {
         char url[64];
         snprintf(url, sizeof(url), "https://d%d.com/", i);
@@ -282,7 +282,7 @@ TEST(test_anchorview_doc_end_isr) {
 
 TEST(test_anchorview_isr_returns_anchor_type) {
     // Verify the runtime type is AnchorWordISR and view has log_count field
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://target.com/", {"T"}, std::vector<const char *>(20, "w"));
     writer.insert(doc.view, makeIndexedLink(doc.url));
 
@@ -377,7 +377,7 @@ TEST(test_dict_wrapper_polymorphism) {
 }
 
 TEST(test_anchor_wrapper_polymorphism) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://x.com/", {"T"}, std::vector<const char *>(20, "w"));
     writer.insert(doc.view, makeIndexedLink(doc.url));
 

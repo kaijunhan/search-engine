@@ -20,7 +20,8 @@ class IndexChunkWriter {
     static inline const Self::string anchor_filename = "anchor_dict.dat";
     static inline const Self::string dictionary_filename = "dict.dat";
 
-    IndexChunkWriter(uint32_t expected_num_links_per_chunk);
+    IndexChunkWriter(uint32_t expected_num_links_per_chunk,
+                     uint32_t min_words = min_number_words_in_html);
     ~IndexChunkWriter();
 
     /**
@@ -45,6 +46,89 @@ class IndexChunkWriter {
      */
     void write(const Self::string &folder);
 
+    static constexpr BoolTable safe_word_char_table = [] {
+        BoolTable t{};
+        // ASCII alphanumeric: 0-9, A-Z, a-z
+        for (unsigned char c = 48; c <= 57; ++c) {
+            t.data[c] = true;
+        }
+        for (unsigned char c = 65; c <= 90; ++c) {
+            t.data[c] = true;
+        }
+        for (unsigned char c = 97; c <= 122; ++c) {
+            t.data[c] = true;
+        }
+        // Punctuation whitelist
+        for (unsigned char c : {'.', ',', '!', '?', '\'', '"', '-', '_', ':', ';', '(', ')',
+                                '[', ']', '/', '&', '@',  '#', '$', '%', '+', '=', '*'}) {
+            {
+                t.data[c] = true;
+            }
+        }
+        return t;
+    }();
+
+    static inline std::atomic<size_t> safe_create_total{0};
+    static inline std::atomic<size_t> safe_create_rejected{0};
+
+    static inline void logSafeCreateStats() {
+        const auto total = safe_create_total.load();
+        const auto rejected = safe_create_rejected.load();
+        if (total == 0) {
+            return;
+        }
+        SPDLOG_INFO("[safeCreate] rejected={}/{} ({:.2f}%)", rejected, total,
+                    100.0 * rejected / total);
+    }
+
+    static Self::string safeCreate(const Self::string_view &sv, char end = '\0') {
+        safe_create_total.fetch_add(1, std::memory_order_relaxed);
+        if (sv.empty() || sv.size() > 64) { // reject long words
+            safe_create_rejected.fetch_add(1, std::memory_order_relaxed);
+            return Self::string();
+        }
+
+        bool has_alnum = false;
+        for (char c : sv) {
+            unsigned char b = static_cast<unsigned char>(c);
+            if (!safe_word_char_table[b]) {
+                safe_create_rejected.fetch_add(1, std::memory_order_relaxed);
+                return Self::string();
+            }
+            if (ascii_alphanum_table[b]) {
+                has_alnum = true;
+            }
+        }
+
+        // pure-punctuation tokens are usually noise. Allow up to 3 chars like ... maybe
+        if (!has_alnum && sv.size() > 3) {
+            return Self::string();
+        }
+        if (end == '\0') {
+            return Self::string(sv.data(), sv.size());
+        }
+        Self::string out;
+        out.reserve(sv.size() + 1);
+        out.append(sv.data(), sv.size());
+        out += end;
+        return out;
+    }
+
+    static Self::string safeJoinWithNull(const Self::vector<Self::string_view> &words) {
+        Self::string key;
+        for (size_t i = 0; i < words.size(); ++i) {
+            if (i > 0) {
+                key += '\0';
+            }
+            auto safe = safeCreate(words[i]);
+            if (safe.empty()) {
+                return Self::string();
+            }
+            key += words[i];
+        }
+        return key;
+    }
+
   private:
     struct AccumulatedLinkData {
         static inline const uint32_t expected_anchor_phrases_per_link = 16;
@@ -60,7 +144,7 @@ class IndexChunkWriter {
                              expected_anchor_phrases_per_link),
               title(), description(), static_ranking() {}
     };
-
+    uint32_t min_words_in_html;
     std::size_t num_tokens;
     DocEndPostingList doc_ends;
 
@@ -77,6 +161,15 @@ class IndexChunkWriter {
     // stores <word> : vector<Post>
     Self::HashTable<Self::string, PostingList> inverted_word_index;
 
+    static inline std::atomic<size_t> docs_total{0};
+    static inline std::atomic<size_t> docs_rejected{0};
+
+    void logDocsRejectedStats() {
+        SPDLOG_INFO("[insert] docs rejected={}/{} ({:.2f}%)", docs_rejected.load(),
+                    docs_total.load(),
+                    100.0 * docs_rejected.load() / std::max<size_t>(1, docs_total.load()));
+    }
+
     // just to rep end_token in a string
     static inline const Self::string end_token =
         Self::string(1, static_cast<char>(TokenType::EndOfDoc));
@@ -89,16 +182,6 @@ class IndexChunkWriter {
     static inline const uint32_t average_anchors_per_link = 50;
     static inline const uint32_t average_outgoing_links_per_page = 50;
     static inline const double hashtable_load_factor = 1.5;
-
-    static Self::string joinWithNull(const Self::vector<Self::string_view> &words) {
-        Self::string key;
-        for (size_t i = 0; i < words.size(); ++i) {
-            if (i > 0)
-                key += '\0';
-            key += words[i];
-        }
-        return key;
-    }
 
     static Self::vector<Self::string> splitByNull(const Self::string &key) {
         Self::vector<Self::string> words;

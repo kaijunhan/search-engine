@@ -121,7 +121,7 @@ IndexedLink makeIndexedLink(const Self::string &url) {
 // ============ tests ============
 
 TEST(test_empty_write) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     auto dir = makeTestDir("empty");
     writer.write(dir);
 
@@ -139,7 +139,7 @@ TEST(test_empty_write) {
 }
 
 TEST(test_magic_number_written_last) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://example.com/", {"hello"},
                 {"world",  "foo",    "bar",   "baz",  "qux",   "quux",  "corge",
                  "grault", "garply", "waldo", "fred", "plugh", "xyzzy", "thud",
@@ -160,7 +160,7 @@ TEST(test_magic_number_written_last) {
 }
 
 TEST(test_single_link_roundtrip) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://example.com/foo", {"Example", "Domain"},
                 {"word1",  "word2",  "word3",  "word4",  "word5",  "word6",  "word7",
                  "word8",  "word9",  "word10", "word11", "word12", "word13", "word14",
@@ -182,7 +182,7 @@ TEST(test_single_link_roundtrip) {
 }
 
 TEST(test_many_links_roundtrip) {
-    IndexChunkWriter writer(128);
+    IndexChunkWriter writer(128, 0);
     std::vector<MockDoc> docs;
     for (int i = 0; i < 50; ++i) {
         char buf[64];
@@ -213,7 +213,7 @@ TEST(test_many_links_roundtrip) {
 
 TEST(test_offsets_are_aligned) {
     // Try many URL lengths to force different padding
-    IndexChunkWriter writer(64);
+    IndexChunkWriter writer(64, 0);
     const int N = 20;
     std::vector<MockDoc> docs;
     for (int i = 0; i < N; ++i) {
@@ -247,7 +247,7 @@ TEST(test_offsets_are_aligned) {
 }
 
 TEST(test_addAnchorText_dedup) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://target.com/", {"T"}, std::vector<const char *>(20, "body"));
     writer.insert(doc.view, makeIndexedLink(doc.url));
 
@@ -269,7 +269,7 @@ TEST(test_addAnchorText_dedup) {
 }
 
 TEST(test_corrupted_magic_rejected) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://test.com/", {"T"}, std::vector<const char *>(20, "w"));
     writer.insert(doc.view, makeIndexedLink(doc.url));
 
@@ -293,7 +293,7 @@ TEST(test_corrupted_magic_rejected) {
 }
 
 TEST(test_title_description_roundtrip) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://x.com/", {"Alpha", "Beta", "Gamma"}, std::vector<const char *>(20, "body"),
                 {"short", "desc"});
     writer.insert(doc.view, makeIndexedLink(doc.url));
@@ -314,7 +314,7 @@ TEST(test_title_description_roundtrip) {
 }
 
 TEST(test_dictionary_file_written) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://x.com/", {"T"},
                 {"apple",  "banana",     "apple",     "cherry",     "apple",
                  "date",   "elderberry", "fig",       "grape",      "honeydew",
@@ -339,7 +339,7 @@ TEST(test_dictionary_file_written) {
 
 TEST(test_long_url) {
     // URL near the max length (255 bytes for uint8_t size field)
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     Self::string long_url = "https://example.com/";
     while (long_url.size() < MAX_URL_LENGTH_ALLOWED)
         long_url += "a";
@@ -358,7 +358,7 @@ TEST(test_long_url) {
 
 TEST(test_many_title_words_max) {
     // title vector with UINT8_MAX - 1 words
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     std::vector<const char *> titles;
     for (int i = 0; i < 250; ++i)
         titles.push_back("w");
@@ -374,28 +374,52 @@ TEST(test_many_title_words_max) {
     result.passed++;
 }
 
-TEST(test_empty_title_and_desc) {
-    IndexChunkWriter writer(16);
+TEST(test_empty_title_rejected) {
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://a.com/", {}, std::vector<const char *>(20, "body"));
-    writer.insert(doc.view, makeIndexedLink(doc.url));
+    const bool inserted = writer.insert(doc.view, makeIndexedLink(doc.url));
+    CHECK(!inserted);
 
-    auto dir = makeTestDir("empty_title");
+    auto dir = makeTestDir("empty_title_rejected");
+    writer.write(dir);
+
+    LinksView view(dir + "/" + IndexChunkWriter::links_filename);
+    CHECK_EQ(view.getNumUrls(), 0u);
+    result.passed++;
+}
+
+TEST(test_empty_desc_ok) {
+    IndexChunkWriter writer(16, 0);
+    MockDoc doc("https://a.com/", {"mytitle"}, std::vector<const char *>(20, "body"));
+    const bool inserted = writer.insert(doc.view, makeIndexedLink(doc.url));
+    CHECK(inserted);
+
+    auto dir = makeTestDir("empty_desc_ok");
     writer.write(dir);
 
     LinksView view(dir + "/" + IndexChunkWriter::links_filename);
     auto td = view.getTitleAndDescription(0);
-    CHECK_EQ(td.title.size(), 0u);
+    CHECK_EQ(td.title.size(), 1u);
     CHECK_EQ(td.desc.size(), 0u);
     result.passed++;
 }
 
+TEST(test_empty_body_rejected) {
+    IndexChunkWriter writer(16, 0);
+    MockDoc doc("https://a.com/", {"mytitle"}, {});
+    const bool inserted = writer.insert(doc.view, makeIndexedLink(doc.url));
+    CHECK(!inserted);
+    result.passed++;
+}
+
 TEST(test_long_word_max_length) {
-    // word length near uint8_t max
-    IndexChunkWriter writer(16);
-    Self::string long_word(254, 'x');
+    IndexChunkWriter writer(16, 0);
+    // 64 chars = at safeCreate's cap, should be accepted
+    Self::string long_word(64, 'x');
     std::vector<const char *> body(20, "w");
     MockDoc doc("https://a.com/", {long_word.cstr()}, body);
-    writer.insert(doc.view, makeIndexedLink(doc.url));
+    const bool inserted = writer.insert(doc.view, makeIndexedLink(doc.url));
+    CHECK(inserted);
 
     auto dir = makeTestDir("long_word");
     writer.write(dir);
@@ -403,13 +427,13 @@ TEST(test_long_word_max_length) {
     LinksView view(dir + "/" + IndexChunkWriter::links_filename);
     auto td = view.getTitleAndDescription(0);
     CHECK_EQ(td.title.size(), 1u);
-    CHECK_EQ(td.title[0].size(), 254u);
+    CHECK_EQ(td.title[0].size(), 64u);
     result.passed++;
 }
 
 TEST(test_unicode_ascii_only_titles) {
     // verify plain ASCII chars with special meanings aren't mishandled
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://a.com/", {"hello", "world", "foo-bar", "a.b.c"},
                 std::vector<const char *>(20, "w"));
     writer.insert(doc.view, makeIndexedLink(doc.url));
@@ -430,7 +454,7 @@ TEST(test_unicode_ascii_only_titles) {
 
 TEST(test_alignment_all_url_lengths) {
     // insert URLs of lengths 1 through 100, verify every offset is aligned
-    IndexChunkWriter writer(128);
+    IndexChunkWriter writer(128, 0);
     std::vector<MockDoc> docs;
     for (int i = 1; i <= 100; ++i) {
         Self::string url = "https://a.com/";
@@ -472,7 +496,7 @@ TEST(test_alignment_all_url_lengths) {
 
 TEST(test_alignment_varying_titles) {
     // varying title counts and word lengths force different pad amounts
-    IndexChunkWriter writer(128);
+    IndexChunkWriter writer(128, 0);
     for (int i = 0; i < 50; ++i) {
         std::vector<const char *> title;
         // make title size vary with i
@@ -501,7 +525,7 @@ TEST(test_alignment_varying_titles) {
 // ============ scale ============
 
 TEST(test_large_chunk_1000_links) {
-    IndexChunkWriter writer(1024);
+    IndexChunkWriter writer(1024, 0);
     for (int i = 0; i < 1000; ++i) {
         char url[128];
         snprintf(url, sizeof(url), "https://example.com/page/%d", i);
@@ -529,7 +553,7 @@ TEST(test_large_chunk_1000_links) {
 }
 
 TEST(test_stress_10000_inserts) {
-    IndexChunkWriter writer(16384);
+    IndexChunkWriter writer(16384, 0);
     for (int i = 0; i < 10000; ++i) {
         char url[128];
         snprintf(url, sizeof(url), "https://example.com/p/%d", i);
@@ -547,7 +571,7 @@ TEST(test_stress_10000_inserts) {
 // ============ anchor text behavior ============
 
 TEST(test_addAnchorText_increments_incoming_links) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://target.com/", {"T"}, std::vector<const char *>(20, "w"));
     writer.insert(doc.view, makeIndexedLink(doc.url));
 
@@ -573,7 +597,7 @@ TEST(test_addAnchorText_increments_incoming_links) {
 }
 
 TEST(test_addAnchorText_multiple_phrases) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://target.com/", {"T"}, std::vector<const char *>(20, "w"));
     writer.insert(doc.view, makeIndexedLink(doc.url));
 
@@ -599,7 +623,7 @@ TEST(test_addAnchorText_multiple_phrases) {
 // ============ dictionary roundtrip ============
 
 TEST(test_dict_word_occurrences) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://a.com/", {"title1"},
                 {"apple",  "banana",     "apple",     "cherry",     "apple",
                  "date",   "elderberry", "fig",       "grape",      "honeydew",
@@ -625,7 +649,7 @@ TEST(test_dict_word_occurrences) {
 }
 
 TEST(test_dict_absent_token) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://a.com/", {"T"}, std::vector<const char *>(20, "word"));
     writer.insert(doc.view, makeIndexedLink(doc.url));
 
@@ -644,7 +668,7 @@ TEST(test_dict_absent_token) {
 TEST(test_writer_reset_after_write) {
     // Verify that after write(), the writer's state is consistent
     // (whether reset or not — document actual behavior)
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc1("https://a.com/", {"T"}, std::vector<const char *>(20, "w"));
     writer.insert(doc1.view, makeIndexedLink(doc1.url));
 
@@ -662,7 +686,7 @@ TEST(test_writer_reset_after_write) {
 // ============ file format verification ============
 
 TEST(test_file_starts_with_magic) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://x.com/", {"T"}, std::vector<const char *>(20, "w"));
     writer.insert(doc.view, makeIndexedLink(doc.url));
 
@@ -679,7 +703,7 @@ TEST(test_file_starts_with_magic) {
 }
 
 TEST(test_offset_table_matches_entry_count) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     for (int i = 0; i < 5; ++i) {
         char url[64];
         snprintf(url, sizeof(url), "https://a.com/p%d", i);
@@ -707,7 +731,7 @@ TEST(test_offset_table_matches_entry_count) {
 }
 
 TEST(test_ranges_cover_file_end) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     for (int i = 0; i < 3; ++i) {
         char url[64];
         snprintf(url, sizeof(url), "https://a.com/p%d", i);
@@ -742,7 +766,7 @@ TEST(test_ranges_cover_file_end) {
 
 TEST(test_insertion_order_preserved) {
     // indexed_links should come back in insertion order
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     std::vector<Self::string> urls;
     for (int i = 0; i < 20; ++i) {
         char url[64];
@@ -764,7 +788,7 @@ TEST(test_insertion_order_preserved) {
 // ============ anchor dictionary roundtrip ============
 
 TEST(test_anchor_dict_single_anchor) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://target.com/", {"T"}, std::vector<const char *>(20, "w"));
     writer.insert(doc.view, makeIndexedLink(doc.url));
 
@@ -797,7 +821,7 @@ TEST(test_anchor_dict_single_anchor) {
 
 TEST(test_anchor_dict_log_count_preserved) {
     // addAnchorText increments phrase count; log2(count) should round-trip through the posting list
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://target.com/", {"T"}, std::vector<const char *>(20, "w"));
     writer.insert(doc.view, makeIndexedLink(doc.url));
 
@@ -831,7 +855,7 @@ TEST(test_anchor_dict_log_count_preserved) {
 
 TEST(test_anchor_dict_multi_targets) {
     // Anchor text from different sources targeting different pages
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc_a("https://a.com/", {"A"}, std::vector<const char *>(20, "w"));
     MockDoc doc_b("https://b.com/", {"B"}, std::vector<const char *>(20, "w"));
     writer.insert(doc_a.view, makeIndexedLink(doc_a.url));
@@ -865,7 +889,7 @@ TEST(test_anchor_dict_multi_targets) {
 
 TEST(test_anchor_doc_end_count) {
     // AnchorView's DocEndISR should know about all documents
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     for (int i = 0; i < 5; ++i) {
         char url[64];
         snprintf(url, sizeof(url), "https://t%d.com/", i);
@@ -885,7 +909,7 @@ TEST(test_anchor_doc_end_count) {
 
 TEST(test_anchor_dedup_no_spurious_links) {
     // duplicate addAnchorText calls should not create duplicate posting list entries
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://target.com/", {"T"}, std::vector<const char *>(20, "w"));
     writer.insert(doc.view, makeIndexedLink(doc.url));
 
@@ -915,7 +939,7 @@ TEST(test_anchor_dedup_no_spurious_links) {
 
 TEST(test_anchor_no_inserts) {
     // document with no incoming anchors — anchor dict should exist but be minimal
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://orphan.com/", {"T"}, std::vector<const char *>(20, "w"));
     writer.insert(doc.view, makeIndexedLink(doc.url));
 
@@ -936,7 +960,7 @@ TEST(test_anchor_no_inserts) {
 
 TEST(test_anchor_phrase_with_multiple_words) {
     // Long anchor phrase split by nulls, each word gets its own posting
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://target.com/", {"T"}, std::vector<const char *>(20, "w"));
     writer.insert(doc.view, makeIndexedLink(doc.url));
 
@@ -970,7 +994,7 @@ TEST(test_anchor_phrase_with_multiple_words) {
 
 TEST(test_doc_end_positions_monotonic) {
     // Verify doc end positions strictly increase across inserted docs
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     for (int i = 0; i < 10; ++i) {
         char url[64];
         snprintf(url, sizeof(url), "https://d%d.com/", i);
@@ -996,7 +1020,7 @@ TEST(test_doc_end_positions_monotonic) {
 
 TEST(test_doc_numbers_sequential) {
     // doc_num in posting lists should start at 0 and increment
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     for (int i = 0; i < 5; ++i) {
         char url[64];
         snprintf(url, sizeof(url), "https://d%d.com/", i);
@@ -1022,7 +1046,7 @@ TEST(test_doc_numbers_sequential) {
 
 TEST(test_skip_nodes_generated_for_large_posting) {
     // Insert enough occurrences of a word to trigger skip node creation
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     std::vector<const char *> body;
     // "common" appears SKIP_NODE_INTERVAL * 2 + 5 times to force 2 skip nodes
     for (int i = 0; i < 300; ++i)
@@ -1045,7 +1069,7 @@ TEST(test_skip_nodes_generated_for_large_posting) {
 
 TEST(test_seek_via_skip_nodes) {
     // Seeking past skip node boundary should use skip node to jump
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     std::vector<const char *> body;
     for (int i = 0; i < 500; ++i)
         body.push_back("term");
@@ -1070,7 +1094,7 @@ TEST(test_seek_via_skip_nodes) {
 
 TEST(test_single_word_body) {
     // Minimum viable doc: title, tiny body at min_number_words threshold
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     std::vector<const char *> body;
     for (uint32_t i = 0; i < min_number_words_in_html; ++i)
         body.push_back("w");
@@ -1088,7 +1112,7 @@ TEST(test_single_word_body) {
 // ============ field preservation via SRD ============
 
 TEST(test_static_ranking_data_preserved) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://a.com/", {"T"}, std::vector<const char *>(20, "w"));
     auto il = makeIndexedLink(doc.url);
     il.data.num_outgoing_links = 42;
@@ -1111,7 +1135,7 @@ TEST(test_static_ranking_data_preserved) {
 }
 
 TEST(test_num_incoming_links_updated_by_anchor) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://target.com/", {"T"}, std::vector<const char *>(20, "w"));
     writer.insert(doc.view, makeIndexedLink(doc.url));
 
@@ -1138,7 +1162,7 @@ TEST(test_num_incoming_links_updated_by_anchor) {
 // ============ boundary cases ============
 
 TEST(test_min_url_length) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://a", {"T"}, std::vector<const char *>(20, "w"));
     writer.insert(doc.view, makeIndexedLink(doc.url));
     auto dir = makeTestDir("min_url");
@@ -1149,7 +1173,7 @@ TEST(test_min_url_length) {
 }
 
 TEST(test_single_char_words) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     std::vector<const char *> body{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j",
                                    "k", "l", "m", "n", "o", "p", "q", "r", "s", "t"};
     MockDoc doc("https://a.com/", {"x", "y", "z"}, body);
@@ -1167,7 +1191,7 @@ TEST(test_single_char_words) {
 
 TEST(test_mixed_word_counts_per_doc) {
     // Different docs have very different token counts
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     {
         std::vector<const char *> body(20, "short");
         MockDoc doc("https://short.com/", {"T"}, body);
@@ -1213,7 +1237,7 @@ TEST(test_mixed_word_counts_per_doc) {
 TEST(test_word_appears_in_multiple_docs) {
     // same word across 10 docs → posting list has 10 entries (one per doc + however many times per
     // doc)
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     for (int i = 0; i < 10; ++i) {
         char url[64];
         snprintf(url, sizeof(url), "https://d%d.com/", i);
@@ -1238,7 +1262,7 @@ TEST(test_word_appears_in_multiple_docs) {
 // ============ title vs body distinguishing ============
 
 TEST(test_title_word_separate_from_body_word) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     MockDoc doc("https://a.com/", {"hello"},
                 {"hello", "other", "other", "other", "other", "other", "other",
                  "other", "other", "other", "other", "other", "other", "other",
@@ -1270,7 +1294,7 @@ TEST(test_title_word_separate_from_body_word) {
 // ============ file size / compactness ============
 
 TEST(test_empty_dict_has_headers_only) {
-    IndexChunkWriter writer(16);
+    IndexChunkWriter writer(16, 0);
     auto dir = makeTestDir("empty_dict");
     writer.write(dir);
 
@@ -1283,7 +1307,7 @@ TEST(test_empty_dict_has_headers_only) {
 
 TEST(test_many_docs_many_anchors) {
     // 20 docs, each one pointed to by ~5 others via anchor text
-    IndexChunkWriter writer(64);
+    IndexChunkWriter writer(64, 0);
     std::vector<MockDoc> docs;
     for (int i = 0; i < 20; ++i) {
         char url[64];

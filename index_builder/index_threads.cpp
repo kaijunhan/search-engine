@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <limits>
+#include <spdlog/fmt/ostr.h>
 #include <stdexcept>
 #include <sys/types.h>
 
@@ -244,6 +245,9 @@ WriteResult CheckpointManager::write(uint8_t tid, const ParsedHTMLDataView &view
     assert(tid < num_index_threads);
     IndexedLink indexed_link = createIndexedLink(view);
 
+    // Uncomment this if you want SRD details. Num incoming links is 0 at this point
+    // SPDLOG_DEBUG("static ranking: {}", fmt::streamed(indexed_link));
+
     size_t tier_idx = getTierIdx(tid, indexed_link);
     if (tier_idx == SIZE_MAX)
         return WriteResult::NoFlush;
@@ -274,10 +278,9 @@ WriteResult CheckpointManager::write(uint8_t tid, const ParsedHTMLDataView &view
     // index writer insert
     auto success = index_writer.insert(view, std::move(indexed_link));
     if (!success) [[unlikely]] {
-        SPDLOG_ERROR("[index_threads - IndexChunkWriter]: failed to index [{}]",
+        SPDLOG_DEBUG("[index_threads - IndexChunkWriter]: rejecting link [{}]",
                      Self::string(link).cstr());
-        throw std::runtime_error(
-            ("IndexChunkWriter failed to index a link: " + Self::string(link)).cstr());
+        return WriteResult::NoFlush;
     }
 
     chunk_writer.num_links_in_chunk++;
