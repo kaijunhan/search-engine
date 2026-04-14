@@ -258,9 +258,10 @@ TEST(test_addAnchorText_dedup) {
     to.anchorText.pushBack(Self::string_view(anchor_word1.data(), anchor_word1.size()));
     to.anchorText.pushBack(Self::string_view(anchor_word2.data(), anchor_word2.size()));
 
-    bool first = writer.addAnchorText(to, "https://source.com/");
-    bool dup = writer.addAnchorText(to, "https://source.com/");
-    bool third = writer.addAnchorText(to, "https://source2.com/"); // different source
+    bool first = writer.addAnchorText(to.URL, "https://source.com/", to.anchorText);
+    bool dup = writer.addAnchorText(to.URL, "https://source.com/", to.anchorText);
+    bool third =
+        writer.addAnchorText(to.URL, "https://source2.com/", to.anchorText); // different source
     CHECK(first);
     CHECK(!dup);
     CHECK(third);
@@ -555,10 +556,10 @@ TEST(test_addAnchorText_increments_incoming_links) {
     Self::string anchor = "click";
     to.anchorText.pushBack(Self::string_view(anchor.data(), anchor.size()));
 
-    writer.addAnchorText(to, "https://a.com/");
-    writer.addAnchorText(to, "https://b.com/");
-    writer.addAnchorText(to, "https://c.com/");
-    writer.addAnchorText(to, "https://a.com/"); // dup, ignored
+    writer.addAnchorText(to.URL, "https://a.com/", to.anchorText);
+    writer.addAnchorText(to.URL, "https://b.com/", to.anchorText);
+    writer.addAnchorText(to.URL, "https://c.com/", to.anchorText);
+    writer.addAnchorText(to.URL, "https://a.com/", to.anchorText); // dup, ignored
 
     auto dir = makeTestDir("anchor_incoming");
     writer.write(dir);
@@ -583,8 +584,8 @@ TEST(test_addAnchorText_multiple_phrases) {
     to.anchorText.pushBack(Self::string_view(w1.data(), w1.size()));
     to.anchorText.pushBack(Self::string_view(w2.data(), w2.size()));
 
-    CHECK(writer.addAnchorText(to, "https://s1.com/"));
-    CHECK(writer.addAnchorText(to, "https://s2.com/"));
+    CHECK(writer.addAnchorText(to.URL, "https://s1.com/", to.anchorText));
+    CHECK(writer.addAnchorText(to.URL, "https://s2.com/", to.anchorText));
 
     auto dir = makeTestDir("anchor_multi");
     writer.write(dir);
@@ -774,7 +775,7 @@ TEST(test_anchor_dict_single_anchor) {
     to.anchorText.pushBack(Self::string_view(w1.data(), w1.size()));
     to.anchorText.pushBack(Self::string_view(w2.data(), w2.size()));
 
-    CHECK(writer.addAnchorText(to, "https://source.com/"));
+    CHECK(writer.addAnchorText(to.URL, "https://source.com/", to.anchorText));
 
     auto dir = makeTestDir("anchor_single");
     writer.write(dir);
@@ -806,10 +807,10 @@ TEST(test_anchor_dict_log_count_preserved) {
     to.anchorText.pushBack(Self::string_view(anchor_word.data(), anchor_word.size()));
 
     // insert 4 different sources → count=4 → log2(4)=2
-    CHECK(writer.addAnchorText(to, "https://s1.com/"));
-    CHECK(writer.addAnchorText(to, "https://s2.com/"));
-    CHECK(writer.addAnchorText(to, "https://s3.com/"));
-    CHECK(writer.addAnchorText(to, "https://s4.com/"));
+    CHECK(writer.addAnchorText(to.URL, "https://s1.com/", to.anchorText));
+    CHECK(writer.addAnchorText(to.URL, "https://s2.com/", to.anchorText));
+    CHECK(writer.addAnchorText(to.URL, "https://s3.com/", to.anchorText));
+    CHECK(writer.addAnchorText(to.URL, "https://s4.com/", to.anchorText));
 
     auto dir = makeTestDir("anchor_logcount");
     writer.write(dir);
@@ -843,8 +844,8 @@ TEST(test_anchor_dict_multi_targets) {
     to_a.anchorText.pushBack(Self::string_view(w.data(), w.size()));
     to_b.anchorText.pushBack(Self::string_view(w.data(), w.size()));
 
-    bool r1 = writer.addAnchorText(to_a, "https://src.com/");
-    bool r2 = writer.addAnchorText(to_b, "https://src.com/");
+    bool r1 = writer.addAnchorText(to_a.URL, "https://src.com/", to_a.anchorText);
+    bool r2 = writer.addAnchorText(to_b.URL, "https://src.com/", to_b.anchorText);
     CHECK(r1);
     CHECK(r2);
     auto dir = makeTestDir("anchor_multi_tgt");
@@ -895,7 +896,7 @@ TEST(test_anchor_dedup_no_spurious_links) {
 
     // call 10 times from same source — only first should register
     for (int i = 0; i < 10; ++i) {
-        writer.addAnchorText(to, "https://src.com/");
+        writer.addAnchorText(to.URL, "https://src.com/", to.anchorText);
     }
 
     auto dir = makeTestDir("anchor_dedup");
@@ -950,7 +951,7 @@ TEST(test_anchor_phrase_with_multiple_words) {
         to.anchorText.pushBack(Self::string_view(w.data(), w.size()));
     }
 
-    writer.addAnchorText(to, "https://src.com/");
+    writer.addAnchorText(to.URL, "https://src.com/", to.anchorText);
 
     auto dir = makeTestDir("anchor_phrase");
     writer.write(dir);
@@ -1122,7 +1123,7 @@ TEST(test_num_incoming_links_updated_by_anchor) {
     for (int i = 0; i < 5; ++i) {
         char src[64];
         snprintf(src, sizeof(src), "https://s%d.com/", i);
-        writer.addAnchorText(to, src);
+        writer.addAnchorText(to.URL, src, to.anchorText);
     }
 
     auto dir = makeTestDir("incoming_5");
@@ -1300,7 +1301,7 @@ TEST(test_many_docs_many_anchors) {
         for (int src = 0; src < 5; ++src) {
             char s[64];
             snprintf(s, sizeof(s), "https://src%d_%d.com/", target, src);
-            writer.addAnchorText(to, s);
+            writer.addAnchorText(to.URL, s, to.anchorText);
         }
     }
 

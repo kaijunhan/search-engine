@@ -2,8 +2,8 @@
 
 set -e
 
-# DISK_PATH="/storage/working"
-DISK_PATH="/mnt/data1/subdata"
+DISK_PATH="/storage/working"
+# DISK_PATH="/mnt/data1/subdata"
 READ_PATH="$DISK_PATH/crawler"
 WRITE_PATH="$DISK_PATH/index"
 

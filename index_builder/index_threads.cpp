@@ -229,14 +229,14 @@ IndexedLink createIndexedLink(const ParsedHTMLDataView &view) {
 
 size_t getTierIdx(uint8_t tid, IndexedLink &link) {
     const LinkTierList tier = link.getLinkTier();
-    if (tier == LinkTierList::Discard) {
-        SPDLOG_INFO("[index thread {}] discarding link [{}] when getting tier", tid,
-                    link.link.cstr());
-        return SIZE_MAX;
-    } // TODO: uncomment out when not testing
+    // if (tier == LinkTierList::Discard) {
+    //     SPDLOG_INFO("[index thread {}] discarding link [{}] when getting tier", tid,
+    //                 link.link.cstr());
+    //     return SIZE_MAX;
+    // } // TODO: uncomment out when not testing
     size_t tier_idx = static_cast<size_t>(tier);
     // tier_idx = 0; // TODO: comment this out when not testing test_indexer_concurrent
-    // tier_idx = tid; // TODO: comment this out when not running test_indexer
+    tier_idx = tid; // TODO: comment this out when not running test_indexer
     return tier_idx;
 }
 

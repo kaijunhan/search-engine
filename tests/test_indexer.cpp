@@ -1,3 +1,4 @@
+#include "BloomFilter.h"
 #include "GenericHashBlob.h"
 #include "HtmlParser.h"
 #include "StringLib.h"
@@ -22,6 +23,7 @@
 #include <cstring>
 #include <cxxopts.hpp>
 #include <filesystem>
+#include <iostream>
 #include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
@@ -49,7 +51,9 @@ namespace {
         return key;
     }
 
-    std::string toStdString(const Self::string &value) { return std::string(value.cstr()); }
+    std::string toStdString(const Self::string &value) {
+        return std::string(value.data(), value.size());
+    }
 } // namespace
 
 struct TestConfig {
@@ -88,7 +92,7 @@ class Test {
         };
 
         for (const auto &test_case : test_cases) {
-            testOneBucketOneChunk(test_case);
+            testOneBucket(test_case);
         }
 
         std::cout << kAnsiGreen << "!!! ALL TESTS PASSED!!!" << kAnsiReset << std::endl;
@@ -100,6 +104,8 @@ class Test {
         std::unordered_map<std::string, uint32_t> doc_occurrences;
         std::unordered_map<std::string, uint32_t> last_doc_seen;
         std::unordered_map<std::string, uint32_t> last_pos_seen;
+        Self::vector<Self::string> indexed_links;
+        Self::vector<WordPosition> regular_doc_end_positions;
     };
 
     struct ExpectedAnchorPostingState {
@@ -140,10 +146,15 @@ class Test {
     struct ExpectedChunkState {
         ExpectedDictionaryState dictionary;
         std::unordered_map<std::string, ExpectedAnchorPostingState> anchor_posting_list;
-        Self::vector<DocEndPost> anchor_doc_ends;
+        Self::vector<AnchorDocEndPost> anchor_doc_ends;
         Self::vector<ExpectedLinkEntry> links;
         Self::vector<Self::string> bloom_links;
         std::array<BucketIndexNums, num_disc_buckets> read_indices{};
+    };
+
+    struct BucketReadHead {
+        uint16_t file_num = 0;
+        uint32_t file_index = 0;
     };
 
     struct BucketChunkTestCase {
@@ -151,26 +162,37 @@ class Test {
         Self::string tier_name;
     };
 
-    void testOneBucketOneChunk(const BucketChunkTestCase &test_case) {
-        std::cout << "======== RUNNING testOneBucketOneChunk for bucket id: "
+    void testOneBucket(const BucketChunkTestCase &test_case) {
+        std::cout << "======== RUNNING testOneBucket for bucket id: "
                   << std::to_string(test_case.bucket_id) << "========" << std::endl;
 
         config.bucket_id = test_case.bucket_id;
         config.printTestConfig();
-        ExpectedChunkState expected_state;
-        buildExpectedChunkState(expected_state);
 
-        verifyLinksFile(test_case, expected_state);
-        std::cout << "[testOneBucketOneChunk] verified links.dat!" << std::endl;
-        verifyBloomFile(test_case, expected_state);
-        std::cout << "[testOneBucketOneChunk] verified bloom.dat!" << std::endl;
-        verifyReadIndicesFile(test_case, expected_state);
-        std::cout << "[testOneBucketOneChunk] verified read_indices.dat!" << std::endl;
-        verifyDictionaryFile(test_case, expected_state.dictionary);
-        std::cout << "[testOneBucketOneChunk] verified dict.dat!" << std::endl;
-        verifyAnchorDictionaryFile(test_case, expected_state);
-        std::cout << "[testOneBucketOneChunk] verified anchor_text.dat!" << std::endl;
+        BucketReadHead read_head;
+        uint16_t chunk_num = 0;
 
+        while (true) {
+            ExpectedChunkState expected_state;
+            if (!buildExpectedChunkState(expected_state, read_head)) {
+                break;
+            }
+
+            std::cout << "[testOneBucket] Verifying chunk " << chunk_num << "..." << std::endl;
+
+            verifyLinksFile(test_case, expected_state, chunk_num);
+            std::cout << "[testOneBucket] verified links.dat!" << std::endl;
+            verifyBloomFile(test_case, expected_state, chunk_num);
+            std::cout << "[testOneBucket] verified bloom.dat!" << std::endl;
+            verifyReadIndicesFile(test_case, expected_state, chunk_num);
+            std::cout << "[testOneBucket] verified read_indices.dat!" << std::endl;
+            verifyDictionaryFile(test_case, expected_state.dictionary, chunk_num);
+            std::cout << "[testOneBucket] verified dict.dat!" << std::endl;
+            verifyAnchorDictionaryFile(test_case, expected_state, chunk_num);
+            std::cout << "[testOneBucket] verified anchor_text.dat!" << std::endl;
+
+            chunk_num++;
+        }
         std::cout << kAnsiGreen << "testOneBucketOneChunk passed for bucket id: "
                   << std::to_string(test_case.bucket_id) << "!" << kAnsiReset << std::endl
                   << std::endl;
@@ -245,66 +267,97 @@ class Test {
         posts.has_last_pos_seen = true;
     }
 
-    void testInsertDocEnd(Self::vector<DocEndPost> &doc_ends, uint32_t pos, uint32_t doc_num,
-                          uint32_t &prev_pos, bool &has_prev) {
+    void testInsertAnchorDocEnd(Self::vector<AnchorDocEndPost> &doc_ends, uint32_t pos,
+                                uint32_t doc_num, WordPosition corresponding_doc_end,
+                                uint32_t &prev_pos, bool &has_prev) {
         const uint32_t delta = has_prev ? (pos - prev_pos) : pos;
-        doc_ends.pushBack({delta, doc_num});
+        doc_ends.pushBack({delta, doc_num, corresponding_doc_end});
         prev_pos = pos;
         has_prev = true;
     }
 
-    void buildExpectedChunkState(ExpectedChunkState &expected_state) {
-        uint16_t file_num = 0;
-        uint32_t file_index = 0;
+    bool buildExpectedChunkState(ExpectedChunkState &expected_state, BucketReadHead &read_head) {
         uint32_t num_links_in_chunk = 0;
         uint32_t num_tokens = 0;
-        bool checkpoint_set = false;
 
-        Self::vector<Self::string> indexed_links;
-        std::unordered_set<uint64_t> anchor_text_check;
-        std::unordered_map<std::string, uint32_t> num_links_to_page;
+        Self::HashSet<uint64_t> anchor_text_check(
+            [](const uint64_t a, const uint64_t b) { return a == b; },
+            [](const uint64_t key) { return key; },
+            (config.expected_num_links_in_chunk == 0 ? 1 : config.expected_num_links_in_chunk) * 2 *
+                10);
+
         Self::HashTable<Self::string, ExpectedAccumulatedLinkData> accumulated_data(
             [](const Self::string &a, const Self::string &b) { return a == b; },
             [](const Self::string &key) { return strHash(key); },
-            config.expected_num_links_in_chunk * 2);
+            config.expected_num_links_in_chunk * 1.5);
+        Self::vector<Self::string> &indexed_links = expected_state.dictionary.indexed_links;
+        Self::vector<WordPosition> &regular_doc_end_positions =
+            expected_state.dictionary.regular_doc_end_positions;
 
+        indexed_links.clear();
+        regular_doc_end_positions.clear();
+
+        Bloomfilter curr_bloom(bloom_size, bloom_fp_rate);
+
+        bool checkpoint_set = false;
         std::cout << "[buildExpectedChunkState] Attempting read from bucket "
-                  << static_cast<uint32_t>(config.bucket_id) << std::endl;
+                  << static_cast<uint32_t>(config.bucket_id) << " starting at file "
+                  << read_head.file_num << ", index " << read_head.file_index << std::endl;
+
         while (true) {
-            const uint16_t current_file_num = file_num;
+            const uint16_t current_file_num = read_head.file_num;
             // gets the filepath for the bucket to read
             const auto &path =
-                testGetBucketFilePath(config.read_folder, config.bucket_id, file_num++);
+                testGetBucketFilePath(config.read_folder, config.bucket_id, read_head.file_num);
 
             if (!std::filesystem::exists(path.cstr()) ||
                 !std::filesystem::is_regular_file(path.cstr())) {
-                // no more files left to index for this bucket
-                std::cout << kAnsiRed
-                          << "[buildExpectedChunkState] out of files to read, stopping at: "
-                          << path.cstr() << kAnsiReset << std::endl;
                 break;
             }
 
             // initialize disk queue view of the file path
             DiskQueueViewer<ParsedHTMLDataView, uint32_t> viewer(path);
-            std::cout << "[buildExpectedChunkState] DiskQueueViewer reading from filepath: "
-                      << path.cstr() << std::endl;
-
-            // advance the pointer into a file by the offset file_index
-            viewer.adv(file_index);
+            viewer.adv(read_head.file_index);
 
             while (!viewer.done()) {
                 auto entry = viewer.getNext();
                 if (!entry.has_value()) {
                     break;
                 }
-                // use entry.value()
                 auto &parsed_html = entry.value();
-                const uint32_t doc_num = num_links_in_chunk + 1;
+                read_head.file_index++;
+
+                const uint32_t doc_num = num_links_in_chunk;
                 const Self::string current_link(parsed_html.data.getLink());
+
+                if (entry.value().titleWords.size() + entry.value().words.size() <
+                    min_number_words_in_html) {
+                    continue;
+                }
+
+                // if(current_link == "https://eightfold.ai/nyc-eightfold-matching-model"){
+                //     std::cout << "FOUND THE LINK AT FILE_NUM: " << read_head.file_num << ";
+                //     FILE_INDEX: " << read_head.file_index << std::endl;
+                //     // std::cout << parsed_html << std::endl;
+                //     assert(false);
+                // }
+                // std::cout << parsed_html << std::endl;
+                for (int i = 0; i < expected_state.bloom_links.size(); i++) {
+                    if (expected_state.bloom_links[i] == current_link) {
+                        std::cout << "duplicate link found! link: " << current_link << std::endl;
+                    }
+                }
+
+                if (curr_bloom.contains(current_link)) {
+                    continue;
+                }
+                curr_bloom.insert(current_link);
+
                 indexed_links.pushBack(current_link);
-                expected_state.bloom_links.pushBack(
-                    Self::string(parsed_html.data.link.data(), parsed_html.data.link.size()));
+                expected_state.bloom_links.pushBack(current_link);
+
+                // std::cout << "[DEBUG] Doc " << num_links_in_chunk << ": pos=" << num_tokens
+                //           << " url=" << current_link << std::endl;
 
                 for (auto &title_word : parsed_html.titleWords) {
                     testInsertPost(expected_state.dictionary, num_tokens++, doc_num,
@@ -314,20 +367,27 @@ class Test {
                     testInsertPost(expected_state.dictionary, num_tokens++, doc_num,
                                    std::string(word.data(), word.size()));
                 }
-                // Mirror IndexChunkWriter::insert(): each document reserves one extra token
-                // position for the end-of-document marker.
-                num_tokens++;
-                ++file_index;
+                regular_doc_end_positions.pushBack(num_tokens++);
+                expected_state.read_indices[config.bucket_id].file_num = current_file_num;
+                expected_state.read_indices[config.bucket_id].file_index = read_head.file_index;
 
                 for (const auto &outgoing_link : parsed_html.links) {
-                    const uint64_t pair_hash = strHash(parsed_html.data.link, outgoing_link.URL);
-                    const Self::string target_link(outgoing_link.URL.data(),
-                                                   outgoing_link.URL.size());
+                    auto target_link =
+                        LinkCodec::read(outgoing_link.URL.data(), outgoing_link.URL.size());
+                    auto canonical_src =
+                        LinkCodec::read(parsed_html.data.link.data(), parsed_html.data.link.size());
+                    const uint64_t pair_hash = strHash(canonical_src, target_link);
 
-                    if (!anchor_text_check.insert(pair_hash).second) {
-                        num_links_to_page[toStdString(target_link)]++;
-                        continue;
+                    const bool is_new = anchor_text_check.insert(pair_hash);
+
+                    if (target_link == "https://qodeinteractive.com/wordpress-theme/"
+                                       "bridge-creative-multi-purpose-wordpress-theme/") {
+                        std::cerr << "VERIFIER: src=" << canonical_src << " dst=" << target_link
+                                  << " hash=" << pair_hash << " new=" << is_new << "\n";
                     }
+
+                    if (!is_new)
+                        continue;
 
                     auto &target_data = accumulated_data[target_link];
                     target_data.static_ranking.num_incoming_links++;
@@ -337,7 +397,9 @@ class Test {
 
                 auto &link_data = accumulated_data[current_link];
                 IndexedLink tmp = createIndexedLink(parsed_html);
+                const uint32_t preserved_incoming = link_data.static_ranking.num_incoming_links;
                 link_data.static_ranking = std::move(tmp.data);
+                link_data.static_ranking.num_incoming_links = preserved_incoming;
 
                 link_data.title.reserve(parsed_html.titleWords.size());
                 for (const auto &title_word : parsed_html.titleWords) {
@@ -350,29 +412,30 @@ class Test {
 
                 num_links_in_chunk++;
                 if (num_links_in_chunk == config.expected_num_links_in_chunk) {
-                    expected_state.read_indices[config.bucket_id].file_num = current_file_num;
-                    expected_state.read_indices[config.bucket_id].file_index = file_index;
                     checkpoint_set = true;
                     break;
                 }
             }
 
-            if (num_links_in_chunk == config.expected_num_links_in_chunk) {
+            if (checkpoint_set) {
                 break;
             }
-            file_index = 0; // reset the file offset
+            read_head.file_num++;
+            read_head.file_index = 0;
         }
-        assert(checkpoint_set);
+
+        if (num_links_in_chunk == 0) {
+            return false;
+        }
 
         uint32_t anchor_tokens = 0;
         DocumentNumber curr_doc = 0;
         uint32_t previous_anchor_doc_end_pos = 0;
         bool has_previous_anchor_doc_end = false;
-        for (const auto &link : indexed_links) {
+        for (size_t i = 0; i < indexed_links.size(); ++i) {
+            const auto &link = indexed_links[i];
             auto *data = accumulated_data.Find(link);
             assert(data != nullptr);
-
-            data->value.static_ranking.num_incoming_links = num_links_to_page[toStdString(link)];
 
             ExpectedLinkEntry expected_link;
             expected_link.link = link;
@@ -384,40 +447,44 @@ class Test {
             auto &anchor_phrases = data->value.anchor_phrases;
             for (auto it = anchor_phrases.begin(); it != anchor_phrases.end(); ++it) {
                 const Self::string &phrase = it->key;
-                Self::vector<Self::string_view> words;
-                const char *segment_start = phrase.cstr();
-                const char *cursor = phrase.cstr();
-                const char *phrase_end = phrase.cstr() + phrase.size();
 
-                while (cursor <= phrase_end) {
-                    if (cursor == phrase_end || *cursor == '\0') {
-                        words.pushBack(Self::string_view(segment_start, cursor - segment_start));
-                        segment_start = cursor + 1;
+                // match writer's splitByNull exactly
+                Self::vector<Self::string> words;
+                Self::string current;
+                for (char c : phrase) {
+                    if (c == '\0') {
+                        words.pushBack(current);
+                        current = Self::string();
+                    } else {
+                        current += c;
                     }
-                    ++cursor;
+                }
+                if (!current.empty()) {
+                    words.pushBack(current);
                 }
 
                 const uint8_t log_count = static_cast<uint8_t>(std::log2(it->value));
                 for (const auto &word : words) {
                     testInsertAnchorPost(
                         expected_state, anchor_tokens++, log_count,
-                        toStdString(appendTokenSuffix(word, TokenType::AnchorText)));
+                        toStdString(appendTokenSuffix(Self::string_view(word.data(), word.size()),
+                                                      TokenType::AnchorText)));
                 }
                 ++anchor_tokens;
             }
 
-            testInsertDocEnd(expected_state.anchor_doc_ends, anchor_tokens++, curr_doc++,
-                             previous_anchor_doc_end_pos, has_previous_anchor_doc_end);
+            testInsertAnchorDocEnd(expected_state.anchor_doc_ends, anchor_tokens++, curr_doc++,
+                                   regular_doc_end_positions[i], previous_anchor_doc_end_pos,
+                                   has_previous_anchor_doc_end);
         }
 
-        std::cout << "[buildHashMap] Successfully read from bucket "
-                  << static_cast<uint32_t>(config.bucket_id) << "! HashMap succesfully built!"
-                  << std::endl;
+        return true;
     }
 
     void verifyDictionaryFile(const BucketChunkTestCase &test_case,
-                              const ExpectedDictionaryState &expected_state) {
-        const auto filepath = testGetDictFilePath(config.write_folder, test_case.tier_name, 0);
+                              const ExpectedDictionaryState &expected_state, uint16_t chunk_num) {
+        const auto filepath =
+            testGetDictFilePath(config.write_folder, test_case.tier_name, chunk_num);
 
         FILE *f = fopen(filepath.cstr(), "rb");
         if (f == nullptr) {
@@ -456,11 +523,26 @@ class Test {
                    "blob post vector size does not match the correct size");
             assert(pl.getNumDocOccurrences() == expected_state.doc_occurrences.at(word));
 
+            uint32_t running_actual_pos = 0;
+            uint32_t running_expected_pos = 0;
             for (size_t i = 0; i < correct_posts.size(); i++) {
+                running_actual_pos += blob_vec[i].delta;
+                running_expected_pos += correct_posts[i];
                 if (blob_vec[i].delta != correct_posts[i]) {
+                    auto findURL = [&](uint32_t pos) {
+                        for (size_t j = 0; j < expected_state.regular_doc_end_positions.size();
+                             ++j) {
+                            if (pos <= expected_state.regular_doc_end_positions[j]) {
+                                return expected_state.indexed_links[j];
+                            }
+                        }
+                        return Self::string("can't find pos");
+                    };
                     std::cerr << "Mismatch on word: '" << word << "' at post index " << i
                               << ". Actual delta: " << blob_vec[i].delta
-                              << ", Expected delta: " << correct_posts[i] << std::endl;
+                              << ", Expected delta: " << correct_posts[i]
+                              << "; Actual URL: " << findURL(running_actual_pos)
+                              << ", Expected URL: " << findURL(running_expected_pos) << std::endl;
                 }
                 assert(blob_vec[i].delta == correct_posts[i] && "delta does not match");
             }
@@ -471,16 +553,38 @@ class Test {
         assert(bytes >= sizeof(DocEndDiskHeader));
 
         const auto *header = reinterpret_cast<const DocEndDiskHeader *>(buffer);
-        const char *ptr =
-            buffer + sizeof(DocEndDiskHeader) + header->num_skip_nodes * sizeof(Index::SkipNode);
-        const char *end = buffer + bytes;
-        assert(ptr <= end);
+        const char *ptr = buffer + sizeof(DocEndDiskHeader);
 
-        const Utf8 *utf8_ptr = reinterpret_cast<const Utf8 *>(ptr);
-        const Utf8 *utf8_end = reinterpret_cast<const Utf8 *>(end);
+        // skip nodes
+        if (header->num_skip_nodes > 0) {
+            ptr += header->num_skip_nodes * sizeof(Index::SkipNode);
+        }
+
         Self::vector<DocEndPost> doc_ends;
+        const Utf8 *utf8_ptr = reinterpret_cast<const Utf8 *>(ptr);
+        const Utf8 *utf8_end = reinterpret_cast<const Utf8 *>(buffer + bytes);
         for (uint32_t i = 0; i < header->num_posts; ++i) {
             doc_ends.pushBack(DocEndPost::readUTF8(&utf8_ptr, utf8_end));
+        }
+        return doc_ends;
+    }
+
+    Self::vector<AnchorDocEndPost> readAnchorDocEndPostingList(const char *buffer, size_t bytes) {
+        assert(bytes >= sizeof(AnchorDocEndDiskHeader));
+
+        const auto *header = reinterpret_cast<const AnchorDocEndDiskHeader *>(buffer);
+        const char *ptr = buffer + sizeof(AnchorDocEndDiskHeader);
+
+        // skip nodes
+        if (header->num_skip_nodes > 0) {
+            ptr += header->num_skip_nodes * sizeof(Index::SkipNode);
+        }
+
+        Self::vector<AnchorDocEndPost> doc_ends;
+        const Utf8 *utf8_ptr = reinterpret_cast<const Utf8 *>(ptr);
+        const Utf8 *utf8_end = reinterpret_cast<const Utf8 *>(buffer + bytes);
+        for (uint32_t i = 0; i < header->num_posts; ++i) {
+            doc_ends.pushBack(AnchorDocEndPost::readUTF8(&utf8_ptr, utf8_end));
         }
         return doc_ends;
     }
@@ -503,9 +607,9 @@ class Test {
     }
 
     void verifyAnchorDictionaryFile(const BucketChunkTestCase &test_case,
-                                    const ExpectedChunkState &expected_state) {
+                                    const ExpectedChunkState &expected_state, uint16_t chunk_num) {
         const auto filepath =
-            testGetAnchorDictFilePath(config.write_folder, test_case.tier_name, 0);
+            testGetAnchorDictFilePath(config.write_folder, test_case.tier_name, chunk_num);
 
         FILE *f = fopen(filepath.cstr(), "rb");
         if (f == nullptr) {
@@ -529,11 +633,15 @@ class Test {
         fclose(f);
 
         const auto actual_doc_ends =
-            readDocEndPostingList(doc_end_buffer.data(), doc_end_buffer.size());
+            readAnchorDocEndPostingList(doc_end_buffer.data(), doc_end_buffer.size());
         assert(actual_doc_ends.size() == expected_state.anchor_doc_ends.size());
         for (size_t i = 0; i < expected_state.anchor_doc_ends.size(); ++i) {
+            std::cerr << actual_doc_ends[i].delta << ' ' << expected_state.anchor_doc_ends[i].delta
+                      << '\n';
             assert(actual_doc_ends[i].delta == expected_state.anchor_doc_ends[i].delta);
             assert(actual_doc_ends[i].doc_num == expected_state.anchor_doc_ends[i].doc_num);
+            assert(actual_doc_ends[i].corresponding_doc_end ==
+                   expected_state.anchor_doc_ends[i].corresponding_doc_end);
         }
 
         const size_t blob_offset =
@@ -591,41 +699,39 @@ class Test {
         std::memcpy(&num_links, cursor, sizeof(uint32_t));
         cursor += sizeof(uint32_t);
 
-        const size_t offsets_bytes = (num_links + 1) * sizeof(Fileoffset);
+        const size_t offsets_bytes = (num_links) * sizeof(LinkRange);
         assert(cursor + offsets_bytes <= end);
-        const auto *offsets = reinterpret_cast<const Fileoffset *>(cursor);
+        const auto *offsets = reinterpret_cast<const LinkRange *>(cursor);
         cursor += offsets_bytes;
 
         std::vector<ParsedLinkEntry> entries;
         entries.reserve(num_links);
         for (uint32_t i = 0; i < num_links; ++i) {
-            const char *entry = buffer.data() + offsets[i];
-            const char *entry_end = buffer.data() + offsets[i + 1];
-            assert(entry < entry_end);
+            const char *entry_start = buffer.data() + offsets[i].start;
+            const char *entry_end = buffer.data() + offsets[i].end;
 
-            // TODO: this is stale, no more size here
-            uint8_t indexed_link_size = 0;
-            std::memcpy(&indexed_link_size, entry, sizeof(uint8_t));
-            entry += sizeof(uint8_t);
-            assert(entry + indexed_link_size <= entry_end);
+            IndexedLinkView link_view(entry_start, entry_end);
 
             ParsedLinkEntry parsed_entry;
-            parsed_entry.link = IndexedLink::read(entry, entry + indexed_link_size);
-            entry += indexed_link_size;
+            parsed_entry.link.data = *link_view.data;
+            parsed_entry.link.link = link_view.getLink();
 
-            uint8_t title_word_count = *reinterpret_cast<const uint8_t *>(entry++);
+            // get the start of the [title][desc]
+            const char *curr = entry_end;
+
+            uint8_t title_word_count = *reinterpret_cast<const uint8_t *>(curr++);
             for (uint8_t j = 0; j < title_word_count; ++j) {
-                uint8_t word_len = *reinterpret_cast<const uint8_t *>(entry++);
-                parsed_entry.title_words.pushBack(Self::string(entry, word_len));
-                entry += word_len;
+                uint8_t word_len = *reinterpret_cast<const uint8_t *>(curr++);
+                parsed_entry.title_words.pushBack(Self::string(curr, word_len));
+                curr += word_len;
             }
 
-            uint8_t description_word_count = *reinterpret_cast<const uint8_t *>(entry++);
+            uint8_t description_word_count = *reinterpret_cast<const uint8_t *>(curr++);
             for (uint8_t j = 0; j < description_word_count; ++j) {
-                uint8_t word_len = *reinterpret_cast<const uint8_t *>(entry++);
-                std::cout << "WORD_LEN :" << word_len << std::endl;
-                parsed_entry.description_words.pushBack(Self::string(entry, word_len));
-                entry += word_len;
+                uint8_t word_len = *reinterpret_cast<const uint8_t *>(curr++);
+                // std::cout << "WORD_LEN :" << word_len << std::endl;
+                parsed_entry.description_words.pushBack(Self::string(curr, word_len));
+                curr += word_len;
             }
 
             entries.push_back(std::move(parsed_entry));
@@ -643,6 +749,7 @@ class Test {
         assert(actual.packed.has_sitemap_file() == expected.packed.has_sitemap_file());
         assert(actual.desc_length == expected.desc_length);
         assert(actual.title_length == expected.title_length);
+        std::cerr << actual.num_incoming_links << ' ' << expected.num_incoming_links << '\n';
         assert(actual.num_incoming_links == expected.num_incoming_links);
         assert(actual.num_outgoing_links == expected.num_outgoing_links);
         assert(actual.num_header_tags == expected.num_header_tags);
@@ -660,8 +767,9 @@ class Test {
     }
 
     void verifyLinksFile(const BucketChunkTestCase &test_case,
-                         const ExpectedChunkState &expected_state) {
-        const auto filepath = testGetLinksFilePath(config.write_folder, test_case.tier_name, 0);
+                         const ExpectedChunkState &expected_state, uint16_t chunk_num) {
+        const auto filepath =
+            testGetLinksFilePath(config.write_folder, test_case.tier_name, chunk_num);
         const auto actual_links = readLinksFile(filepath);
 
         assert(actual_links.size() == expected_state.links.size());
@@ -669,6 +777,7 @@ class Test {
             const auto &actual = actual_links[i];
             const auto &expected = expected_state.links[i];
             assert(actual.link.link == expected.link);
+            std::cerr << actual.link.link << '\n';
             assertStaticRankingEqual(actual.link.data, expected.static_ranking);
             assertStringVectorsEqual(actual.title_words, expected.title_words);
             assertStringVectorsEqual(actual.description_words, expected.description_words);
@@ -676,20 +785,22 @@ class Test {
     }
 
     void verifyBloomFile(const BucketChunkTestCase &test_case,
-                         const ExpectedChunkState &expected_state) {
-        const auto filepath = testGetBloomFilePath(config.write_folder, test_case.tier_name, 0);
+                         const ExpectedChunkState &expected_state, uint16_t chunk_num) {
+        const auto filepath =
+            testGetBloomFilePath(config.write_folder, test_case.tier_name, chunk_num);
         Bloomfilter bloom(filepath, bloom_size); // TODO: verify this num_obj here, idk
                                                  // where it even writes out in the test
         assert(bloom.count() == expected_state.bloom_links.size());
         for (const auto &link : expected_state.bloom_links) {
+            // std::cout << "expected: " << link << std::endl;
             assert(bloom.contains(link));
         }
     }
 
     void verifyReadIndicesFile(const BucketChunkTestCase &test_case,
-                               const ExpectedChunkState &expected_state) {
+                               const ExpectedChunkState &expected_state, uint16_t chunk_num) {
         const auto filepath =
-            testGetReadIndicesFilePath(config.write_folder, test_case.tier_name, 0);
+            testGetReadIndicesFilePath(config.write_folder, test_case.tier_name, chunk_num);
 
         FILE *f = fopen(filepath.cstr(), "rb");
         if (f == nullptr) {

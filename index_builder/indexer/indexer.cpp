@@ -59,7 +59,9 @@ bool IndexChunkWriter::insert(const ParsedHTMLDataView &parsed_object, IndexedLi
     auto &entry = accumulated_data[curr_link];
 
     // Create StaticRankingData for this page and store into accumulated_data
+    const uint32_t preserved_incoming = entry.static_ranking.num_incoming_links;
     entry.static_ranking = std::move(link_info.data);
+    entry.static_ranking.num_incoming_links = preserved_incoming;
 
     // copy the title and description vectors - we cannot std::move because titlewords and
     // description are string views and disk queue viewer will be destructed thereby rendering the
@@ -75,22 +77,25 @@ bool IndexChunkWriter::insert(const ParsedHTMLDataView &parsed_object, IndexedLi
     }
 
     for (const auto &link : parsed_object.links) {
-        addAnchorText(link, link_info.link);
+        // NOTE: we force a full https:// view since we hash full links
+        addAnchorText(LinkCodec::read(link.URL.data(), link.URL.size()), link_info.link,
+                      link.anchorText);
     }
 
     return true;
 }
 
-bool IndexChunkWriter::addAnchorText(const LinkView &to, const Self::string_view &from) {
-    auto key = strHash(from, to.URL); // hash the concatenated string value
+bool IndexChunkWriter::addAnchorText(const Self::string &to_url, const Self::string &from_url,
+                                     const Self::vector<Self::string_view> &text) {
+    auto key = strHash(from_url, to_url); // hash the concatenated string value
     if (anchor_text_check.contains(key)) {
         return false;
     }
     anchor_text_check.insert(key);
     // NOTE: this should be the only time ICW modifies static_ranking
-    accumulated_data[to.URL].static_ranking.num_incoming_links++;
-    auto &anchors = accumulated_data[to.URL].anchor_phrases;
-    auto anchor_phrase = joinWithNull(to.anchorText);
+    accumulated_data[to_url].static_ranking.num_incoming_links++;
+    auto &anchors = accumulated_data[to_url].anchor_phrases;
+    auto anchor_phrase = joinWithNull(text);
     anchors[anchor_phrase]++;
     return true;
 }

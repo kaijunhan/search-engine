@@ -2,12 +2,12 @@
 
 set -e
 
-# DIR_PATH="storage/working"
-DIR_PATH="/mnt/data1/subdata"
+DIR_PATH="storage/working"
+# DIR_PATH="/mnt/data1/subdata"
 READ_PATH="$DIR_PATH/crawler"
 WRITE_PATH="$DIR_PATH/index"
-LINKS_PER_CHUNK=100
-NUM_CHUNKS=15
+LINKS_PER_CHUNK=1000
+NUM_CHUNKS=100
 
 FORCE_DELETE=0
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

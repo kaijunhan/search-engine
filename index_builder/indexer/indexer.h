@@ -35,7 +35,8 @@ class IndexChunkWriter {
      * Add this anchor text if from->to is not seen before
      * Does not guarantee it appears in index, it only appears if the corresponding link is indexed
      */
-    bool addAnchorText(const LinkView &to_url, const Self::string_view &from_url);
+    bool addAnchorText(const Self::string &to_url, const Self::string &from_url,
+                       const Self::vector<Self::string_view> &text);
 
     /**
      * MODIFIES: disk

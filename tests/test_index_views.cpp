@@ -250,7 +250,7 @@ TEST(test_anchorview_basic) {
     to.URL = Self::string_view(doc.url.data(), doc.url.size());
     Self::string w = "anchor";
     to.anchorText.pushBack(Self::string_view(w.data(), w.size()));
-    writer.addAnchorText(to, "https://src.com/");
+    writer.addAnchorText(to.URL, "https://src.com/", to.anchorText);
 
     auto dir = makeTestDir("anchorview_basic");
     writer.write(dir);
@@ -293,7 +293,7 @@ TEST(test_anchorview_isr_returns_anchor_type) {
     for (int i = 0; i < 4; ++i) {
         char src[64];
         snprintf(src, sizeof(src), "https://s%d.com/", i);
-        writer.addAnchorText(to, src);
+        writer.addAnchorText(to.URL, src, to.anchorText);
     }
 
     auto dir = makeTestDir("anchorview_type");
@@ -385,7 +385,7 @@ TEST(test_anchor_wrapper_polymorphism) {
     to.URL = Self::string_view(doc.url.data(), doc.url.size());
     Self::string w = "z";
     to.anchorText.pushBack(Self::string_view(w.data(), w.size()));
-    writer.addAnchorText(to, "https://s.com/");
+    writer.addAnchorText(to.URL, "https://s.com/", to.anchorText);
 
     auto dir = makeTestDir("poly_anchor");
     writer.write(dir);
