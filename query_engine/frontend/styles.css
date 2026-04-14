@@ -31,7 +31,7 @@ body {
 }
 
 .search-shell {
-	width: min(860px, 100%);
+	width: min(980px, 100%);
 	padding: 0;
 	background: var(--panel);
 	text-align: center;
@@ -134,9 +134,12 @@ button:disabled {
 #results {
 	margin: 24px 0 0;
 	text-align: left;
+}
+
+#results:not(:empty) {
 	border: 1px solid var(--line);
 	border-radius: 8px;
-	padding: 16px 20px;
+	padding: 16px 28px;
 }
 
 .match-info {
