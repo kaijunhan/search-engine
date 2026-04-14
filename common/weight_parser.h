@@ -38,3 +38,54 @@ public:
         fclose(weight_file);
     }
 };
+
+class BannedWordsParser
+{
+public:
+    Self::HashSet<uint64_t> banned_words;
+
+    BannedWordsParser(Self::string &&banned_words_path) : banned_words(
+            [](const uint64_t a, const uint64_t b) { return a == b; },
+            [](const uint64_t key) { return key; }, 411*1.5)
+    {
+        FILE *banned_words_file = fopen(banned_words_path.cstr(), "r");
+
+        if (!banned_words_file)
+        {
+            throw std::runtime_error(("Unable to open banned words file: " + banned_words_path).cstr());
+        }
+
+        char buf[100] = {0};
+
+
+
+        while (fgets(buf, sizeof(buf), banned_words_file) != nullptr)
+        {
+            
+            Self::string line(buf);
+            size_t word_end = line.find(' ');
+            Self::string word1 = line.substr(0, word_end);
+
+            if (word_end == Self::string::npos) {
+                banned_words.insert(strHash(word1));
+                memset(buf, 0, sizeof(buf));
+                continue;
+            }
+
+            Self::string word2 = line.substr(word_end + 1, line.size() - word_end - 2);
+
+            auto combine = strHash(word1);
+            hash_combine(combine, strHash(word2));
+
+            banned_words.insert(combine);
+
+            // Zero out buffer to get rid of residual values
+            memset(buf, 0, sizeof(buf));
+            
+        }
+
+        fclose(banned_words_file);
+    }
+
+
+};
