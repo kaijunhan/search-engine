@@ -114,10 +114,13 @@ IndexedLink createIndexedLink(const ParsedHTMLDataView &view) {
             StaticRankingData{
                 .packed = view.data.data->packed,
                 .desc_length = static_cast<uint8_t>(view.description.size()),
-                .title_length = static_cast<uint8_t>(title_words),
+                .title_length = 0,
                 .num_incoming_links = 0,
-                .num_outgoing_links = static_cast<uint16_t>(view.links.size()),
-                .num_header_tags = static_cast<uint16_t>(std::min(view.num_header_tags, 65535u)),
+                .link_density = (view.links.size() == 0
+                                     ? static_cast<uint16_t>(0)
+                                     : static_cast<uint16_t>(
+                                           body_words / static_cast<uint16_t>(view.links.size()))),
+                .num_header_tags = static_cast<uint16_t>(std::min(static_cast<uint16_t>(view.num_header_tags), MAX_NUM_HEADER_TAGS)),
                 .original_to_gzip_ratio = 0, // computed below
                 .words_to_HTML_ratio =
                     static_cast<float>(total_words / static_cast<double>(view.html_len)),
@@ -132,6 +135,10 @@ IndexedLink createIndexedLink(const ParsedHTMLDataView &view) {
     thread_local GzipSignal gzip;
     gzip.reset();
     size_t words_original_size = 0;
+
+    for (auto &w : view.titleWords) {
+        link.data.title_length += w.size();
+    }
     const char space = ' ';
 
     Self::HashTable<uint64_t, float> two_shingles_map(

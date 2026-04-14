@@ -32,8 +32,13 @@ constexpr auto MAX_URL_LENGTH_ALLOWED = std::numeric_limits<uint8_t>::max() - 28
 // Note: We should probably only index links that aren't nested too deep in the web server's
 // directory
 constexpr auto MAX_NESTING_ALLOWED = 10;
-constexpr float MAX_TWO_SHINGLE_SCORE = 5;
-constexpr float MAX_THREE_SHINGLE_SCORE = 5;
+constexpr float IDEAL_NUM_INCOMING_LINKS = 400;
+constexpr uint16_t IDEAL_LINK_DENSITY = 100;
+constexpr uint16_t IDEAL_TITLE_LENGTH = 50;
+constexpr float MAX_TWO_SHINGLE_SCORE = 10;
+constexpr float MAX_THREE_SHINGLE_SCORE = 10;
+constexpr uint16_t MAX_NUM_HEADER_TAGS = 150;
+const uint8_t IDEAL_DESC_LENGTH = 120;
 
 enum class LinkTierList : int { S_tier = 0, A_tier, B_tier, C_tier, D_tier, Valid_Count, Discard };
 

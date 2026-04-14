@@ -108,10 +108,10 @@ struct PostCrawlData {
 struct alignas(4) StaticRankingData {
     PackedData packed;
     uint8_t desc_length;
-    uint8_t title_length;
+    uint16_t title_length;
     // 1B padding here typically
     uint32_t num_incoming_links;
-    uint16_t num_outgoing_links;
+    uint16_t link_density;
     uint16_t num_header_tags;     // header (h1-6) imply better structure
     float original_to_gzip_ratio; // higher -> more compression -> more spam
     float words_to_HTML_ratio;    // higher means more info
@@ -140,10 +140,11 @@ struct alignas(4) StaticRankingData {
     uint8_t encodingSize() const { return sizeof(StaticRankingData); }
 
     float score() const {
-        return calc_static_ranking_score(
-            packed.dist_from_seed(), packed.has_robots_file(), packed.has_sitemap_file(),
-            words_to_HTML_ratio, num_incoming_links, num_outgoing_links, two_shingle_score,
-            three_shingle_score, title_length, desc_length, original_to_gzip_ratio);
+        return calc_static_ranking_score(packed.dist_from_seed(), packed.has_robots_file(),
+                                         packed.has_sitemap_file(), words_to_HTML_ratio,
+                                         num_incoming_links, link_density, two_shingle_score,
+                                         three_shingle_score, title_length, desc_length,
+                                         original_to_gzip_ratio);
     }
 
     friend std::ostream &operator<<(std::ostream &os, const StaticRankingData &p) {
@@ -154,7 +155,7 @@ struct alignas(4) StaticRankingData {
            << "  desc_length=" << static_cast<int>(p.desc_length) << "\n"
            << "  title_length=" << static_cast<int>(p.title_length) << "\n"
            << "  num_incoming_links=" << p.num_incoming_links << "\n"
-           << "  num_outgoing_links=" << p.num_outgoing_links << "\n"
+           << "  link_density=" << p.link_density << "\n"
            << "  num_header_tags=" << p.num_header_tags << "\n"
            << "  original_to_gzip_ratio=" << p.original_to_gzip_ratio << "\n"
            << "  words_to_HTML_ratio=" << p.words_to_HTML_ratio << "\n"

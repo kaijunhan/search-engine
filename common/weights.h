@@ -26,16 +26,21 @@ const float INDEXED_SEEDLIST_WEIGHT = weight_parser.weights["INDEXED_SEEDLIST_WE
 const float HTML_WORDS_WEIGHT = weight_parser.weights["HTML_WORDS_WEIGHT"];
 const float UNIQUE_TOTAL_WEIGHT = weight_parser.weights["UNIQUE_TOTAL_WEIGHT"];
 const float NUM_INCOMING_WEIGHT = weight_parser.weights["NUM_INCOMING_WEIGHT"];
-const float NUM_OUTGOING_WEIGHT = weight_parser.weights["NUM_OUTGOING_WEIGHT"];
+const float LINK_DENSITY_WEIGHT = weight_parser.weights["LINK_DENSITY_WEIGHT"];
 const float TITLE_LENGTH_WEIGHT = weight_parser.weights["TITLE_LENGTH_WEIGHT"];
 const float DESC_TAG_WEIGHT = weight_parser.weights["DESC_TAG_WEIGHT"];
 const float TWO_SHINGLE_WEIGHT = weight_parser.weights["TWO_SHINGLE_WEIGHT"];
 const float THREE_SHINGLE_WEIGHT = weight_parser.weights["THREE_SHINGLE_WEIGHT"];
 const float GZIP_RATIO_WEIGHT = weight_parser.weights["GZIP_RATIO_WEIGHT"];
+const float NUM_HEADER_WEIGHT = weight_parser.weights["NUM_HEADER_WEIGHT"];
 
 // shared
 const float ROBOTS_WEIGHT = weight_parser.weights["ROBOTS_WEIGHT"];
 const float SITEMAP_WEIGHT = weight_parser.weights["SITEMAP_WEIGHT"];
+
+const float LINKDATA_WEIGHT = weight_parser.weights["LINKDATA_WEIGHT"];
+const float STATIC_DATA_WEIGHT = weight_parser.weights["STATIC_DATA_WEIGHT"];
+
 
 // weights for BM25 scoring
 const float k = weight_parser.weights["k"];
