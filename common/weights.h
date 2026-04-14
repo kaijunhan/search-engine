@@ -1,10 +1,14 @@
 #pragma once
-#include "weight_parser.h"
+#include "file_parser.h"
 #include <cstdlib>
 
 inline const char *banned_env_path = std::getenv("BANNED_WORDS_PATH");
 inline const char * banned_words = banned_env_path ? banned_env_path : "../storage/banned_words";
-inline BannedWordsParser banned_words_parser(banned_words);
+
+inline const char *restricted_env_path = std::getenv("RESTRICTED_WORDS_PATH");
+inline const char * restricted_words = restricted_env_path ? restricted_env_path : "../storage/restricted_words";
+
+inline BannedWordsParser banned_words_parser(banned_words, restricted_words);
 
 // Weights for static scoring:
 inline const char *weights_env_path = std::getenv("WEIGHTS_PATH");

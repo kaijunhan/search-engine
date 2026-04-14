@@ -6,6 +6,7 @@ storage/*
 !storage/hosts*.txt
 !storage/banned.txt
 !storage/banned_words
+!storage/restricted_words
 !storage/weights
 !storage/test/
 storage/test/index
