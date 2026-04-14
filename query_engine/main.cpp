@@ -29,7 +29,7 @@ static Self::vector<Self::string> parse_shard_endpoints_file(const Self::string 
 
     FILE *f = fopen(filepath.cstr(), "r");
     if (!f) {
-        SPDLOG_ERROR("[main] failed to open hosts file: {}", filepath.cstr());
+        SPDLOG_ERROR("[main] failed to open shards file: {}", filepath.cstr());
         return endpoints;
     }
 
@@ -70,7 +70,7 @@ int main(int argc, char **argv) {
     options.add_options()
     ("h,help", "Print help")
     ("p,port", "Port to listen on", cxxopts::value<int>())
-    ("s,shards", "File containing hosts",cxxopts::value<std::string>()->default_value(""))
+    ("s,shards", "File containing shard endpoints (one host:port per line)",cxxopts::value<std::string>()->default_value(""))
     ("i,indexlocation", "Index Location", cxxopts::value<std::string>());
 
     auto result = options.parse(argc, argv);
