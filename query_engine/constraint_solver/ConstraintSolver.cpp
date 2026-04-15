@@ -1,7 +1,5 @@
 #include "ConstraintSolver.h"
 
-static bool docEqual(DocumentNumber a, DocumentNumber b) { return a == b; }
-
 uint64_t docHash(DocumentNumber a) {
     a = (a ^ 61) ^ (a >> 16);
     a = a + (a << 3);
@@ -58,7 +56,7 @@ ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string
       index_view(Self::SharedPtr<IndexChunkView>::make(chunk_path)),
       ast(QueryCompiler::compileAST(query)), local_match_count(0), time(0), doc_id(0), start_pos(0),
       stop_pos(0), valid(false), match_type(MatchType::BODY), anchor_start_pos(0), anchor_stop_pos(0),
-      found_docs(Self::UniquePtr<Self::HashSet<DocumentNumber>>::make(docEqual, docHash, 10000)) {
+      found_docs(Self::UniquePtr<Self::HashSet<DocumentNumber>>::make(basicEqual<DocumentNumber>, docHash, 10000)) {
 
     auto start = std::chrono::high_resolution_clock::now();
 

@@ -19,6 +19,10 @@ void hash_combine(uint64_t &seed, uint64_t value);
 bool CompareEqual(const char *word1, const char *word2);
 bool CompareEqual(const Self::string &word1, const Self::string &word2);
 
+template<typename T>
+static bool basicEqual(const T a, const T b) { return a == b; }
+static uint64_t echoHash(const uint64_t a) { return a; }
+
 // Build a HashTable of strings and numbers of occurrences, given a vector
 // of strings representing the words.  You may assume the vector and the
 // strings will not be changed during the lifetime of the Hash.
