@@ -652,7 +652,7 @@ TEST(test_doc_end_isr_uniform_lengths) {
         RegularDocEndISR isr2(buf.data(), buf.size());
         // doc 400's end position
         WordPosition target_end = DOC_LEN + 400 * (DOC_LEN + 1);
-        WordPosition target_start = target_end - DOC_LEN + 1; // first body word
+        WordPosition target_start = target_end - DOC_LEN;
         WordPosition probe = (target_start + target_end) / 2;
 
         auto *v = isr2.seek(probe);
