@@ -85,11 +85,13 @@ class LinksView {
     IndexedLinkView getUrl(uint32_t index) const;
 
     TitleAndDesc getTitleAndDescription(uint32_t index) const;
+    uint64_t getTitleHash(uint32_t index) const;
     ~LinksView();
 
   private:
     char *file_start; // we keep file_start ptr and not link start since offsets are from
                       // the start of the file
+    const char* file_end;
     uint32_t num_links;
     const LinkRange *offsets;
 

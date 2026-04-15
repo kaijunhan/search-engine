@@ -1,4 +1,5 @@
 #include "index_views.h"
+#include "StringLib.h"
 #include "indexer.h"
 #include "leaf_ISR.h"
 #include "smart_ptr.h"
@@ -86,6 +87,7 @@ LinksView::LinksView(const Self::string &filepath) {
         *reinterpret_cast<const uint32_t *>(file_start + sizeof(IndexChunkWriter::MAGIC_NUM));
     offsets = reinterpret_cast<const LinkRange *>(file_start + sizeof(IndexChunkWriter::MAGIC_NUM) +
                                                   sizeof(uint32_t));
+    file_end = file_start + filesize;
 }
 
 LinksView::~LinksView() { munmap(reinterpret_cast<void *>(file_start), filesize); }
@@ -135,6 +137,21 @@ LinksView::TitleAndDesc LinksView::getTitleAndDescription(uint32_t index) const 
         (index + 1 < num_links) ? file_start + offsets[index + 1].start : file_start + filesize;
     assert(curr_offset <= expected_end);
     return res;
+}
+
+uint64_t LinksView::getTitleHash(uint32_t index) const {
+    assert(0 <= index && index < num_links);
+    const auto *curr = file_start + offsets[index].end;
+    uint8_t num_title_words;
+    std::memcpy(&num_title_words, curr, sizeof(uint8_t));
+    curr += sizeof(uint8_t);
+    const char *title_start = curr;
+    for (uint8_t i = 0; i < num_title_words; ++i) {
+        uint8_t word_len;
+        std::memcpy(&word_len, curr, sizeof(uint8_t));
+        curr += sizeof(uint8_t) + word_len;
+    }
+    return strHash(Self::string_view(title_start, curr - title_start));
 }
 
 ///////////// AnchorView ////////////////////
