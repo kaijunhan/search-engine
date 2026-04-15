@@ -16,8 +16,8 @@
 
 namespace {
 
-constexpr int SHARD_CONNECT_TIMEOUT_MS = 1200;
-constexpr int SHARD_IO_TIMEOUT_MS = 2500;
+constexpr int SHARD_CONNECT_TIMEOUT_MS = 12000;
+constexpr int SHARD_IO_TIMEOUT_MS = 25000;
 
 } // namespace
 
@@ -267,12 +267,14 @@ void *shard_task_thread(void *arg) {
                 break;
             }
         }
-        if (!recv_ok || (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))) {
+        if (!recv_ok || (pfd.revents & (POLLERR | POLLNVAL))) {
             recv_ok = false;
             break;
         }
 
-        if (!(pfd.revents & POLLIN)) {
+        // With "Connection: close", POLLHUP can be reported together with POLLIN
+        // for the final bytes. Allow recv() to drain the socket and observe EOF.
+        if (!(pfd.revents & (POLLIN | POLLHUP))) {
             continue;
         }
 

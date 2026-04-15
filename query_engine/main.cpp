@@ -15,7 +15,6 @@
 using namespace std;
 using namespace Self;
 
-// curl -v "http://127.0.0.1:8080/search?q=cat+bird"
 
 Self::vector<Self::string> index_locations;
 Self::vector<Self::string> shard_endpoints;
@@ -198,13 +197,16 @@ int main(int argc, char **argv) {
         if (!read_request_line(talk_socket, request_line)) {
             SPDLOG_WARN("[handle_request] failed reading request line socket={}", talk_socket);
             close(talk_socket);
+            continue;
         }
         SPDLOG_INFO("[handle_request] request line='{}'", request_line.cstr());
 
         const auto first_space = request_line.find(" ");
         if (first_space == Self::string::npos) {
             SPDLOG_WARN("[handle_request] malformed request line");
+            send_http_error_response(talk_socket, 400, "Bad Request", "Malformed request line\n");
             close(talk_socket);
+            continue;
         }
 
         const auto action = request_line.substr(0, first_space);
@@ -221,7 +223,9 @@ int main(int argc, char **argv) {
 
         if (action != "GET" || !SafePath(path.cstr())) {
             SPDLOG_INFO("[handle_request] rejected request action/path");
+            send_http_error_response(talk_socket, 400, "Bad Request", "Unsupported method or path\n");
             close(talk_socket);
+            continue;
         }
 
         const auto query_items = parse_query_items(search_query);
@@ -230,6 +234,7 @@ int main(int argc, char **argv) {
             SPDLOG_INFO("[handle_request] GET request did not include 'q' parameter");
             send_http_error_response(talk_socket, 400, "Bad Request", "Missing q parameter\n");
             close(talk_socket);
+            continue;
         }
 
         auto query = maybe_query.value();
@@ -255,6 +260,7 @@ int main(int argc, char **argv) {
                 send_http_error_response(talk_socket, 502, "Bad Gateway",
                                         "No shard query responses available\n");
                 close(talk_socket);
+                continue;
             }
 
             const Self::string body = build_external_response_body(total_matches, merged, requested_k);
