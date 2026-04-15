@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap');
+@import url('https://cdn.openai.com/common/fonts/openai-sans/OpenAISans.css');
 
 :root {
 	--bg: #ffffff;
@@ -9,7 +9,7 @@
 	--line-focus: #8ab4f8;
 	--button-bg: #f8f9fa;
 	--button-hover: #f1f3f4;
-	--font: 'Söhne', ui-sans-serif, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+	--font: 'OpenAI Sans', ui-sans-serif, -apple-system, 'Helvetica Neue', Arial, sans-serif;
 }
 
 * {
