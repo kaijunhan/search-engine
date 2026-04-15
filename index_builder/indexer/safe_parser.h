@@ -261,6 +261,8 @@ inline Self::string safeCreate(const Self::string_view &sv, char end = '\0') {
 
 class SafeParser {
   public:
+        static constexpr uint8_t max_description_words = 50;
+
     bool valid;
     Self::vector<Self::string> title;
     Self::vector<Self::string> body;
@@ -287,7 +289,7 @@ class SafeParser {
 
         title.reserve(parsed_object.titleWords.size());
         body.reserve(parsed_object.words.size());
-        desc.reserve(parsed_object.description.size());
+        desc.reserve(max_description_words + 1);
 
         const auto safeIncr = [](auto &num, auto amount, auto max) {
             if (num <= max - amount) {
@@ -353,10 +355,14 @@ class SafeParser {
         }
 
         // parse description
-        for (const auto &w : parsed_object.description) {
+        const size_t desc_words_to_parse = parsed_object.description.size() > max_description_words
+                ? max_description_words
+                : parsed_object.description.size();
+        for (size_t i = 0; i < desc_words_to_parse; ++i) {
+            const auto &w = parsed_object.description[i];
             auto clean = safeCreate(w);
             if (clean.empty()) {
-                desc.pushBack("...");
+                desc.pushBack(".....");
                 continue;
             }
             auto decision = banned_words_parser.getDecision(clean);
@@ -374,6 +380,9 @@ class SafeParser {
                 break;
             }
             desc.pushBack(std::move(clean));
+        }
+        if (parsed_object.description.size() > max_description_words) {
+            desc.pushBack("...");
         }
 
         // push links + anchors
@@ -413,7 +422,9 @@ class SafeParser {
             .data =
                 StaticRankingData{
                     .packed = view.data.data->packed,
-                    .desc_length = static_cast<uint8_t>(view.description.size()),
+                    .desc_length = static_cast<uint8_t>(view.description.size() > max_description_words
+                            ? max_description_words
+                            : view.description.size()),
                     .title_length = 0,    // NOTE: computed below as num chars
                     .restricted_freq = 0, // NOTE: computed in constructor for safe creates
                     .num_incoming_links = 0,
