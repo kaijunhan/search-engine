@@ -38,6 +38,7 @@ class WordISR : public ISR {
   public:
     virtual const WordView *getCurrent() const override = 0;
     virtual const WordView *next() override = 0;
+    virtual const WordView *previous() = 0;
     virtual const WordView *seek(WordPosition num) override = 0;
     virtual const WordView *nearest(WordPosition num) = 0;
     virtual uint32_t getNumOccurrences() const = 0;
@@ -90,6 +91,17 @@ class WordISRBase : public WordISR {
         }
         PostType post = PostType::readUTF8(&next_post, posts_end);
         curr_view.pos += post.delta;
+        applyPost(curr_view, post);
+        return &curr_view;
+    }
+
+    const ViewType *previous() override {
+        if (!valid || next_post <= posts_start) {
+            valid = false;
+            return nullptr;
+        }
+        PostType post = PostType::read_prev_UTF8(&next_post, posts_start);
+        curr_view.pos -= post.delta;
         applyPost(curr_view, post);
         return &curr_view;
     }
