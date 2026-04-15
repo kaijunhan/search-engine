@@ -342,6 +342,7 @@ class SafeParser {
             case WordsParserDecision::Restricted: // restricted words not allowed in titles
                 return;
             case WordsParserDecision::StopWord: // stop words allowed in titles
+                known_eng_word++;
                 break;
             case WordsParserDecision::English: // incr if known eng word
                 known_eng_word++;
@@ -369,6 +370,7 @@ class SafeParser {
                 safeIncr(link.data.restricted_freq, 1, UINT16_MAX);
                 break;
             case WordsParserDecision::StopWord: // stop words not allowed in body
+                known_eng_word++;
                 continue;
             case WordsParserDecision::English: // incr if known eng word
                 known_eng_word++;
@@ -400,6 +402,7 @@ class SafeParser {
                 safeIncr(link.data.restricted_freq, 1, UINT16_MAX);
                 break;
             case WordsParserDecision::StopWord:
+                known_eng_word++;
                 break;
             case WordsParserDecision::English: // incr if known eng word
                 known_eng_word++;
