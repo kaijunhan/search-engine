@@ -1,5 +1,6 @@
 #include "index_threads.h"
 #include "Common.h"
+#include "StringLib.h"
 #include "checkpoint_manager.h"
 #include "circular_buffer.h"
 #include "config.h"
@@ -64,6 +65,13 @@ void *CheckpointManager::indexThread(void *arg) {
             if (entry.value().titleWords.size() + entry.value().words.size() <
                 min_number_words_in_html) {
                 continue;
+            }
+
+            // use a reference
+            auto &normalized = entry.value().data.link;
+            while (normalized.size() && normalized[normalized.size() - 1] == '/') {
+                // remove all trailing slashes
+                normalized = Self::string_view(normalized.data(), normalized.size() - 1);
             }
 
             const WriteResult result = cm.write(tid, entry.value());
