@@ -31,9 +31,8 @@ class IndexChunkWriter {
      * REQUIRES: parsed_object is valid
      * MODIFIES: <inverted_word_index> and <index_link>
      * EFFECT: stores HTML of a link into our index
-     * RETURNS: true if successfully inserted
      */
-    bool insert(SafeParser &&parsed_obj);
+    void insert(SafeParser &&parsed_obj);
 
     /**
      * Add this anchor text if from->to is not seen before

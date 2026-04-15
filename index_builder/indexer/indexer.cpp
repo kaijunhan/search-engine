@@ -31,7 +31,7 @@ IndexChunkWriter::IndexChunkWriter(uint32_t expected_num_links_per_chunk, uint32
 
 IndexChunkWriter::~IndexChunkWriter() {}
 
-bool IndexChunkWriter::insert(SafeParser &&parsed_obj) {
+void IndexChunkWriter::insert(SafeParser &&parsed_obj) {
     // we use 0-index for doc_num
     const DocumentNumber doc_num = static_cast<DocumentNumber>(indexed_links.size());
     auto &entry = accumulated_data[parsed_obj.link.link];
@@ -70,8 +70,6 @@ bool IndexChunkWriter::insert(SafeParser &&parsed_obj) {
     }
 
     indexed_links.pushBack(std::move(parsed_obj.link.link));
-
-    return true;
 }
 
 bool IndexChunkWriter::addAnchorText(const Self::string &to_url, const Self::string &from_url,

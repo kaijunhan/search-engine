@@ -48,20 +48,23 @@ valid(false), words(query.split(' ')), counts(words.size()), rarest_index(UINT64
     end = search_loc == MatchType::ANCHOR ? page->anchor_doc_end : page->doc_end;
 
     size_t rarest_count = UINT64_MAX;
-    valid = true;
 
     for (ssize_t i = 0; i < words.size(); ++i) {
         if (auto isr_result = dict->openISR(words[i].data())) {
             isrs.emplaceBack(std::move(isr_result));
-            isrs[i]->seek(page->doc_start); // Position ISR to start of doc
-
-            if (isrs[i]->getNumOccurrences() < rarest_count) {
-                rarest_count = isrs[i]->getNumOccurrences();
-                rarest_index = i;
+            if (!isrs[i]->seek(start) || isrs[i]->getStartLocation() >= end){
+                // This is necessary because a matching doc may not contain everything in title, anchor, etc
+                isrs[i] = Self::UniquePtr<WordISR>();
+            } else {
+                if (isrs[i]->getNumOccurrences() < rarest_count) {
+                    rarest_count = isrs[i]->getNumOccurrences();
+                    rarest_index = i;
+                    valid = true; // Valid = contains at least one word in document
+                }
             }
         } else {
-            valid = false;
-            break;
+            // Ensure isrs is same size as words, and makes indices align
+            isrs.emplaceBack(Self::UniquePtr<WordISR>());
         }
     }
 }
@@ -93,7 +96,7 @@ bool PageObject::SpanFinder::find_spans(){
                 continue;
             }
 
-            if (repositionISR(i)) {
+            if (isrs[i] && repositionISR(i)) {
                 WordPosition pos = isrs[i]->getStartLocation();
                 if (pos < prev) {
                     in_order = false;
@@ -136,17 +139,45 @@ bool PageObject::SpanFinder::find_spans(){
     return true;
 }
 
-// TODO: change to use next() and previous() instead of nearest() to make it more efficient 
-// will require created a previous() for WordISR
-// Currently functional but not optimal efficiency
 bool PageObject::SpanFinder::repositionISR(size_t idx){
-    if (isrs[idx]->nearest(isrs[rarest_index]->getStartLocation())) {
-        WordPosition pos = isrs[idx]->getStartLocation();
-        if (start <= pos && pos <= end) {
+    WordPosition rarest_pos = isrs[rarest_index]->getStartLocation();
+    if (isrs[idx]->getStartLocation() > end){
+        return false;
+    }
+    if (isrs[idx]->getStartLocation() >= rarest_pos){
+        return true;
+    }
+
+    WordPosition before_pos;
+    do {
+        before_pos = isrs[idx]->getStartLocation();
+    } while (isrs[idx]->next() && isrs[idx]->getStartLocation() < rarest_pos);
+    
+    if (isrs[idx]->getCurrent()){
+        WordPosition after_pos = isrs[idx]->getStartLocation();
+        // Instance after rarest is closer
+        if (after_pos - rarest_pos <= rarest_pos - before_pos && after_pos <= end){
             return true;
         }
+
+        // Instance before rarest is closer
+        isrs[idx]->previous();
+        assert(isrs[idx]->getCurrent() && isrs[idx]->getStartLocation() >= start);
+        return true;
     }
-    return false;
+
+    // ISR fell off the end, so we need move it back
+    isrs[idx]->seek(before_pos);
+    assert(isrs[idx]->getCurrent() && isrs[idx]->getStartLocation() >= start && isrs[idx]->getStartLocation() <= end);
+    return true;
+
+    // if (isrs[idx]->nearest(isrs[rarest_index]->getStartLocation())) {
+    //     WordPosition pos = isrs[idx]->getStartLocation();
+    //     if (start <= pos && pos <= end) {
+    //         return true;
+    //     }
+    // }
+    // return false;
 }
 
 PageObject::SpanCounts PageObject::SpanFinder::get_counts() const { return counts; }
@@ -241,7 +272,7 @@ uint32_t PageObject::calculate_span_score(const Self::string &query) const {
         // I set anchor_start_pos and anchor_stop_pos to both be 0 by default, so it is only safe to search anchor text if it is actually an anchor match
         SpanFinder anchor_spans(query, this, MatchType::ANCHOR);
         anchor_spans.find_spans();
-        uint32_t anchor_score = body_spans.get_counts().get_score();
+        uint32_t anchor_score = anchor_spans.get_counts().get_score();
     }
 
     return ANCHOR_SPAN_WEIGHT*anchor_score + TITLE_SPAN_WEIGHT*title_score + BODY_SPAN_WEIGHT*body_score + URL_SPAN_WEIGHT*url_score;

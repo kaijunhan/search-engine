@@ -20,7 +20,9 @@ LocalRankedResults execute_local_query(const Self::string &query) {
     constexpr size_t max_worker_threads = 8;
     constexpr size_t num_ranker_threads = 8;
 
-    request_state.ranker = Self::SharedPtr<QueryRanker>::make(query, num_ranker_threads);
+    // Second argument is the total number of chunks to be searched, not the number of threads to make
+    // It is used for the timer's completion condition
+    request_state.ranker = Self::SharedPtr<QueryRanker>::make(query, request_state.chunk_paths->size(), num_ranker_threads);
 
     const auto worker_count = std::min(max_worker_threads, index_locations.size());
     Self::vector<pthread_t> threads(worker_count);

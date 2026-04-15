@@ -54,6 +54,14 @@ struct Post {
     static Post readUTF8(const Utf8 **start, const Utf8 *end = nullptr) {
         return {static_cast<uint32_t>(ReadUtf8Integer(start, end))};
     }
+
+    static Post read_prev_UTF8(const Utf8 **start, const Utf8 *bound = nullptr) {
+        const Utf8* prev = PreviousUtf8(*start, bound);
+        const Utf8* tmp = prev;
+        uint32_t delta = static_cast<uint32_t>(ReadUtf8Integer(&tmp, *start));
+        *start = prev;
+        return {delta};
+    }
 };
 
 struct AnchorTextPost {
@@ -70,6 +78,20 @@ struct AnchorTextPost {
     static AnchorTextPost readUTF8(const Utf8 **start, const Utf8 *end = nullptr) {
         uint32_t delta = static_cast<uint32_t>(ReadUtf8Integer(start, end));
         uint8_t log_count = static_cast<uint8_t>(ReadUtf8Integer(start, end));
+        return {delta, log_count};
+    }
+
+    static AnchorTextPost read_prev_UTF8(const Utf8 **start, const Utf8 *bound = nullptr) {
+        const Utf8* log_byte = PreviousUtf8(*start, bound);
+        const Utf8* delta_byte = PreviousUtf8(log_byte, bound);
+
+        const Utf8* tmp1 = delta_byte;
+        uint32_t delta = static_cast<uint32_t>(ReadUtf8Integer(&tmp1, *start));
+
+        const Utf8* tmp2 = delta_byte;
+        uint8_t log_count = static_cast<uint8_t>(ReadUtf8Integer(&tmp2, *start));
+        
+        *start = delta_byte;
         return {delta, log_count};
     }
 };

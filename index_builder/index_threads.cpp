@@ -143,6 +143,8 @@ WriteResult CheckpointManager::write(uint8_t tid, const ParsedHTMLDataView &view
     SafeParser parser(view, min_number_words_in_html);
 
     if (!parser.valid) {
+        docs_rejected.fetch_add(1, std::memory_order_relaxed);
+        SPDLOG_DEBUG("[index_threads]: parser rejecting link [{}]",Self::string(link).cstr());
         return WriteResult::NoFlush;
     }
 
@@ -188,13 +190,7 @@ WriteResult CheckpointManager::write(uint8_t tid, const ParsedHTMLDataView &view
     shingle_cache.insert(view.min_shingles_hash);
 
     // index writer insert
-    auto success = index_writer.insert(std::move(parser));
-    if (!success) [[unlikely]] {
-        docs_rejected.fetch_add(1, std::memory_order_relaxed);
-        SPDLOG_DEBUG("[index_threads - IndexChunkWriter]: rejecting link [{}]",
-                     Self::string(link).cstr());
-        return WriteResult::NoFlush;
-    }
+    index_writer.insert(std::move(parser));
 
     chunk_writer.num_links_in_chunk++;
 

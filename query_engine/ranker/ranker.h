@@ -12,7 +12,7 @@
 #include <unistd.h>
 
 // NOTE: SET THIS MANUALLY (seconds)
-inline constexpr uint64_t TIMELIMIT = 3;
+inline constexpr uint64_t TIMELIMIT = 1;
 
 struct RankedDocument {
     Self::string_view url;
@@ -58,7 +58,7 @@ class QueryRanker {
     Self::priority_queue<Self::UniquePtr<RankedDocument>, CalculateScore> pq;
 
   public:
-    QueryRanker(const Self::string &query, size_t num_constraint_solver, uint16_t pool_size = 1,
+    QueryRanker(const Self::string &query, size_t num_chunks, uint16_t pool_size = 1,
                 uint16_t num_results = 100);
 
     /*
