@@ -38,7 +38,7 @@ DictionaryView::DictionaryView(const Self::string &filepath) {
 DictionaryView::~DictionaryView() { munmap(reinterpret_cast<void *>(buffer), filesize); }
 
 Self::UniquePtr<WordISR> DictionaryView::openISR(const char *token) const {
-    if (!inverted_index_blob) {
+    if (!inverted_index_blob || !inverted_index_blob->NumberOfBuckets) {
         return Self::UniquePtr<WordISR>();
     }
     const Self::GenericSerialTuple *tuple = inverted_index_blob->Find(token);
@@ -55,9 +55,9 @@ Self::UniquePtr<DocEndISR> DictionaryView::openDocEndISR() const {
         new RegularDocEndISR(end_doc_plv_start, header->doc_end_posting_list_bytes));
 }
 
-size_t DictionaryView::getNumTokens() { return header->num_tokens; }
+size_t DictionaryView::getNumTokens() const { return header->num_tokens; }
 
-size_t DictionaryView::getNumUniqueTokens() { return header->num_unique_tokens; }
+size_t DictionaryView::getNumUniqueTokens() const { return header->num_unique_tokens; }
 
 ///////////// LinksView ////////////////////
 LinksView::LinksView(const Self::string &filepath) {
@@ -165,7 +165,7 @@ AnchorView::AnchorView(const Self::string &filepath) {
 AnchorView::~AnchorView() { munmap(reinterpret_cast<void *>(buffer), filesize); }
 
 Self::UniquePtr<WordISR> AnchorView::openISR(const char *token) const {
-    if (!inverted_index_blob) {
+    if (!inverted_index_blob || !inverted_index_blob->NumberOfBuckets) {
         return Self::UniquePtr<WordISR>();
     }
     const Self::GenericSerialTuple *tuple = inverted_index_blob->Find(token);

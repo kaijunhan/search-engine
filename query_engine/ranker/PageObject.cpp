@@ -4,6 +4,150 @@
 #include "smart_ptr.h"
 #include <cmath>
 
+
+PageObject::SpanFinder::SpanFinder(const Self::string &query, const PageObject* page, MatchType search_loc):
+valid(false), words(query.split(' ')), counts(words.size()), rarest_index(UINT64_MAX), search_loc(search_loc){
+    if (words.empty() || words.size() == 1) {
+        return;
+    }
+
+    if (search_loc != MatchType::BODY){
+        char c;
+        switch (search_loc) {
+            case MatchType::ANCHOR: {
+                c = static_cast<char>(TokenType::AnchorText);
+                break;
+            }
+            case MatchType::TITLE: {
+                c = static_cast<char>(TokenType::Title);
+                break;
+            }
+            case MatchType::URL: {
+                c = static_cast<char>(TokenType::Url);
+                break;
+            }
+            default: {
+                c = '\0';
+                break;
+            }
+        }
+        for (Self::string& word : words){
+            word.pushBack(c);
+        }
+    }
+
+    isrs.reserve(words.size());
+
+    const DictionaryViewWrapper* dict;
+    if (search_loc == MatchType::ANCHOR){
+        dict = &page->index->getAnchorView();
+    } else {
+        dict = &page->index->getDictionaryView();
+    }
+    start = search_loc == MatchType::ANCHOR ? page->anchor_doc_start : page->doc_start;
+    end = search_loc == MatchType::ANCHOR ? page->anchor_doc_end : page->doc_end;
+
+    size_t rarest_count = UINT64_MAX;
+    valid = true;
+
+    for (ssize_t i = 0; i < words.size(); ++i) {
+        if (auto isr_result = dict->openISR(words[i].data())) {
+            isrs.emplaceBack(std::move(isr_result));
+            isrs[i]->seek(page->doc_start); // Position ISR to start of doc
+
+            if (isrs[i]->getNumOccurrences() < rarest_count) {
+                rarest_count = isrs[i]->getNumOccurrences();
+                rarest_index = i;
+            }
+        } else {
+            valid = false;
+        }
+    }
+}
+
+bool PageObject::SpanFinder::find_spans(){
+    if (!valid){
+        return false;
+    }
+
+    Self::UniquePtr<WordISR>& rarest = isrs[rarest_index];
+
+    do {
+        WordPosition rarest_loc = rarest->getStartLocation();
+        WordPosition furthest_in_span = rarest_loc; //position of first (position-wise) word in current span
+        WordPosition nearest_in_span = rarest_loc; //position of last (position-wise) word in current span
+
+        bool in_order = true;
+        bool exact = true;
+        size_t count = 0;
+
+        WordPosition prev = 0;
+        for (ssize_t i = 0; i < isrs.size(); ++i) {
+            if (i == rarest_index) {
+                if (rarest_loc < prev) {
+                    in_order = false;
+                }
+                prev = rarest_loc;
+                ++count;
+                continue;
+            }
+
+            if (repositionISR(i)) {
+                WordPosition pos = isrs[i]->getStartLocation();
+                if (pos < prev) {
+                    in_order = false;
+                }
+                if ((ssize_t)pos != (ssize_t)rarest_loc + i - rarest_index) {
+                    exact = false;
+                }
+                if (pos > furthest_in_span) {
+                    furthest_in_span = pos;
+                }
+                if (pos < nearest_in_span) {
+                    nearest_in_span = pos;
+                }
+                ++count;
+                prev = pos;
+            }
+        }
+
+        // We want to only look at spans containing at least 2 terms
+        if (count >= 2){
+            if (count <= MAX_SHORT){
+                ++counts.span_count_short;
+                counts.sum_distances_short += furthest_in_span - nearest_in_span;
+            } else {
+                ++counts.span_count_long;
+                counts.sum_distances_long += furthest_in_span - nearest_in_span;
+            }
+            if (exact) {
+                ++counts.span_count_exact;
+            }
+            if (in_order) {
+                ++counts.span_count_inorder;
+            }
+            if (static_cast<float>(furthest_in_span - start) <= MIN_NEAR_TOP*static_cast<float>(end - start)){
+                ++counts.span_count_neartop;
+            }
+        }
+    } while (rarest->next() && rarest->getStartLocation() <= end);
+
+    return true;
+}
+
+bool PageObject::SpanFinder::repositionISR(size_t idx){
+    if (isrs[idx]->nearest(isrs[rarest_index]->getStartLocation())) {
+        WordPosition pos = isrs[idx]->getStartLocation();
+        if (start <= pos && pos <= end) {
+            return true;
+        }
+    }
+    return false;
+}
+
+PageObject::SpanCounts PageObject::SpanFinder::get_counts() const { return counts; }
+
+
 long bin_search(const Self::vector<uint32_t> &container, uint32_t target, bool look_before) {
     long left = 0, right = container.size() - 1;
     long mid;
@@ -37,7 +181,7 @@ score(D, Q) = for each term q in Q:
 float PageObject::calculate_BM25_score(const Self::string &query) const {
     float score = 0.0f;
     Self::vector<Self::string> terms = query.split(' ');
-    DictionaryView dict = index->getDictionaryView();
+    const DictionaryView& dict = index->getDictionaryView();
 
     uint32_t total_num_docs = index->getLinksView().getNumUrls();
     float avgdl = dict.getNumUniqueTokens() / (float)total_num_docs;
@@ -64,241 +208,45 @@ float PageObject::calculate_BM25_score(const Self::string &query) const {
     return score;
 }
 
-// TODO: search title, body, url, and anchor, not just body
-// TODO: add in distance score
-uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
-    Self::vector<Self::string> words = query.split(' ');
-    if (words.empty()) {
-        return 0;
+/*
+Heuristics to use:
+1.) Number of exact phrases
+2.) Number of in-order (but not exact) matches
+3.) Distance score for: short (few words in query) and long (more words in query) spans
+4.) Number of spans near top of document
+
+Each of the above (independently) for spans in body vs title vs anchor text
+*/
+uint32_t PageObject::calculate_span_score(const Self::string &query) const {
+    SpanFinder body_spans(query, this, MatchType::BODY);
+    body_spans.find_spans();
+    uint32_t body_score = body_spans.get_counts().get_score();
+    
+    SpanFinder title_spans(query, this, MatchType::TITLE);
+    title_spans.find_spans();
+    uint32_t title_score = title_spans.get_counts().get_score();
+
+    // Uncomment if we ever add url tokens to the index
+    // SpanFinder url_spans(query, this, MatchType::URL);
+    // url_spans.find_spans();
+    // uint32_t url_score = url_spans.get_counts().get_score(query.size());
+    uint32_t url_score = 0;
+    
+    uint32_t anchor_score = 0;
+    if (match_type == MatchType::ANCHOR){
+        // I set anchor_start_pos and anchor_stop_pos to both be 0 by default, so it is only safe to search anchor text if it is actually an anchor match
+        SpanFinder anchor_spans(query, this, MatchType::ANCHOR);
+        anchor_spans.find_spans();
+        uint32_t anchor_score = body_spans.get_counts().get_score();
     }
 
-    Self::vector<Self::UniquePtr<WordISR>> isrs;
-    for (Self::string &word : words) {
-        if (auto isr_result = index->getDictionaryView().openISR(word.data())) {
-            isrs.pushBack(std::move(isr_result));
-        } else {
-            std::cerr << "Error: Unable to open isr for " << word
-                      << " during dynamic ranking (constraint solver failed)." << std::endl;
-            return 0;
-        }
-    }
-
-    ssize_t rarest_index = 0;
-    for (ssize_t i = 0; i < isrs.size(); ++i) {
-        // More rare
-        if (isrs[i]->getNumOccurrences() <= isrs[rarest_index]->getNumOccurrences()) {
-            // Actually on this document
-            if (isrs[i]->seek(doc_start) && isrs[i]->getStartLocation() <= doc_end) {
-                rarest_index = i;
-            } else {
-                std::cerr << "Error: Document is not really a match (constraint solver failed)."
-                          << std::endl;
-                return 0;
-            }
-        }
-    }
-    auto &rarest = isrs[rarest_index];
-
-    uint32_t span_count_exact = 0;
-    uint32_t span_count_inorder = 0;
-    uint32_t span_count_short = 0;
-    uint32_t span_count_long = 0;
-    uint32_t span_count_neartop = 0;
-
-    do {
-        WordPosition rarest_loc = rarest->getStartLocation();
-        WordPosition furthest_in_span = rarest_loc;
-
-        bool in_order = true;
-        bool exact = true;
-        size_t count = 1; // Includes rarest
-
-        WordPosition prev = 0;
-        for (ssize_t i = 0; i < isrs.size(); ++i) {
-            if (i == rarest_index) {
-                if (rarest_loc < prev) {
-                    in_order = false;
-                }
-                prev = rarest_loc;
-                continue;
-            }
-
-            if (isrs[i]->nearest(rarest_loc)) {
-                WordPosition pos = isrs[i]->getStartLocation();
-                if (doc_start <= pos && pos <= doc_end) {
-                    if (pos < prev) {
-                        in_order = false;
-                    }
-                    if ((ssize_t)pos != (ssize_t)rarest_loc + i - rarest_index) {
-                        exact = false;
-                    }
-                    if (pos > furthest_in_span) {
-                        furthest_in_span = pos;
-                    }
-                    ++count;
-                }
-                prev = pos;
-            }
-        }
-
-        if (count >= 2) {
-            if (count <= MAX_SHORT) {
-                ++span_count_short;
-            } else {
-                ++span_count_long;
-            }
-            if (exact) {
-                ++span_count_exact;
-            }
-            if (in_order) {
-                ++span_count_inorder;
-            }
-            if ((float)furthest_in_span <= MIN_NEAR_TOP * (float)(doc_end - doc_start)) {
-                ++span_count_neartop;
-            }
-        }
-    } while (rarest->next() && rarest->getStartLocation() <= doc_end);
-
-    return EXACT_WEIGHT * span_count_exact + INORDER_WEIGHT * span_count_inorder +
-           SHORT_WEIGHT * span_count_short + LONG_WEIGHT * span_count_long +
-           NEARTOP_WEIGHT * span_count_neartop;
+    return ANCHOR_SPAN_WEIGHT*anchor_score + TITLE_SPAN_WEIGHT*title_score + BODY_SPAN_WEIGHT*body_score + URL_SPAN_WEIGHT*url_score;
 }
-
-// uint32_t PageObject::calculate_dynamic_score(const Self::string &query) const {
-
-//     /*
-//     When calculating distance, it will be normalized off of the length of
-//     the page.
-//     So the upper bound for the distance metric is
-//     (num_non_rarest_words_in_doc - 1) * (doc_end - doc_start) because this would mean that all
-//     the words apart from the rarest word are the largest distance they can be
-//     from the rarest word.
-
-//     VERY OBVIOUSLY
-//     num_non_rarest_words_in_doc is the number of non-rarest words that are present in the doc
-//     This number can be calculated by checking how many vectors in occurrence_map are of size 0
-
-//     Heuristics to use:
-//     1.) Exact phrases
-//     2.) Number of spans near the top -> determined by whether we are in the top k% of the page,
-//     where k is a tuning parameter
-//     3.) Number of spans that are in order, BUT NOT EXACT PHRASES
-//     4.) use distance_score for spans that are not in order?
-//     5.) Factor of contribution based on whether
-//     title, body, or anchor text
-
-//     */
-
-//     // TODO: Add decoration for the title words, anchor text
-
-//     uint32_t num_exact_phrases = 0;
-//     uint32_t num_inorder_spans = 0;
-//     uint64_t distance_score = 0;
-
-//     Self::vector<Self::string> words = query.split(' ');
-//     Self::vector<Self::vector<WordPosition>> posting_lists(words.size(),
-//                                                            Self::vector<WordPosition>());
-//     uint64_t num_non_rarest_words_in_doc = words.size() - 1; // Subtract 1 for rarest word
-
-//     size_t rarest_index = UINT64_MAX;
-//     size_t rarest_count = UINT64_MAX;
-
-//     // Create representation of posting lists in the query
-//     for (size_t i = 0; i < words.size(); ++i) {
-
-//         auto isr_result = index->getDictionaryView().openISR(words[i].data());
-//         if (isr_result.has_value()) {
-
-//             WordISR word_isr = isr_result.value();
-//             const WordView *view = word_isr.seek(doc_start);
-//             while (view->getStartLocation() < doc_end) {
-//                 posting_lists[i].pushBack(view->getStartLocation());
-//                 view = word_isr.next();
-//             }
-
-//             if (0 < posting_lists[i].size() && posting_lists[i].size() < rarest_count) {
-//                 rarest_count = posting_lists[i].size();
-//                 rarest_index = i;
-//             }
-
-//         } else {
-//             num_non_rarest_words_in_doc--;
-//         }
-//     }
-
-//     uint32_t word_in_exact_phrase = 0;
-//     uint32_t word_in_order_match = 0;
-
-//     // Calculate distance for each span involving the rarest word
-//     for (size_t i = 0; i < posting_lists[rarest_index].size(); ++i) {
-//         word_in_exact_phrase = 0;
-//         word_in_order_match = 0;
-//         for (size_t j = 0; j < posting_lists.size(); ++j) {
-
-//             if (j == rarest_index || !posting_lists[j].size()) {
-//                 continue;
-//             }
-
-//             WordPosition target_word = posting_lists[rarest_index][i];
-//             WordPosition closest_word;
-//             long found_idx = bin_search(posting_lists[j], target_word, j < rarest_index);
-//             /*
-//             found_idx can be 3 values:
-//             Case 1: 0 <= found_idx < .size()
-//                 This means we were able to find a word in either exact/relative ordering
-//             Case 2: found_idx = -1
-//                 This means that we tried finding a word that was before the rarest word in
-//                 relative ordering but were unable to
-//             Case 3: found_idx = .size()
-//                 This means that we tried finding a word that was after the rarest word in
-//                 relative ordering but were unable to
-//             */
-
-//             if (0 <= found_idx && found_idx < posting_lists[j].size()) {
-
-//                 closest_word = posting_lists[j][found_idx];
-
-//                 if ((j < rarest_index && rarest_index - j == target_word - closest_word) ||
-//                     (j > rarest_index && j - rarest_index == closest_word - target_word)) {
-//                     word_in_exact_phrase++;
-//                 } else if ((j < rarest_index && closest_word < target_word) ||
-//                            (j > rarest_index && closest_word > target_word)) {
-//                     word_in_order_match++;
-//                 }
-//             } else {
-//                 closest_word = found_idx == -1 ? posting_lists[j][0] : posting_lists[j].back();
-//                 distance_score +=
-//                     std::max(closest_word, target_word) - std::min(closest_word, target_word);
-//             }
-//         }
-
-//         if (word_in_exact_phrase == num_non_rarest_words_in_doc) {
-//             num_exact_phrases++;
-//         } else if (word_in_order_match == num_non_rarest_words_in_doc) {
-//             num_inorder_spans++;
-//         }
-//     }
-
-//     // Calculate total dynamic score using distance
-//     /*
-//     dynamic_score will be calculated as follows:
-//     The base calculation will be the normalization of the distance_score.
-//     UPPER_BOUND will be the absolute greatest value that distance_score can be.
-
-//     Then once distance_score is normalized, it will be further penalized based on
-//     how many words in the query were matched to the document
-//     */
-//     uint64_t UPPER_BOUND = num_non_rarest_words_in_doc * (doc_end - doc_start);
-//     return (DISTANCE_SCORE_WEIGHT * ((UPPER_BOUND - distance_score) / (float)UPPER_BOUND) +
-//             EXACT_PHRASE_WEIGHT * num_exact_phrases + IN_ORDER_WEIGHT * num_inorder_spans) *
-//            ((num_non_rarest_words_in_doc + 1) / (float)words.size());
-// }
 
 uint32_t PageObject::calculate_static_score() const { return get_link_data().score(); }
 
 uint32_t PageObject::calculate_score(const Self::string &query) const {
-
-    return calculate_static_score() + calculate_dynamic_score(query);
+    return SPAN_WEIGHT*calculate_span_score(query) + (uint32_t)(BM25_WEIGHT*calculate_BM25_score(query)) + STATIC_SCORE_WEIGHT*calculate_static_score();
 }
 
 IndexedLinkView PageObject::get_link_data() const { return index->getLinksView().getUrl(doc_id); }

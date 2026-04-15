@@ -16,26 +16,26 @@ void ConstraintSolver::collectMatches(const MatchType mt) {
 
     Self::UniquePtr<ISR> isr;
     switch (match_type) {
-    case MatchType::ANCHOR: {
-        const AnchorView &dict = index_view->getAnchorView();
-        isr = ast->genISR(dict, static_cast<char>(TokenType::AnchorText));
-        break;
-    }
-    case MatchType::TITLE: {
-        const DictionaryView &dict = index_view->getDictionaryView();
-        isr = ast->genISR(dict, static_cast<char>(TokenType::Title));
-        break;
-    }
-    case MatchType::BODY: {
-        const DictionaryView &dict = index_view->getDictionaryView();
-        isr = ast->genISR(dict);
-        break;
-    }
-    case MatchType::URL: {
-        const DictionaryView &dict = index_view->getDictionaryView();
-        isr = ast->genISR(dict, static_cast<char>(TokenType::Url));
-        break;
-    }
+        case MatchType::ANCHOR: {
+            const AnchorView &dict = index_view->getAnchorView();
+            isr = ast->genISR(dict, static_cast<char>(TokenType::AnchorText));
+            break;
+        }
+        case MatchType::TITLE: {
+            const DictionaryView &dict = index_view->getDictionaryView();
+            isr = ast->genISR(dict, static_cast<char>(TokenType::Title));
+            break;
+        }
+        case MatchType::BODY: {
+            const DictionaryView &dict = index_view->getDictionaryView();
+            isr = ast->genISR(dict);
+            break;
+        }
+        case MatchType::URL: {
+            const DictionaryView &dict = index_view->getDictionaryView();
+            isr = ast->genISR(dict, static_cast<char>(TokenType::Url));
+            break;
+        }
     }
 
     if (!isr) {
@@ -57,7 +57,7 @@ ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string
     : ranker(ranker_in), root(UniquePtr<ISR>()), docEndISR(UniquePtr<DocEndISR>()),
       index_view(Self::SharedPtr<IndexChunkView>::make(chunk_path)),
       ast(QueryCompiler::compileAST(query)), local_match_count(0), time(0), doc_id(0), start_pos(0),
-      stop_pos(0), valid(false), match_type(MatchType::BODY),
+      stop_pos(0), valid(false), match_type(MatchType::BODY), anchor_start_pos(0), anchor_stop_pos(0),
       found_docs(Self::UniquePtr<Self::HashSet<DocumentNumber>>::make(docEqual, docHash, 10000)) {
 
     auto start = std::chrono::high_resolution_clock::now();
@@ -82,7 +82,7 @@ ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string
         return;
     }
 
-    // collectMatches(MatchType::ANCHOR); //TODO
+    collectMatches(MatchType::ANCHOR);
     collectMatches(MatchType::TITLE);
     // collectMatches(MatchType::URL); //Maybe TODO
     collectMatches(MatchType::BODY);
@@ -103,6 +103,8 @@ Self::UniquePtr<PageObject> ConstraintSolver::getNextDocument() {
         const DocumentNumber prev_id = doc_id;
         WordPosition prev_start = start_pos;
         WordPosition prev_end = stop_pos;
+        WordPosition anchor_prev_start = anchor_start_pos;
+        WordPosition anchor_prev_end = anchor_stop_pos;
 
         // Shift internal state to next document
         if (!root->seek(stop_pos + 1)) {
@@ -114,7 +116,7 @@ Self::UniquePtr<PageObject> ConstraintSolver::getNextDocument() {
         if (!found_docs->contains(prev_id)) {
             found_docs->insert(prev_id);
             return std::move(
-                UniquePtr<PageObject>::make(index_view, prev_id, prev_start, prev_end, match_type));
+                UniquePtr<PageObject>::make(index_view, prev_id, prev_start, prev_end, anchor_prev_start, anchor_prev_end, match_type));
         }
         // Otherwise, already found from anchor text, title, etc so we should skip it here
     }
@@ -129,9 +131,15 @@ void ConstraintSolver::setCurrentDocument() {
         valid = true;
         doc_id = docEndISR_anchor->getDocumentNumber();
 
-        // TODO fix the following (these should be bounds in dictionary, not anchor dictionary)
-        stop_pos = docEndISR_anchor->getStartLocation();
-        start_pos = docEndISR_anchor->getDocumentStart();
+        anchor_start_pos = docEndISR_anchor->getStartLocation();
+        anchor_stop_pos = docEndISR_anchor->getDocumentStart();
+
+        // Position enddoc ISR to correct position in regular dictionary so we can extra doc start/end pos
+        docEndISR->seek(
+            reinterpret_cast<AnchorDocEndISR*>(docEndISR_anchor.get())->getCurrent()->getCorrespondingDocEnd()
+        );
+        stop_pos = docEndISR->getStartLocation();
+        start_pos = docEndISR->getDocumentStart();
     } else {
         if (!root->getCurrent() || !docEndISR->seek(root->getStartLocation() + 1)) {
             valid = false;

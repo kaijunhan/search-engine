@@ -1188,6 +1188,91 @@ TEST(test_many_docs_many_anchors) {
     result.passed++;
 }
 
+TEST(test_words_map_to_correct_documents) {
+    // Insert N docs, each with a unique marker word and filler. Then verify each
+    // marker word's posting list points to exactly the doc that contains it,
+    // by checking the post position falls within that doc's boundary in the
+    // doc-end posting list.
+    constexpr int N = 1000;
+    IndexChunkWriter writer(N + 64, 0);
+
+    for (int i = 0; i < N; ++i) {
+        char url[64];
+        snprintf(url, sizeof(url), "https://d%d.com/", i);
+        char marker[32];
+        snprintf(marker, sizeof(marker), "marker%d", i);
+
+        // 19 filler + 1 unique marker = 20 body words
+        std::vector<const char *> body(19, "filler");
+        body.push_back(marker);
+
+        MockDoc doc(url, {"hello"}, body);
+        CHECK(insertDoc(writer, doc));
+    }
+
+    auto dir = makeTestDir("words_to_docs");
+    writer.write(dir);
+
+    DictionaryView dict(dir + "/" + IndexChunkWriter::dictionary_filename);
+
+    // Build doc boundary table: doc_end_pos[i] = absolute end position of doc i.
+    auto doc_end_isr = dict.openDocEndISR();
+    CHECK(doc_end_isr);
+
+    std::vector<WordPosition> doc_end_positions;
+    for (const DocEndView *v = doc_end_isr->seek(0); v; v = doc_end_isr->next()) {
+        doc_end_positions.push_back(v->pos);
+    }
+    CHECK_EQ(doc_end_positions.size(), static_cast<size_t>(N));
+
+    // For each marker, the posting list should contain exactly 1 post,
+    // and its absolute position should land within the boundaries of doc i.
+    for (int i = 0; i < N; ++i) {
+        char marker[32];
+        snprintf(marker, sizeof(marker), "marker%d", i);
+        auto isr = dict.openISR(marker);
+        CHECK(isr);
+
+        const WordView *first = isr->seek(0);
+        CHECK(first != nullptr);
+
+        // marker should appear exactly once
+        WordPosition pos = first->pos;
+        CHECK(isr->next() == nullptr);
+
+        // pos must fall within doc i's range:
+        //   (i == 0 ? 0 : doc_end_positions[i-1]) < pos <= doc_end_positions[i]
+        WordPosition lower = (i == 0) ? 0 : doc_end_positions[i - 1];
+        WordPosition upper = doc_end_positions[i];
+        if (!(pos > lower && pos <= upper)) {
+            std::cerr << "marker" << i << " at pos=" << pos << " doesn't fall in doc " << i
+                      << " range (" << lower << ", " << upper << "]\n";
+        }
+        CHECK(pos > lower && pos <= upper);
+    }
+
+    // filler should appear once per doc — N total — and each occurrence must
+    // also fall within its respective doc's boundary.
+    auto filler_isr = dict.openISR("filler");
+    CHECK(filler_isr);
+    int filler_count = 0;
+    int doc_idx = 0;
+    for (const WordView *v = filler_isr->seek(0); v; v = filler_isr->next()) {
+        WordPosition pos = v->pos;
+        // advance doc_idx until we find the doc this filler belongs to
+        while (doc_idx < N && pos > doc_end_positions[doc_idx]) {
+            ++doc_idx;
+        }
+        CHECK(doc_idx < N);
+        WordPosition lower = (doc_idx == 0) ? 0 : doc_end_positions[doc_idx - 1];
+        CHECK(pos > lower && pos <= doc_end_positions[doc_idx]);
+        ++filler_count;
+    }
+    CHECK_EQ(filler_count, 19 * N);
+
+    result.passed++;
+}
+
 int main() {
     TestResult total;
     for (auto &t : tests()) {

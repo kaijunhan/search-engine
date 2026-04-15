@@ -375,6 +375,21 @@ class Test {
                                    toStdString(word));
                 }
 
+                /*
+                    for each word in parsed obj body
+                        find the corresponding url from the hash blob find the doc end
+
+                    auto findURL = [&](uint32_t pos) {
+                        for (size_t j = 0; j < expected_state.regular_doc_end_positions.size();
+                             ++j) {
+                            if (pos <= expected_state.regular_doc_end_positions[j]) {
+                                return expected_state.indexed_links[j];
+                            }
+                        }
+                        return Self::string("can't find pos");
+                    };
+                */
+
                 // then doc ends
                 regular_doc_end_positions.pushBack(num_tokens++);
 

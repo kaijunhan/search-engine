@@ -31,8 +31,8 @@ class DictionaryView : public DictionaryViewWrapper {
     // For the functions below: Used when determining the quality of a match between a query and a
     // document, we want to take into account the number of occurrences of the query in the
     // document. Used to decide which of the words in a query are more rare/important
-    size_t getNumTokens();
-    size_t getNumUniqueTokens();
+    size_t getNumTokens() const;
+    size_t getNumUniqueTokens() const;
     ~DictionaryView() override;
 
   private:
