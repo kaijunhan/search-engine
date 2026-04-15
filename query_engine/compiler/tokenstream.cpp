@@ -84,11 +84,11 @@ void TokenStream::UpdateCurrentToken() {
             word.pushBack(input[position]);
             ++position;
         }
-        if (word == "NOT") {
+        if (word == "not") {
             current_token = new SpecialToken(TokenNOT);
-        } else if (word == "AND") {
+        } else if (word == "and") {
             current_token = new SpecialToken(TokenAND);
-        } else if (word == "OR") {
+        } else if (word == "or") {
             current_token = new SpecialToken(TokenOR);
         } else {
             current_token = new Word(word);
