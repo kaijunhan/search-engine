@@ -3,12 +3,23 @@
 #include "helpers.h"
 #include <algorithm>
 #include <arpa/inet.h>
+#include <cerrno>
+#include <chrono>
+#include <fcntl.h>
 #include <netdb.h>
+#include <poll.h>
 #include <spdlog/spdlog.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
 #include <utility>
+
+namespace {
+
+constexpr int SHARD_CONNECT_TIMEOUT_MS = 1200;
+constexpr int SHARD_IO_TIMEOUT_MS = 2500;
+
+} // namespace
 
 LocalRankedResults execute_local_query(const Self::string &query) {
     LocalRankedResults local;
@@ -131,7 +142,49 @@ void *shard_task_thread(void *arg) {
         if (sock < 0) {
             continue;
         }
-        if (connect(sock, node->ai_addr, node->ai_addrlen) == 0) {
+
+        const int flags = fcntl(sock, F_GETFL, 0);
+        if (flags < 0 || fcntl(sock, F_SETFL, flags | O_NONBLOCK) != 0) {
+            close(sock);
+            sock = -1;
+            continue;
+        }
+
+        int connect_rc = connect(sock, node->ai_addr, static_cast<socklen_t>(node->ai_addrlen));
+        if (connect_rc != 0 && errno == EINPROGRESS) {
+            pollfd pfd{};
+            pfd.fd = sock;
+            pfd.events = POLLOUT;
+
+            while (true) {
+                connect_rc = poll(&pfd, 1, SHARD_CONNECT_TIMEOUT_MS);
+                if (connect_rc > 0) {
+                    break;
+                }
+                if (connect_rc == 0 || errno != EINTR) {
+                    connect_rc = -1;
+                    break;
+                }
+            }
+
+            if (connect_rc > 0) {
+                if ((pfd.revents & POLLERR) || (pfd.revents & POLLHUP) ||
+                    (pfd.revents & POLLNVAL) || !(pfd.revents & POLLOUT)) {
+                    connect_rc = -1;
+                } else {
+                    int so_error = 0;
+                    socklen_t so_error_len = sizeof(so_error);
+                    if (getsockopt(sock, SOL_SOCKET, SO_ERROR, &so_error, &so_error_len) != 0 ||
+                        so_error != 0) {
+                        connect_rc = -1;
+                    } else {
+                        connect_rc = 0;
+                    }
+                }
+            }
+        }
+
+        if (connect_rc == 0) {
             break;
         }
         close(sock);
@@ -153,22 +206,95 @@ void *shard_task_thread(void *arg) {
     request += host;
     request += "\r\nConnection: close\r\n\r\n";
 
-    try {
-        sendall(sock, request);
-    } catch (...) {
+    size_t sent = 0;
+    bool send_ok = true;
+    while (sent < request.size()) {
+        pollfd pfd{};
+        pfd.fd = sock;
+        pfd.events = POLLOUT;
+
+        int rc = 0;
+        while (true) {
+            rc = poll(&pfd, 1, SHARD_IO_TIMEOUT_MS);
+            if (rc > 0) {
+                break;
+            }
+            if (rc == 0 || errno != EINTR) {
+                send_ok = false;
+                break;
+            }
+        }
+        if (!send_ok || (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) ||
+            !(pfd.revents & POLLOUT)) {
+            send_ok = false;
+            break;
+        }
+
+        const ssize_t n = send(sock, request.cstr() + sent, request.size() - sent, 0);
+        if (n > 0) {
+            sent += static_cast<size_t>(n);
+            continue;
+        }
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) {
+            continue;
+        }
+        send_ok = false;
+        break;
+    }
+
+    if (!send_ok) {
         SPDLOG_WARN("[coordinator] failed to send request to endpoint={}", task->endpoint.cstr());
         close(sock);
         return nullptr;
     }
 
     Self::string raw_response;
+    bool recv_ok = true;
     char buffer[4096];
     while (true) {
-        const ssize_t n = recv(sock, buffer, sizeof(buffer), 0);
-        if (n <= 0) {
+        pollfd pfd{};
+        pfd.fd = sock;
+        pfd.events = POLLIN;
+
+        int rc = 0;
+        while (true) {
+            rc = poll(&pfd, 1, SHARD_IO_TIMEOUT_MS);
+            if (rc > 0) {
+                break;
+            }
+            if (rc == 0 || errno != EINTR) {
+                recv_ok = false;
+                break;
+            }
+        }
+        if (!recv_ok || (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))) {
+            recv_ok = false;
             break;
         }
-        raw_response.append(buffer, static_cast<size_t>(n));
+
+        if (!(pfd.revents & POLLIN)) {
+            continue;
+        }
+
+        const ssize_t n = recv(sock, buffer, sizeof(buffer), 0);
+        if (n > 0) {
+            raw_response.append(buffer, static_cast<size_t>(n));
+            continue;
+        }
+        if (n == 0) {
+            break;
+        }
+        if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
+            continue;
+        }
+        recv_ok = false;
+        break;
+    }
+
+    if (!recv_ok) {
+        SPDLOG_WARN("[coordinator] shard recv timeout/failure endpoint={}", task->endpoint.cstr());
+        close(sock);
+        return nullptr;
     }
 
     close(sock);
