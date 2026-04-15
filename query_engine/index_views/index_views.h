@@ -85,7 +85,7 @@ class LinksView {
     IndexedLinkView getUrl(uint32_t index) const;
 
     TitleAndDesc getTitleAndDescription(uint32_t index) const;
-    uint64_t getTitleHash(uint32_t index) const;
+    uint64_t getSummaryHash(uint32_t index) const;
     ~LinksView();
 
   private:

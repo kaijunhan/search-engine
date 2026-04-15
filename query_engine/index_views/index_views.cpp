@@ -1,4 +1,5 @@
 #include "index_views.h"
+#include "Common.h"
 #include "StringLib.h"
 #include "indexer.h"
 #include "leaf_ISR.h"
@@ -139,9 +140,10 @@ LinksView::TitleAndDesc LinksView::getTitleAndDescription(uint32_t index) const 
     return res;
 }
 
-uint64_t LinksView::getTitleHash(uint32_t index) const {
+uint64_t LinksView::getSummaryHash(uint32_t index) const {
     assert(0 <= index && index < num_links);
     const auto *curr = file_start + offsets[index].end;
+    auto host = getUrl(index).getHostname();
     uint8_t num_title_words;
     std::memcpy(&num_title_words, curr, sizeof(uint8_t));
     curr += sizeof(uint8_t);
@@ -151,7 +153,9 @@ uint64_t LinksView::getTitleHash(uint32_t index) const {
         std::memcpy(&word_len, curr, sizeof(uint8_t));
         curr += sizeof(uint8_t) + word_len;
     }
-    return strHash(Self::string_view(title_start, curr - title_start));
+    uint64_t res = strHash(host);
+    hash_combine(res, strHash(Self::string_view(title_start, curr - title_start)));
+    return res;
 }
 
 ///////////// AnchorView ////////////////////
