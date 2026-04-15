@@ -289,3 +289,7 @@ IndexedLinkView PageObject::get_link_data() const { return index->getLinksView()
 LinksView::TitleAndDesc PageObject::get_title_and_description() const {
     return index->getLinksView().getTitleAndDescription(doc_id);
 }
+
+uint64_t PageObject::get_title_hash() const {
+    return index->getLinksView().getTitleHash(doc_id);
+}

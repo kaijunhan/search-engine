@@ -1,16 +1,16 @@
 <Constraint>      ::= <BaseConstraint> { <OrOp> <BaseConstraint> }
 
-<OrOp>            ::= 'OR' | '|' | '||'
+<OrOp>            ::= 'or' | '|' | '||'
 
 <BaseConstraint>  ::= <SimpleConstraint> { [ <AndOp> ] <SimpleConstraint> }
 
-<AndOp>           ::= 'AND' | '&' | '&&'
+<AndOp>           ::= 'and' | '&' | '&&'
 
 <SimpleConstraint> ::= <Phrase> | <NestedConstraint> |
                        <UnaryOp> <SimpleConstraint> |
                        <SearchWord>
 
-<UnaryOp>         ::= '+' | '-' | 'NOT'
+<UnaryOp>         ::= '+' | '-' | 'not'
 
 <Phrase>          ::= '"' { <SearchWord> } '"'
 

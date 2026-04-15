@@ -10,6 +10,7 @@
 #include <lock.h>
 #include <pthread.h>
 #include <unistd.h>
+#include <Common.h>
 
 // NOTE: SET THIS MANUALLY (seconds)
 inline constexpr uint64_t TIMELIMIT = 1;
@@ -56,6 +57,9 @@ class QueryRanker {
 
     // After dynamic score calculated, they are pushed to the priority queue
     Self::priority_queue<Self::UniquePtr<RankedDocument>, CalculateScore> pq;
+
+    // Needed to dedupe titles
+    Self::UniquePtr<Self::HashSet<uint64_t>> seen_title_hashes;
 
   public:
     QueryRanker(const Self::string &query, size_t num_chunks, uint16_t pool_size = 1,

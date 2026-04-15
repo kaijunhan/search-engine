@@ -1,6 +1,10 @@
 #include "ranker.h"
 #include "tokenstream.h"
 
+static uint64_t strHashSV(const Self::string_view& s) {
+    return strHash(s);
+}
+
 bool CalculateScore::operator()(const Self::UniquePtr<RankedDocument> &page1,
                                 const Self::UniquePtr<RankedDocument> &page2) {
 
@@ -19,12 +23,18 @@ void QueryRanker::populate() {
             return;
         }
 
-        ++num_currently_computing_score;
-
         Self::UniquePtr<PageObject> matched_page = std::move(buffer.pull());
-        guard.unlock();
+        if (seen_title_hashes->contains(matched_page->get_title_hash())){
+            // An equivalent page has already been ranked, so we should just ignore this one
+            // Continuing lets the matched_page fall out of scope without pushing onto the pq
+            continue;
+        }
+
+        ++num_currently_computing_score;
+        seen_title_hashes->insert(matched_page->get_title_hash());
 
         // Don't want to hold mutex while doing ranking calculations
+        guard.unlock();
         Self::UniquePtr<RankedDocument> result = Self::UniquePtr<RankedDocument>::make(
             matched_page->get_link_data().link, matched_page->calculate_score(flattened_query),
             std::move(matched_page));
@@ -55,7 +65,8 @@ void *populate_helper(void *arg) {
 QueryRanker::QueryRanker(const Self::string &query, size_t num_constraint_solvers,
                          uint16_t pool_size, uint16_t num_results)
     : is_dead(false), threads(pool_size), ranker_size(num_results),
-      num_constraint_solvers_working(num_constraint_solvers), num_currently_computing_score(0) {
+      num_constraint_solvers_working(num_constraint_solvers), num_currently_computing_score(0),
+      seen_title_hashes(Self::UniquePtr<Self::HashSet<uint64_t>>::make(basicEqual<uint64_t>, echoHash, 10000)) {
 
     TokenStream stream(query);
     Self::string token;
