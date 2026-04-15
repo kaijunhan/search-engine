@@ -10,7 +10,7 @@ constexpr double force_save_percentage =
     0.5; // chunk must be at least half full in order to force save
 constexpr auto bloom_fp_rate = 0.025;
 constexpr auto eng_word_ratio_threshold =
-    0.3; // at least 40% must be known words for us to index the page
+    0.5; // at least 50% must be known words for us to index the page
 
 struct IndexConfig {
     const uint32_t num_links_per_chunk;
