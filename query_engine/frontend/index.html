@@ -46,12 +46,10 @@
       return u.startsWith("http://") || u.startsWith("https://") ? u : "https://" + u;
     }
 
-    function displayUrl(u) { return u.replace(/^https?:\/\//, ""); }
-
-    function titleCase(s) { return s.replace(/\S+/g, w => w[0].toUpperCase() + w.slice(1)); }
-
-    function capitalizeSentenceStart(s) {
-      return s.replace(/(^\s*|[.!?]\s+)([a-z])/g, (_, prefix, letter) => prefix + letter.toUpperCase());
+    function displayUrl(u) {
+      if (u.startsWith("http://")) return u.substring(7);
+      if (u.startsWith("https://")) return u.substring(8);
+      return u;
     }
 
     function renderPage(page) {
@@ -74,13 +72,13 @@
         link.href = normalizeHref(item.url);
         link.target = "_blank";
         link.rel = "noopener noreferrer";
-        link.textContent = titleCase(item.title || displayUrl(item.url));
+        link.textContent = item.title || displayUrl(item.url);
         card.appendChild(link);
 
         if (item.description) {
           const d = document.createElement("p");
           d.className = "result-desc";
-          d.textContent = capitalizeSentenceStart(item.description);
+          d.textContent = item.description;
           card.appendChild(d);
         }
         c.appendChild(card);

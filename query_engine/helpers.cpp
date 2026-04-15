@@ -19,6 +19,75 @@
 
 static constexpr uint32_t INDEX_CHUNK_MAGIC = 0x0498EEC5;
 
+namespace {
+
+inline bool is_ascii_whitespace(char c) {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+}
+
+inline bool is_ascii_lower(char c) {
+    return c >= 'a' && c <= 'z';
+}
+
+inline char to_ascii_upper(char c) {
+    if (is_ascii_lower(c)) {
+        return static_cast<char>(c - 'a' + 'A');
+    }
+    return c;
+}
+
+Self::string title_case(const Self::string &input) {
+    Self::string out;
+    out.reserve(input.size());
+
+    bool in_word = false;
+    for (size_t i = 0; i < input.size(); ++i) {
+        const char ch = input[i];
+        if (is_ascii_whitespace(ch)) {
+            out.pushBack(ch);
+            in_word = false;
+            continue;
+        }
+
+        if (!in_word) {
+            out.pushBack(to_ascii_upper(ch));
+            in_word = true;
+        } else {
+            out.pushBack(ch);
+        }
+    }
+
+    return out;
+}
+
+Self::string capitalize_sentence(const Self::string &input) {
+    Self::string out;
+    out.reserve(input.size());
+
+    bool capitalize_next = true;
+    for (size_t i = 0; i < input.size(); ++i) {
+        const char ch = input[i];
+
+        if (capitalize_next && is_ascii_lower(ch)) {
+            out.pushBack(to_ascii_upper(ch));
+            capitalize_next = false;
+            continue;
+        }
+
+        out.pushBack(ch);
+
+        if (ch == '.' || ch == '!' || ch == '?') {
+            capitalize_next = true;
+        } else if (!is_ascii_whitespace(ch)) {
+            capitalize_next = false;
+        }
+    }
+
+    return out;
+}
+
+} // namespace
+
 bool read_request_line(int talk_socket, Self::string &request_line) {
     char ch = '\0';
     while (!(request_line.size() >= 2 && request_line[request_line.size() - 2] == '\r' &&
@@ -384,6 +453,10 @@ Self::string build_external_response_body(size_t total_matches,
     for (size_t rank = 0; rank < max_results; ++rank) {
         if (rank > 0)
             body += ",";
+        const Self::string formatted_title = title_case(results[rank].title);
+        const Self::string formatted_description =
+            capitalize_sentence(results[rank].description);
+
         body += "{\"url\":\"";
         // JSON-escape url, title, desc
         for (size_t i = 0; i < results[rank].url.size(); ++i) {
@@ -396,8 +469,8 @@ Self::string build_external_response_body(size_t total_matches,
                 body.pushBack(c);
         }
         body += "\",\"title\":\"";
-        for (size_t i = 0; i < results[rank].title.size(); ++i) {
-            char c = results[rank].title[i];
+        for (size_t i = 0; i < formatted_title.size(); ++i) {
+            char c = formatted_title[i];
             if (c == '"')
                 body += "\\\"";
             else if (c == '\\')
@@ -406,8 +479,8 @@ Self::string build_external_response_body(size_t total_matches,
                 body.pushBack(c);
         }
         body += "\",\"description\":\"";
-        for (size_t i = 0; i < results[rank].description.size(); ++i) {
-            char c = results[rank].description[i];
+        for (size_t i = 0; i < formatted_description.size(); ++i) {
+            char c = formatted_description[i];
             if (c == '"')
                 body += "\\\"";
             else if (c == '\\')
