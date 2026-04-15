@@ -2,10 +2,13 @@
 
 set -e
 
-# DISK_PATH="/storage/working"
-DISK_PATH="/mnt/data1/subdata"
-READ_PATH="$DISK_PATH/crawler"
-WRITE_PATH="$DISK_PATH/index"
+# CRAWLER_PARENT_PATH="/storage/working"
+# INDEX_PARENT_PATH="/storage/working"
+
+CRAWLER_PARENT_PATH="/mnt/data1/subdata"
+INDEX_PARENT_PATH=""
+READ_PATH="$CRAWLER_PARENT_PATH/crawler"
+WRITE_PATH="$INDEX_PARENT_PATH/index"
 
 read -p "Enter links per chunk [default: 100000]: " LINKS_PER_CHUNK
 LINKS_PER_CHUNK=${LINKS_PER_CHUNK:-100000}
@@ -75,4 +78,4 @@ if [ "$FORCE_DELETE" -eq 1 ]; then
     rm -rf "$WRITE_PATH"
 fi
 
-nohup bash -c './index -r "'"$READ_PATH"'" -w "'"$WRITE_PATH"'" -n "'"$LINKS_PER_CHUNK"'" -c "'"$NUM_CHUNKS"'" > "'"$DISK_PATH"'/index_output.txt" 2>&1 && bash "'"$SCRIPT_DIR"'/stat_all.sh" "'"$WRITE_PATH"'" >> "'"$DISK_PATH"'/index_output.txt"' &
+nohup bash -c './index -r "'"$READ_PATH"'" -w "'"$WRITE_PATH"'" -n "'"$LINKS_PER_CHUNK"'" -c "'"$NUM_CHUNKS"'" > "'"$INDEX_PARENT_PATH"'/index_output.txt" 2>&1 && bash "'"$SCRIPT_DIR"'/stat_all.sh" "'"$WRITE_PATH"'" >> "'"$INDEX_PARENT_PATH"'/index_output.txt"' &
