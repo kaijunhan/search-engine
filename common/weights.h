@@ -2,8 +2,8 @@
 #include "file_parser.h"
 #include <cstdlib>
 
-inline const char *banned_env_path = std::getenv("BANNED_WORDS_PATH");
-inline const char *banned_words = banned_env_path ? banned_env_path : "../storage/banned_words";
+inline const char *english_env_path = std::getenv("ENGLISH_WORDS_PATH");
+inline const char *banned_words = english_env_path ? english_env_path : "../storage/";
 
 inline const char *restricted_env_path = std::getenv("RESTRICTED_WORDS_PATH");
 inline const char *restricted_words =

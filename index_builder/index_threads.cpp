@@ -146,6 +146,7 @@ WriteResult CheckpointManager::write(uint8_t tid, const ParsedHTMLDataView &view
     auto &index_writer = chunk_writer.index;
     auto &writer_bloom = chunk_writer.curr_bloom;
     auto &tier_name = chunk_writer.tier_name;
+    auto &shingle_cache = chunk_writer.min_shingles_cache;
 
     // update checkpoint indices
     chunk_writer.checkpoint_indices[tid] = read_indices[tid];
@@ -160,6 +161,13 @@ WriteResult CheckpointManager::write(uint8_t tid, const ParsedHTMLDataView &view
 
     // not found in bloom -> so insert
     writer_bloom.insert(link);
+
+    // check shingle cache if known
+    if (shingle_cache.contains(view.min_shingles_hash)) {
+        return WriteResult::NoFlush; // alrdy a similar page added
+    }
+
+    shingle_cache.insert(view.min_shingles_hash);
 
     // index writer insert
     auto success = index_writer.insert(std::move(parser));

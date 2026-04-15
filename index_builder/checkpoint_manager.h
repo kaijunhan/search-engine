@@ -1,11 +1,14 @@
 #pragma once
 
 #include "BloomFilter.h"
+#include "HashTable.h"
 #include "StringLib.h"
 #include "config.h"
+#include "hashset.h"
 #include "index_config.h"
 #include "indexer/indexer.h"
 #include "lock.h"
+#include "lru_shingles.h"
 #include "parsed_html_data.h"
 #include "types.h"
 #include <arpa/inet.h>
@@ -52,6 +55,8 @@ struct alignas(L1CacheSize) ChunkWriters {
     Bloomfilter curr_bloom; // bloom filter for saving links indexed
     IndexChunkWriter index; // IndexChunkWriter for writing out to disk
     BucketIndexNums checkpoint_indices[num_disc_buckets]; // for crash restart
+
+    LRUShingleCache min_shingles_cache;
 
     ChunkWriters(uint32_t expected_num_links, uint32_t bloom_size, double bloom_fp_rate,
                  uint16_t curr_chunk, const Self::string &write_path, const Self::string &tier)
@@ -136,7 +141,6 @@ struct CheckpointManager {
     const IndexConfig &config;
 
     BucketIndexNums read_indices[num_disc_buckets]; // for crash restart
-
     Self::vector<ChunkWriters> writers;
 
     static inline const Self::string tier_folders[static_cast<int>(LinkTierList::Valid_Count)] = {
