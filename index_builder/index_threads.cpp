@@ -144,7 +144,7 @@ WriteResult CheckpointManager::write(uint8_t tid, const ParsedHTMLDataView &view
 
     if (!parser.valid) {
         docs_rejected.fetch_add(1, std::memory_order_relaxed);
-        SPDLOG_DEBUG("[index_threads]: parser rejecting link [{}]",Self::string(link).cstr());
+        SPDLOG_DEBUG("[index_threads]: parser rejecting link [{}]",parser.link.link.cstr());
         return WriteResult::NoFlush;
     }
 

@@ -26,7 +26,7 @@ constexpr BoolTable safe_word_char_table = [] {
     }
     // Punctuation whitelist
     for (unsigned char c : {'.', ',', '!', '?', '\'', '"', '-', '_', ':', ';', '(', ')', '[',
-                            ']', '/', '&', '@', '#',  '$', '%', '+', '=', '*', '<', '>'}) {
+                            ']', '/', '&', '@', '#',  '$', '%', '+', '=', '*', '<', '>', '|'}) {
         {
             t.data[c] = true;
         }
@@ -47,7 +47,7 @@ constexpr Uint8Table safe_word_lowercase_table = [] {
         t.data[c] = c;
     }
     for (unsigned char c : {'.', ',', '!', '?', '\'', '"', '-', '_', ':', ';', '(', ')', '[',
-                            ']', '/', '&', '@', '#',  '$', '%', '+', '=', '*', '<', '>'}) {
+                            ']', '/', '&', '@', '#',  '$', '%', '+', '=', '*', '<', '>', '|'}) {
         {
             t.data[c] = c;
         }
@@ -255,17 +255,103 @@ Safely parses a string for english words
 inline Self::string safeCreate(const Self::string_view &sv, char end = '\0') {
     safe_create_total.fetch_add(1, std::memory_order_relaxed);
     auto decoded = decodeHtmlEntities(sv);
-    if (decoded.empty() || decoded.size() > 64) {
+    if (decoded.empty() || decoded.size() > 70) {
+        safe_create_rejected.fetch_add(1, std::memory_order_relaxed);
+        SPDLOG_WARN("[safeCreate] reject: empty or too long (size={}) for input: '{}'",
+                    decoded.size(), std::string(sv.data(), sv.size()));
+        return Self::string();
+    }
+
+    Self::string normalized;
+    normalized.reserve(decoded.size());
+    for (size_t i = 0; i < decoded.size();) {
+        unsigned char b0 = static_cast<unsigned char>(decoded[i]);
+
+        // 3-byte UTF-8 sequences (0xE2 ...)
+        if (b0 == 0xE2 && i + 2 < decoded.size()) {
+            unsigned char b1 = static_cast<unsigned char>(decoded[i + 1]);
+            unsigned char b2 = static_cast<unsigned char>(decoded[i + 2]);
+            // U+2018, U+2019 (curly single quotes) '
+            if (b1 == 0x80 && (b2 == 0x98 || b2 == 0x99)) {
+                normalized.pushBack('\'');
+                i += 3;
+                continue;
+            }
+            // U+201C, U+201D (curly double quotes) "
+            if (b1 == 0x80 && (b2 == 0x9C || b2 == 0x9D)) {
+                normalized.pushBack('"');
+                i += 3;
+                continue;
+            }
+            // U+2013, U+2014 (en/em dash)
+            if (b1 == 0x80 && (b2 == 0x93 || b2 == 0x94)) {
+                normalized.pushBack('-');
+                i += 3;
+                continue;
+            }
+            // U+2026 (ellipsis)
+            if (b1 == 0x80 && b2 == 0xA6) {
+                normalized += "...";
+                i += 3;
+                continue;
+            }
+        }
+
+        // 2-byte UTF-8: U+00A0 (nbsp) → space
+        if (b0 == 0xC2 && i + 1 < decoded.size()) {
+            unsigned char b1 = static_cast<unsigned char>(decoded[i + 1]);
+            if (b1 == 0xA0) {
+                normalized.pushBack(' ');
+                i += 2;
+                continue;
+            }
+        }
+
+        normalized.pushBack(decoded[i]);
+        ++i;
+    }
+
+    if (normalized.empty()) {
+        safe_create_rejected.fetch_add(1, std::memory_order_relaxed);
+        return Self::string();
+    }
+
+    // trim trailing whitespace
+    while (!normalized.empty() && normalized[normalized.size() - 1] == ' ') {
+        normalized.popBack();
+    }
+
+    // attempt to save any spaces that are leaking into this word
+    uint32_t best_start = 0, best_len = 0;
+    uint32_t curr_start = 0, curr_len = 0;
+    for (uint32_t i = 0; i < normalized.size(); ++i) {
+        if (normalized[i] == ' ') {
+            if (curr_len > best_len) {
+                best_start = curr_start;
+                best_len = curr_len;
+            }
+            curr_start = i + 1;
+            curr_len = 0;
+        } else {
+            ++curr_len;
+        }
+    }
+    if (curr_len > best_len) {
+        best_start = curr_start;
+        best_len = curr_len;
+    }
+
+    if (best_len == 0) {
         safe_create_rejected.fetch_add(1, std::memory_order_relaxed);
         return Self::string();
     }
 
     Self::string out;
-    out.reserve(decoded.size() + (end == '\0' ? 0 : 1));
+    out.reserve(best_len + (end == '\0' ? 0 : 1));
 
     bool has_alphanum = false;
-    for (char c : decoded) {
-        unsigned char b = static_cast<unsigned char>(c);
+    for (size_t i = best_start; i < best_start + best_len; ++i) {
+        unsigned char b = static_cast<unsigned char>(normalized[i]);
         if (!safe_word_char_table[b]) {
             safe_create_rejected.fetch_add(1, std::memory_order_relaxed);
             return Self::string();
@@ -275,13 +361,12 @@ inline Self::string safeCreate(const Self::string_view &sv, char end = '\0') {
         out.pushBack(static_cast<char>(safe_word_lowercase_table[b]));
     }
 
-    if (!has_alphanum && decoded.size() > 3) {
+    if (!has_alphanum && out.size() > 3) {
         safe_create_rejected.fetch_add(1, std::memory_order_relaxed);
         return Self::string();
     }
-    if (end != '\0') {
+    if (end != '\0')
         out.pushBack(end);
-    }
     return out;
 }
 
@@ -332,6 +417,8 @@ class SafeParser {
         for (auto &w : parsed_object.titleWords) {
             auto clean = safeCreate(w);
             if (clean.empty()) { // no misparsed things
+                SPDLOG_WARN("[SafeParser] reject: title word misparsed or unsafe: '{}'",
+                            std::string(w.data(), w.size()));
                 return;
             }
             auto decision = words_filter.getDecision(clean);
@@ -340,8 +427,11 @@ class SafeParser {
                 unknown_eng_word++;
                 break;
             case WordsParserDecision::Restricted: // restricted words not allowed in titles
+                SPDLOG_WARN("[SafeParser] reject: restricted word in title: '{}'",
+                            std::string(clean.data(), clean.size()));
                 return;
             case WordsParserDecision::StopWord: // stop words allowed in titles
+                known_eng_word++;
                 break;
             case WordsParserDecision::English: // incr if known eng word
                 known_eng_word++;
@@ -367,8 +457,10 @@ class SafeParser {
                 break;
             case WordsParserDecision::Restricted:
                 safeIncr(link.data.restricted_freq, 1, UINT16_MAX);
+                known_eng_word++;
                 break;
             case WordsParserDecision::StopWord: // stop words not allowed in body
+                known_eng_word++;
                 continue;
             case WordsParserDecision::English: // incr if known eng word
                 known_eng_word++;
@@ -388,6 +480,9 @@ class SafeParser {
             const auto &w = parsed_object.description[i];
             auto clean = safeCreate(w);
             if (clean.empty()) {
+                SPDLOG_WARN(
+                    "[SafeParser] reject: description word misparsed or unsafe: '{}' (index={})",
+                    std::string(w.data(), w.size()), i);
                 desc.pushBack(".....");
                 continue;
             }
@@ -397,10 +492,12 @@ class SafeParser {
                 unknown_eng_word++;
                 break;
             case WordsParserDecision::Restricted:
+                SPDLOG_WARN("[SafeParser] restricted word in description: '{}' (index={})",
+                            std::string(clean.data(), clean.size()), i);
                 safeIncr(link.data.restricted_freq, 1, UINT16_MAX);
-                break;
+                [[fallthrough]];
             case WordsParserDecision::StopWord:
-                break;
+                [[fallthrough]];
             case WordsParserDecision::English: // incr if known eng word
                 known_eng_word++;
                 break;
@@ -412,28 +509,56 @@ class SafeParser {
         }
 
         // push links + anchors
-        for (const auto &link : parsed_object.links) {
+        for (const auto &outgoing_ink : parsed_object.links) {
             Self::vector<Self::string> vec;
-            vec.reserve(link.anchorText.size());
+            vec.reserve(outgoing_ink.anchorText.size());
             bool drop = false;
-            // we check each anchor text is correctly parsed
-            for (const auto &anchors_sv : link.anchorText) {
+            for (size_t ai = 0; ai < outgoing_ink.anchorText.size(); ++ai) {
+                const auto &anchors_sv = outgoing_ink.anchorText[ai];
                 auto w = safeCreate(anchors_sv);
                 if (w.empty()) {
+                    SPDLOG_WARN("[SafeParser] reject: anchor text misparsed or unsafe: '{}' "
+                                "(link_url='{}', anchor_idx={})",
+                                std::string(anchors_sv.data(), anchors_sv.size()),
+                                std::string(outgoing_ink.URL.data(), outgoing_ink.URL.size()), ai);
                     drop = true;
                     break;
                 }
+                auto decision = words_filter.getDecision(w);
+                switch (decision) {
+                case WordsParserDecision::Unknown:
+                    unknown_eng_word++;
+                    break;
+                case WordsParserDecision::Restricted:
+                    safeIncr(link.data.restricted_freq, 1, UINT16_MAX);
+                    break;
+                case WordsParserDecision::StopWord: // we allow stop words in anchor
+                    break;
+                case WordsParserDecision::English:
+                    break;
+                }
+                known_eng_word++;
                 vec.pushBack(std::move(w));
             }
             if (drop) {
+                SPDLOG_WARN("[SafeParser] dropping link due to bad anchor text (url='{}')",
+                            std::string(outgoing_ink.URL.data(), outgoing_ink.URL.size()));
                 continue;
             }
-            outgoing_links.emplaceBack(LinkCodec::read(link.URL.data(), link.URL.size()));
+            outgoing_links.emplaceBack(
+                LinkCodec::read(outgoing_ink.URL.data(), outgoing_ink.URL.size()));
             outgoing_links.back().anchorText = std::move(vec);
         }
 
         valid = (static_cast<double>(known_eng_word) / (known_eng_word + unknown_eng_word)) >=
                 eng_word_ratio_threshold;
+        SPDLOG_INFO("[SafeParser] doc validity: {} (known_eng_word={}, unknown_eng_word={}, "
+                    "ratio={:.3f}, threshold={:.3f})",
+                    valid, known_eng_word, unknown_eng_word,
+                    (known_eng_word + unknown_eng_word > 0
+                         ? static_cast<double>(known_eng_word) / (known_eng_word + unknown_eng_word)
+                         : 0.0),
+                    eng_word_ratio_threshold);
     }
 
   private:
