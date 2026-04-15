@@ -9,6 +9,8 @@
 #include <spdlog/spdlog.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include "workers.h"
+#include "helpers.h"
 
 using namespace std;
 using namespace Self;
@@ -137,9 +139,137 @@ int main(int argc, char **argv) {
             continue;
         }
 
-        handle_request(talk_socket);
+        //handle_request(talk_socket);
+
+        SPDLOG_INFO("[handle_request] accepted socket={}", talk_socket);
+
+        Self::string request_line;
+        if (!read_request_line(talk_socket, request_line)) {
+            SPDLOG_WARN("[handle_request] failed reading request line socket={}", talk_socket);
+            close(talk_socket);
+        }
+        SPDLOG_INFO("[handle_request] request line='{}'", request_line.cstr());
+
+        const auto first_space = request_line.find(" ");
+        if (first_space == Self::string::npos) {
+            SPDLOG_WARN("[handle_request] malformed request line");
+            close(talk_socket);
+        }
+
+        const auto action = request_line.substr(0, first_space);
+        auto remaining = request_line.substr(first_space + 1);
+        remaining = remaining.substr(0, remaining.find_first_of(" \r\n"));
+
+        const auto query_pos = remaining.find("?");
+        const auto path = remaining.substr(0, query_pos);
+        const auto search_query =
+            query_pos == Self::string::npos ? Self::string() : remaining.substr(query_pos + 1);
+
+        SPDLOG_INFO("[handle_request] parsed action={} path={} raw_query='{}'", action.cstr(),
+                    path.cstr(), search_query.cstr());
+
+        if (action != "GET" || !SafePath(path.cstr())) {
+            SPDLOG_INFO("[handle_request] rejected request action/path");
+            close(talk_socket);
+        }
+
+        const auto query_items = parse_query_items(search_query);
+        const auto maybe_query = decode_query_value(query_items, "q");
+        if (!maybe_query.has_value()) {
+            SPDLOG_INFO("[handle_request] GET request did not include 'q' parameter");
+            send_http_error_response(talk_socket, 400, "Bad Request", "Missing q parameter\n");
+            close(talk_socket);
+        }
+
+        auto query = maybe_query.value();
+        for (size_t i = 0; i < query.size(); ++i) {
+            if (query[i] >= 'A' && query[i] <= 'Z') {
+                query[i] = static_cast<char>(query[i] - 'A' + 'a');
+            }
+        }
+
+        bool is_internal_request = (path == "/internal/search");
+        size_t requested_k = MAX_RESULTS;
+        if (const auto maybe_k = decode_query_value(query_items, "k"); maybe_k.has_value()) {
+            requested_k = static_cast<size_t>(std::strtoull(maybe_k.value().cstr(), nullptr, 10));
+            if (requested_k == 0) {
+                requested_k = MAX_RESULTS;
+            }
+        }
+
+        if (distributed_query_mode && !is_internal_request) {
+            SPDLOG_INFO("[coordinator] fanout query='{}' shard_count={} top_k={}", query.cstr(),
+                        shard_endpoints.size(), requested_k);
+
+            Self::vector<ShardTask> tasks;
+            tasks.reserve(shard_endpoints.size());
+            for (size_t i = 0; i < shard_endpoints.size(); ++i) {
+                ShardTask task;
+                task.endpoint = shard_endpoints[i];
+                task.query = query;
+                task.top_k = requested_k;
+                tasks.pushBack(std::move(task));
+            }
+
+            Self::vector<pthread_t> shard_threads(tasks.size());
+            for (size_t i = 0; i < tasks.size(); ++i) {
+                pthread_create(&shard_threads[i], nullptr, shard_task_thread, &tasks[i]);
+            }
+            for (size_t i = 0; i < tasks.size(); ++i) {
+                pthread_join(shard_threads[i], nullptr);
+            }
+
+            size_t total_matches = 0;
+            Self::vector<RemoteRankedResult> merged;
+            size_t successful_shards = 0;
+            for (const auto &task : tasks) {
+                if (!task.ok) {
+                    continue;
+                }
+                successful_shards++;
+                total_matches += task.total_matches;
+                for (const auto &result : task.results) {
+                    merged.pushBack(result);
+                }
+            }
+
+            if (successful_shards == 0) {
+                SPDLOG_WARN("[coordinator] all shard requests failed");
+                send_http_error_response(talk_socket, 502, "Bad Gateway",
+                                        "No shard query responses available\n");
+                close(talk_socket);
+            }
+
+            std::sort(merged.begin(), merged.end(),
+                    [](const RemoteRankedResult &a, const RemoteRankedResult &b) {
+                        return a.score > b.score;
+                    });
+
+            const Self::string body = build_external_response_body(total_matches, merged, requested_k);
+            send_http_json_response(talk_socket, body);
+        } else {
+            LocalRankedResults local = execute_local_query(query);
+            Self::vector<RemoteRankedResult> flattened =
+                convert_local_ranked_results(local.ranked_results);
+
+            SPDLOG_INFO("[handle_request_thread] back in workers");
+
+            const Self::string body =
+                is_internal_request
+                    ? build_internal_response_body(local.total_matches, flattened, requested_k)
+                    : build_external_response_body(local.total_matches, flattened, requested_k);
+            if (is_internal_request) {
+                send_http_ok_response(talk_socket, body);
+            } else {
+                send_http_json_response(talk_socket, body);
+            }
+        }
+
+        close(talk_socket);
+        SPDLOG_INFO("[handle_request_thread] closed socket={}", talk_socket);
     }
 
     close(listen_socket);
+
     return 0;
 }
