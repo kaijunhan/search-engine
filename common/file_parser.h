@@ -74,7 +74,7 @@ class WordsParser {
           stopwords([](const uint64_t a, const uint64_t b) { return a == b; },
                     [](const uint64_t key) { return key; }, 300 * 1.5),
           english_words([](const uint64_t a, const uint64_t b) { return a == b; },
-                        [](const uint64_t key) { return key; }, 3500 * 1.5) {
+                        [](const uint64_t key) { return key; }, 13500 * 1.5) {
 
         FILE *restricted_words_file = fopen(restricted_words_path.cstr(), "r");
         if (!restricted_words_file) {
@@ -136,6 +136,11 @@ class WordsParser {
             // Zero out buffer to get rid of residual values
             memset(buf, 0, sizeof(buf));
         }
+
+
+        restricted_words.Optimize();
+        stopwords.Optimize();
+        english_words.Optimize();
 
         fclose(restricted_words_file);
         fclose(stop_words_file);
