@@ -296,6 +296,11 @@ inline Self::string safeCreate(const Self::string_view &sv, char end = '\0') {
                 i += 3;
                 continue;
             }
+            // allow ™
+            if (b1 == 0x84 && b2 == 0xA2) { 
+                i+=3;
+                continue;
+            }
         }
 
         // 2-byte UTF-8: U+00A0 (nbsp) → space
@@ -303,6 +308,11 @@ inline Self::string safeCreate(const Self::string_view &sv, char end = '\0') {
             unsigned char b1 = static_cast<unsigned char>(decoded[i + 1]);
             if (b1 == 0xA0) {
                 normalized.pushBack(' ');
+                i += 2;
+                continue;
+            }
+            // allow ®
+            if (b1 == 0xAE) {
                 i += 2;
                 continue;
             }
