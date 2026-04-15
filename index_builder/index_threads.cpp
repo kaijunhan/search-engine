@@ -61,6 +61,13 @@ void *CheckpointManager::indexThread(void *arg) {
             if (!entry.has_value()) {
                 break;
             }
+            
+            if (cm.shutdown_signal.load(std::memory_order_acquire)) [[unlikely]] {
+                shared.active_threads--;
+                shared.active_threads.notify_all();
+                return nullptr;
+            }
+
             cm.read_indices[tid].file_index++; // increment the logical file offset
             if (entry.value().titleWords.size() + entry.value().words.size() <
                 min_number_words_in_html) {
@@ -76,7 +83,7 @@ void *CheckpointManager::indexThread(void *arg) {
 
             const WriteResult result = cm.write(tid, entry.value());
 
-            if (result == WriteResult::Stop) {
+            if (result == WriteResult::Stop || cm.shutdown_signal.load(std::memory_order_acquire)) [[unlikely]] {
                 shared.active_threads--;
                 shared.active_threads.notify_all();
                 return nullptr;
@@ -150,6 +157,9 @@ WriteResult CheckpointManager::write(uint8_t tid, const ParsedHTMLDataView &view
 
     // acquire mutex on chunk_writer
     Self::LockGuard guard(chunk_writer.mutex);
+    if (shutdown_signal.load(std::memory_order_acquire)) [[unlikely]] {
+        return WriteResult::Stop;
+    }
 
     auto &index_writer = chunk_writer.index;
     auto &writer_bloom = chunk_writer.curr_bloom;
@@ -198,9 +208,10 @@ WriteResult CheckpointManager::write(uint8_t tid, const ParsedHTMLDataView &view
     // get the original value of the num_chunks_written
     const uint32_t slot = num_chunks_written.fetch_add(1, std::memory_order_acq_rel);
     // if chunk_limit hit then just subtract and stop
-    if (slot >= config.num_chunks) {
+    if (slot >= config.num_chunks) [[unlikely]] {
         // TODO Kai: should we just write out the chunk here since we have it alrdy?
         // also right now this means that the stop happens after num_chunks + 1
+        shutdown_signal.store(true, std::memory_order_release);
         num_chunks_written.fetch_sub(1, std::memory_order_acq_rel);
         return WriteResult::Stop;
     }

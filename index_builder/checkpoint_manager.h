@@ -135,6 +135,7 @@ struct CheckpointManager {
 
   private:
     bool force_saved; // used by printStats() only
+    std::atomic<bool> shutdown_signal{false}; 
     alignas(L1CacheSize) std::atomic<uint32_t> num_chunks_written;
     alignas(L1CacheSize) std::atomic<uint32_t> num_pages_indexed;
 
