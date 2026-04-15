@@ -8,6 +8,7 @@
 #include "gzip.h"
 #include "parsed_html_data.h"
 #include "weights.h"
+#include <atomic>
 
 inline std::atomic<size_t> safe_create_total{0};
 inline std::atomic<size_t> safe_create_rejected{0};
@@ -257,8 +258,8 @@ inline Self::string safeCreate(const Self::string_view &sv, char end = '\0') {
     auto decoded = decodeHtmlEntities(sv);
     if (decoded.empty() || decoded.size() > 70) {
         safe_create_rejected.fetch_add(1, std::memory_order_relaxed);
-        SPDLOG_WARN("[safeCreate] reject: empty or too long (size={}) for input: '{}'",
-                    decoded.size(), std::string(sv.data(), sv.size()));
+        SPDLOG_DEBUG("[safeCreate] reject: empty or too long (size={}) for input: '{}'",
+                     decoded.size(), std::string(sv.data(), sv.size()));
         return Self::string();
     }
 
@@ -417,8 +418,8 @@ class SafeParser {
         for (auto &w : parsed_object.titleWords) {
             auto clean = safeCreate(w);
             if (clean.empty()) { // no misparsed things
-                SPDLOG_WARN("[SafeParser] reject: title word misparsed or unsafe: '{}'",
-                            std::string(w.data(), w.size()));
+                SPDLOG_DEBUG("[SafeParser] reject: title word misparsed or unsafe: '{}'",
+                             std::string(w.data(), w.size()));
                 return;
             }
             auto decision = words_filter.getDecision(clean);
@@ -427,8 +428,8 @@ class SafeParser {
                 unknown_eng_word++;
                 break;
             case WordsParserDecision::Restricted: // restricted words not allowed in titles
-                SPDLOG_WARN("[SafeParser] reject: restricted word in title: '{}'",
-                            std::string(clean.data(), clean.size()));
+                SPDLOG_DEBUG("[SafeParser] reject: restricted word in title: '{}'",
+                             std::string(clean.data(), clean.size()));
                 return;
             case WordsParserDecision::StopWord: // stop words allowed in titles
                 known_eng_word++;
@@ -480,7 +481,7 @@ class SafeParser {
             const auto &w = parsed_object.description[i];
             auto clean = safeCreate(w);
             if (clean.empty()) {
-                SPDLOG_WARN(
+                SPDLOG_DEBUG(
                     "[SafeParser] reject: description word misparsed or unsafe: '{}' (index={})",
                     std::string(w.data(), w.size()), i);
                 desc.pushBack(".....");
@@ -492,8 +493,8 @@ class SafeParser {
                 unknown_eng_word++;
                 break;
             case WordsParserDecision::Restricted:
-                SPDLOG_WARN("[SafeParser] restricted word in description: '{}' (index={})",
-                            std::string(clean.data(), clean.size()), i);
+                SPDLOG_DEBUG("[SafeParser] restricted word in description: '{}' (index={})",
+                             std::string(clean.data(), clean.size()), i);
                 safeIncr(link.data.restricted_freq, 1, UINT16_MAX);
                 [[fallthrough]];
             case WordsParserDecision::StopWord:
@@ -517,10 +518,10 @@ class SafeParser {
                 const auto &anchors_sv = outgoing_ink.anchorText[ai];
                 auto w = safeCreate(anchors_sv);
                 if (w.empty()) {
-                    SPDLOG_WARN("[SafeParser] reject: anchor text misparsed or unsafe: '{}' "
-                                "(link_url='{}', anchor_idx={})",
-                                std::string(anchors_sv.data(), anchors_sv.size()),
-                                std::string(outgoing_ink.URL.data(), outgoing_ink.URL.size()), ai);
+                    SPDLOG_DEBUG("[SafeParser] reject: anchor text misparsed or unsafe: '{}' "
+                                 "(link_url='{}', anchor_idx={})",
+                                 std::string(anchors_sv.data(), anchors_sv.size()),
+                                 std::string(outgoing_ink.URL.data(), outgoing_ink.URL.size()), ai);
                     drop = true;
                     break;
                 }
@@ -541,24 +542,27 @@ class SafeParser {
                 vec.pushBack(std::move(w));
             }
             if (drop) {
-                SPDLOG_WARN("[SafeParser] dropping link due to bad anchor text (url='{}')",
-                            std::string(outgoing_ink.URL.data(), outgoing_ink.URL.size()));
+                SPDLOG_DEBUG("[SafeParser] dropping link due to bad anchor text (url='{}')",
+                             std::string(outgoing_ink.URL.data(), outgoing_ink.URL.size()));
                 continue;
             }
             outgoing_links.emplaceBack(
                 LinkCodec::read(outgoing_ink.URL.data(), outgoing_ink.URL.size()));
             outgoing_links.back().anchorText = std::move(vec);
         }
+        size_t total = known_eng_word + unknown_eng_word;
+        double ratio = total > 0 ? static_cast<double>(known_eng_word) / total : 0.0;
 
-        valid = (static_cast<double>(known_eng_word) / (known_eng_word + unknown_eng_word)) >=
-                eng_word_ratio_threshold;
-        SPDLOG_INFO("[SafeParser] doc validity: {} (known_eng_word={}, unknown_eng_word={}, "
-                    "ratio={:.3f}, threshold={:.3f})",
-                    valid, known_eng_word, unknown_eng_word,
-                    (known_eng_word + unknown_eng_word > 0
-                         ? static_cast<double>(known_eng_word) / (known_eng_word + unknown_eng_word)
-                         : 0.0),
-                    eng_word_ratio_threshold);
+        valid = ratio >= eng_word_ratio_threshold;
+
+        static thread_local size_t doc_validity_log_counter{0};
+        if (++doc_validity_log_counter % 10000 == 0) {
+            doc_validity_log_counter = 0;
+            SPDLOG_INFO("[SafeParser] 10K sampling, [{}] doc validity: {} (known_eng_word={}, "
+                        "unknown_eng_word={}, "
+                        "ratio={:.3f}, threshold={:.3f})",
+                        link.link.cstr(), valid, known_eng_word, unknown_eng_word, ratio, eng_word_ratio_threshold);
+        }
     }
 
   private:
