@@ -291,5 +291,5 @@ LinksView::TitleAndDesc PageObject::get_title_and_description() const {
 }
 
 uint64_t PageObject::get_title_hash() const {
-    return index->getLinksView().getTitleHash(doc_id);
+    return index->getLinksView().getSummaryHash(doc_id);
 }
