@@ -52,3 +52,10 @@ Self::string build_internal_response_body(size_t total_matches,
 Self::string build_external_response_body(size_t total_matches,
                                           const Self::vector<RemoteRankedResult> &results,
                                           size_t top_k);
+
+void print_cli_results(size_t total_matches, const Self::vector<RemoteRankedResult> &results,
+                       size_t top_k);
+
+bool execute_distributed_query(const Self::string &query, size_t requested_k,
+                               size_t &total_matches,
+                               Self::vector<RemoteRankedResult> &merged);

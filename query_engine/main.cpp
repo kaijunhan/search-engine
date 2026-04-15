@@ -64,22 +64,68 @@ static Self::vector<Self::string> parse_shard_endpoints_file(const Self::string 
     return endpoints;
 }
 
+static void run_cli_mode() {
+    SPDLOG_INFO("[cli] interactive query mode started (type 'exit' or 'quit' to stop)");
+
+    Self::string input;
+    while (true) {
+        std::cout << "Type your query: " << std::flush;
+        if (!Self::getline(std::cin, input)) {
+            std::cout << "\n";
+            break;
+        }
+
+        if (input == "exit" || input == "quit") {
+            break;
+        }
+        if (input.empty()) {
+            continue;
+        }
+
+        auto query = input;
+        for (size_t i = 0; i < query.size(); ++i) {
+            if (query[i] >= 'A' && query[i] <= 'Z') {
+                query[i] = static_cast<char>(query[i] - 'A' + 'a');
+            }
+        }
+
+        const size_t requested_k = MAX_RESULTS;
+        if (distributed_query_mode) {
+            size_t total_matches = 0;
+            Self::vector<RemoteRankedResult> merged;
+            if (!execute_distributed_query(query, requested_k, total_matches, merged)) {
+                std::cout << "No shard query responses available\n";
+                continue;
+            }
+            print_cli_results(total_matches, merged, requested_k);
+        } else {
+            LocalRankedResults local = execute_local_query(query);
+            Self::vector<RemoteRankedResult> flattened =
+                convert_local_ranked_results(local.ranked_results);
+            print_cli_results(local.total_matches, flattened, requested_k);
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     spdlog::set_pattern("[%H:%M:%S.%e] [%^%l%$] %v");
-    spdlog::set_level(spdlog::level::debug);
 
     cxxopts::Options options("QueryEngine", "Serves search queries over HTTP");
     options.add_options()("h,help", "Print help")("p,port", "Port to listen on",
-                                                  cxxopts::value<int>())(
+                                                  cxxopts::value<int>()->default_value(""))(
         "s,shards", "File containing shard endpoints (one host:port per line)",
         cxxopts::value<std::string>()->default_value(""))("i,indexlocation", "Index Location",
-                                                          cxxopts::value<std::string>());
+                                                          cxxopts::value<std::string>())(
+        "cli", "Interactive command line query mode");
 
     auto result = options.parse(argc, argv);
     if (result["help"].as<bool>()) {
         cout << options.help() << endl;
         return 0;
     }
+
+    const bool cli_mode = result.count("cli") > 0;
+    spdlog::set_level(cli_mode ? spdlog::level::off : spdlog::level::debug);
 
     const auto port = result["port"].as<int>();
 
@@ -97,6 +143,11 @@ int main(int argc, char **argv) {
                 index_location_path.cstr(), index_locations.size());
     SPDLOG_INFO("[main] distributed_query_mode={} shard_count={}", distributed_query_mode,
                 shard_endpoints.size());
+
+    if (cli_mode) {
+        run_cli_mode();
+        return 0;
+    }
 
     auto listen_socket = socket(AF_INET, SOCK_STREAM, 0);
     if (listen_socket < 0) {
@@ -198,52 +249,13 @@ int main(int argc, char **argv) {
         }
 
         if (distributed_query_mode && !is_internal_request) {
-            SPDLOG_INFO("[coordinator] fanout query='{}' shard_count={} top_k={}", query.cstr(),
-                        shard_endpoints.size(), requested_k);
-
-            Self::vector<ShardTask> tasks;
-            tasks.reserve(shard_endpoints.size());
-            for (size_t i = 0; i < shard_endpoints.size(); ++i) {
-                ShardTask task;
-                task.endpoint = shard_endpoints[i];
-                task.query = query;
-                task.top_k = requested_k;
-                tasks.pushBack(std::move(task));
-            }
-
-            Self::vector<pthread_t> shard_threads(tasks.size());
-            for (size_t i = 0; i < tasks.size(); ++i) {
-                pthread_create(&shard_threads[i], nullptr, shard_task_thread, &tasks[i]);
-            }
-            for (size_t i = 0; i < tasks.size(); ++i) {
-                pthread_join(shard_threads[i], nullptr);
-            }
-
             size_t total_matches = 0;
             Self::vector<RemoteRankedResult> merged;
-            size_t successful_shards = 0;
-            for (const auto &task : tasks) {
-                if (!task.ok) {
-                    continue;
-                }
-                successful_shards++;
-                total_matches += task.total_matches;
-                for (const auto &result : task.results) {
-                    merged.pushBack(result);
-                }
-            }
-
-            if (successful_shards == 0) {
-                SPDLOG_WARN("[coordinator] all shard requests failed");
+            if (!execute_distributed_query(query, requested_k, total_matches, merged)) {
                 send_http_error_response(talk_socket, 502, "Bad Gateway",
                                         "No shard query responses available\n");
                 close(talk_socket);
             }
-
-            std::sort(merged.begin(), merged.end(),
-                    [](const RemoteRankedResult &a, const RemoteRankedResult &b) {
-                        return a.score > b.score;
-                    });
 
             const Self::string body = build_external_response_body(total_matches, merged, requested_k);
             send_http_json_response(talk_socket, body);
