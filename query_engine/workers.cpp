@@ -28,7 +28,7 @@ LocalRankedResults execute_local_query(const Self::string &query) {
     request_state.query = &query;
     request_state.chunk_paths = &index_locations;
 
-    constexpr size_t max_worker_threads = 8;
+    constexpr size_t max_worker_threads = 16;
     constexpr size_t num_ranker_threads = 8;
 
     // Second argument is the total number of chunks to be searched, not the number of threads to make
@@ -267,13 +267,16 @@ void *shard_task_thread(void *arg) {
                 break;
             }
         }
-        if (!recv_ok || (pfd.revents & (POLLERR | POLLNVAL))) {
+        if (!recv_ok || (pfd.revents & POLLNVAL) ||
+            ((pfd.revents & POLLERR) && !(pfd.revents & POLLIN))) {
+            SPDLOG_WARN("[coordinator] recv poll error: recv_ok={} revents=0x{:x} rc={} errno={} endpoint={}",
+                        recv_ok, pfd.revents, rc, errno, task->endpoint.cstr());
             recv_ok = false;
             break;
         }
 
-        // With "Connection: close", POLLHUP can be reported together with POLLIN
-        // for the final bytes. Allow recv() to drain the socket and observe EOF.
+        // With "Connection: close", POLLHUP or POLLERR can be reported together
+        // with POLLIN. Allow recv() to drain the socket and observe EOF.
         if (!(pfd.revents & (POLLIN | POLLHUP))) {
             continue;
         }
@@ -284,11 +287,14 @@ void *shard_task_thread(void *arg) {
             continue;
         }
         if (n == 0) {
+            SPDLOG_INFO("[coordinator] recv EOF, got {} bytes endpoint={}", raw_response.size(), task->endpoint.cstr());
             break;
         }
         if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
             continue;
         }
+        SPDLOG_WARN("[coordinator] recv() failed n={} errno={} err='{}' endpoint={}",
+                    n, errno, strerror(errno), task->endpoint.cstr());
         recv_ok = false;
         break;
     }

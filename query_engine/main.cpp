@@ -199,6 +199,19 @@ int main(int argc, char **argv) {
             close(talk_socket);
             continue;
         }
+
+        // Drain remaining HTTP headers so close() sends FIN instead of RST
+        {
+            char ch;
+            int consecutive_crlf = 0;
+            while (consecutive_crlf < 2) {
+                const auto bytes = recv(talk_socket, &ch, 1, MSG_WAITALL);
+                if (bytes <= 0) break;
+                if (ch == '\n') consecutive_crlf++;
+                else if (ch != '\r') consecutive_crlf = 0;
+            }
+        }
+
         SPDLOG_INFO("[handle_request] request line='{}'", request_line.cstr());
 
         const auto first_space = request_line.find(" ");
