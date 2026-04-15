@@ -61,6 +61,7 @@ valid(false), words(query.split(' ')), counts(words.size()), rarest_index(UINT64
             }
         } else {
             valid = false;
+            break;
         }
     }
 }
@@ -135,6 +136,9 @@ bool PageObject::SpanFinder::find_spans(){
     return true;
 }
 
+// TODO: change to use next() and previous() instead of nearest() to make it more efficient 
+// will require created a previous() for WordISR
+// Currently functional but not optimal efficiency
 bool PageObject::SpanFinder::repositionISR(size_t idx){
     if (isrs[idx]->nearest(isrs[rarest_index]->getStartLocation())) {
         WordPosition pos = isrs[idx]->getStartLocation();
@@ -229,7 +233,7 @@ uint32_t PageObject::calculate_span_score(const Self::string &query) const {
     // Uncomment if we ever add url tokens to the index
     // SpanFinder url_spans(query, this, MatchType::URL);
     // url_spans.find_spans();
-    // uint32_t url_score = url_spans.get_counts().get_score(query.size());
+    // uint32_t url_score = url_spans.get_counts().get_score();
     uint32_t url_score = 0;
     
     uint32_t anchor_score = 0;
