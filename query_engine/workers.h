@@ -9,6 +9,21 @@
 #include <pthread.h>
 
 constexpr uint32_t MAX_RESULTS = 100;
+constexpr size_t REQUEST_POOL_SIZE = 32;
+
+struct RequestQueue {
+    static constexpr size_t CAPACITY = 1024;
+    int sockets[CAPACITY]{};
+    size_t head = 0;
+    size_t tail = 0;
+    size_t count = 0;
+    pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+    pthread_cond_t not_empty = PTHREAD_COND_INITIALIZER;
+    pthread_cond_t not_full = PTHREAD_COND_INITIALIZER;
+
+    void push(int socket);
+    int pop();
+};
 
 struct SearchQuery {
     Self::string key;
@@ -64,4 +79,4 @@ extern bool distributed_query_mode;
 
 Self::vector<Self::string> get_index_chunk_files(const Self::string &root_directory);
 
-void *handle_request_thread(void *arg);
+void handle_request(int talk_socket);

@@ -137,16 +137,7 @@ int main(int argc, char **argv) {
             continue;
         }
 
-        auto *socket_arg = new int(talk_socket);
-        pthread_t request_thread;
-        if (pthread_create(&request_thread, nullptr, handle_request_thread, socket_arg) != 0) {
-            SPDLOG_ERROR("[main] pthread_create() failed for socket={} errno={} err='{}'",
-                         talk_socket, errno, strerror(errno));
-            close(talk_socket);
-            delete socket_arg;
-            continue;
-        }
-        pthread_detach(request_thread);
+        handle_request(talk_socket);
     }
 
     close(listen_socket);

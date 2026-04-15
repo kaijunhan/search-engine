@@ -3,12 +3,23 @@
 #include "helpers.h"
 #include <algorithm>
 #include <arpa/inet.h>
+#include <cerrno>
+#include <chrono>
+#include <fcntl.h>
 #include <netdb.h>
+#include <poll.h>
 #include <spdlog/spdlog.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
 #include <utility>
+
+namespace {
+
+constexpr int SHARD_CONNECT_TIMEOUT_MS = 1200;
+constexpr int SHARD_IO_TIMEOUT_MS = 2500;
+
+} // namespace
 
 LocalRankedResults execute_local_query(const Self::string &query) {
     LocalRankedResults local;
@@ -131,7 +142,49 @@ void *shard_task_thread(void *arg) {
         if (sock < 0) {
             continue;
         }
-        if (connect(sock, node->ai_addr, node->ai_addrlen) == 0) {
+
+        const int flags = fcntl(sock, F_GETFL, 0);
+        if (flags < 0 || fcntl(sock, F_SETFL, flags | O_NONBLOCK) != 0) {
+            close(sock);
+            sock = -1;
+            continue;
+        }
+
+        int connect_rc = connect(sock, node->ai_addr, static_cast<socklen_t>(node->ai_addrlen));
+        if (connect_rc != 0 && errno == EINPROGRESS) {
+            pollfd pfd{};
+            pfd.fd = sock;
+            pfd.events = POLLOUT;
+
+            while (true) {
+                connect_rc = poll(&pfd, 1, SHARD_CONNECT_TIMEOUT_MS);
+                if (connect_rc > 0) {
+                    break;
+                }
+                if (connect_rc == 0 || errno != EINTR) {
+                    connect_rc = -1;
+                    break;
+                }
+            }
+
+            if (connect_rc > 0) {
+                if ((pfd.revents & POLLERR) || (pfd.revents & POLLHUP) ||
+                    (pfd.revents & POLLNVAL) || !(pfd.revents & POLLOUT)) {
+                    connect_rc = -1;
+                } else {
+                    int so_error = 0;
+                    socklen_t so_error_len = sizeof(so_error);
+                    if (getsockopt(sock, SOL_SOCKET, SO_ERROR, &so_error, &so_error_len) != 0 ||
+                        so_error != 0) {
+                        connect_rc = -1;
+                    } else {
+                        connect_rc = 0;
+                    }
+                }
+            }
+        }
+
+        if (connect_rc == 0) {
             break;
         }
         close(sock);
@@ -153,22 +206,95 @@ void *shard_task_thread(void *arg) {
     request += host;
     request += "\r\nConnection: close\r\n\r\n";
 
-    try {
-        sendall(sock, request);
-    } catch (...) {
+    size_t sent = 0;
+    bool send_ok = true;
+    while (sent < request.size()) {
+        pollfd pfd{};
+        pfd.fd = sock;
+        pfd.events = POLLOUT;
+
+        int rc = 0;
+        while (true) {
+            rc = poll(&pfd, 1, SHARD_IO_TIMEOUT_MS);
+            if (rc > 0) {
+                break;
+            }
+            if (rc == 0 || errno != EINTR) {
+                send_ok = false;
+                break;
+            }
+        }
+        if (!send_ok || (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) ||
+            !(pfd.revents & POLLOUT)) {
+            send_ok = false;
+            break;
+        }
+
+        const ssize_t n = send(sock, request.cstr() + sent, request.size() - sent, 0);
+        if (n > 0) {
+            sent += static_cast<size_t>(n);
+            continue;
+        }
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) {
+            continue;
+        }
+        send_ok = false;
+        break;
+    }
+
+    if (!send_ok) {
         SPDLOG_WARN("[coordinator] failed to send request to endpoint={}", task->endpoint.cstr());
         close(sock);
         return nullptr;
     }
 
     Self::string raw_response;
+    bool recv_ok = true;
     char buffer[4096];
     while (true) {
-        const ssize_t n = recv(sock, buffer, sizeof(buffer), 0);
-        if (n <= 0) {
+        pollfd pfd{};
+        pfd.fd = sock;
+        pfd.events = POLLIN;
+
+        int rc = 0;
+        while (true) {
+            rc = poll(&pfd, 1, SHARD_IO_TIMEOUT_MS);
+            if (rc > 0) {
+                break;
+            }
+            if (rc == 0 || errno != EINTR) {
+                recv_ok = false;
+                break;
+            }
+        }
+        if (!recv_ok || (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))) {
+            recv_ok = false;
             break;
         }
-        raw_response.append(buffer, static_cast<size_t>(n));
+
+        if (!(pfd.revents & POLLIN)) {
+            continue;
+        }
+
+        const ssize_t n = recv(sock, buffer, sizeof(buffer), 0);
+        if (n > 0) {
+            raw_response.append(buffer, static_cast<size_t>(n));
+            continue;
+        }
+        if (n == 0) {
+            break;
+        }
+        if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
+            continue;
+        }
+        recv_ok = false;
+        break;
+    }
+
+    if (!recv_ok) {
+        SPDLOG_WARN("[coordinator] shard recv timeout/failure endpoint={}", task->endpoint.cstr());
+        close(sock);
+        return nullptr;
     }
 
     close(sock);
@@ -205,12 +331,7 @@ void *worker_thread(void *arg) {
     }
 
     while (true) {
-        pthread_mutex_lock(&state->state_mutex);
-        const size_t chunk_idx = state->next_chunk_idx;
-        if (chunk_idx < state->chunk_paths->size()) {
-            state->next_chunk_idx++;
-        }
-        pthread_mutex_unlock(&state->state_mutex);
+        const size_t chunk_idx = state->next_chunk_idx.fetch_add(1, std::memory_order_relaxed);
 
         if (chunk_idx >= state->chunk_paths->size()) {
             break;
@@ -236,26 +357,22 @@ void *worker_thread(void *arg) {
     return nullptr;
 }
 
-void *handle_request_thread(void *arg) {
-    auto *socket_ptr = reinterpret_cast<int *>(arg);
-    const int talk_socket = *socket_ptr;
-    delete socket_ptr;
-
-    SPDLOG_INFO("[handle_request_thread] accepted socket={}", talk_socket);
+void handle_request(int talk_socket) {
+    SPDLOG_INFO("[handle_request] accepted socket={}", talk_socket);
 
     Self::string request_line;
     if (!read_request_line(talk_socket, request_line)) {
-        SPDLOG_WARN("[handle_request_thread] failed reading request line socket={}", talk_socket);
+        SPDLOG_WARN("[handle_request] failed reading request line socket={}", talk_socket);
         close(talk_socket);
-        return nullptr;
+        return;
     }
-    SPDLOG_INFO("[handle_request_thread] request line='{}'", request_line.cstr());
+    SPDLOG_INFO("[handle_request] request line='{}'", request_line.cstr());
 
     const auto first_space = request_line.find(" ");
     if (first_space == Self::string::npos) {
-        SPDLOG_WARN("[handle_request_thread] malformed request line");
+        SPDLOG_WARN("[handle_request] malformed request line");
         close(talk_socket);
-        return nullptr;
+        return;
     }
 
     const auto action = request_line.substr(0, first_space);
@@ -267,22 +384,22 @@ void *handle_request_thread(void *arg) {
     const auto search_query =
         query_pos == Self::string::npos ? Self::string() : remaining.substr(query_pos + 1);
 
-    SPDLOG_INFO("[handle_request_thread] parsed action={} path={} raw_query='{}'", action.cstr(),
+    SPDLOG_INFO("[handle_request] parsed action={} path={} raw_query='{}'", action.cstr(),
                 path.cstr(), search_query.cstr());
 
     if (action != "GET" || !SafePath(path.cstr())) {
-        SPDLOG_INFO("[handle_request_thread] rejected request action/path");
+        SPDLOG_INFO("[handle_request] rejected request action/path");
         close(talk_socket);
-        return nullptr;
+        return;
     }
 
     const auto query_items = parse_query_items(search_query);
     const auto maybe_query = decode_query_value(query_items, "q");
     if (!maybe_query.has_value()) {
-        SPDLOG_INFO("[handle_request_thread] GET request did not include 'q' parameter");
+        SPDLOG_INFO("[handle_request] GET request did not include 'q' parameter");
         send_http_error_response(talk_socket, 400, "Bad Request", "Missing q parameter\n");
         close(talk_socket);
-        return nullptr;
+        return;
     }
 
     auto query = maybe_query.value();
@@ -291,7 +408,6 @@ void *handle_request_thread(void *arg) {
             query[i] = static_cast<char>(query[i] - 'A' + 'a');
         }
     }
-    SPDLOG_INFO("[handle_request_thread] decoded query='{}'", query.cstr());
 
     bool is_internal_request = (path == "/_internal/search");
     size_t requested_k = MAX_RESULTS;
@@ -343,7 +459,7 @@ void *handle_request_thread(void *arg) {
             send_http_error_response(talk_socket, 502, "Bad Gateway",
                                      "No shard query responses available\n");
             close(talk_socket);
-            return nullptr;
+            return;
         }
 
         std::sort(merged.begin(), merged.end(),
@@ -373,5 +489,6 @@ void *handle_request_thread(void *arg) {
 
     close(talk_socket);
     SPDLOG_INFO("[handle_request_thread] closed socket={}", talk_socket);
-    return nullptr;
+    
+    return;
 }

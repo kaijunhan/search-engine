@@ -50,7 +50,12 @@
 
     function titleCase(s) { return s.replace(/\S+/g, w => w[0].toUpperCase() + w.slice(1)); }
 
+    function capitalizeSentenceStart(s) {
+      return s.replace(/(^\s*|[.!?]\s+)([a-z])/g, (_, prefix, letter) => prefix + letter.toUpperCase());
+    }
+
     function renderPage(page) {
+      const isPageChange = page !== currentPage;
       currentPage = page;
       const c = $("results");
       c.innerHTML = "";
@@ -75,14 +80,16 @@
         if (item.description) {
           const d = document.createElement("p");
           d.className = "result-desc";
-          d.textContent = item.description;
+          d.textContent = capitalizeSentenceStart(item.description);
           card.appendChild(d);
         }
         c.appendChild(card);
       }
 
       renderPagination();
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (isPageChange) {
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
     }
 
     function renderPagination() {
