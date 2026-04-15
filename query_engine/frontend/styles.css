@@ -19,8 +19,7 @@
 body {
 	margin: 0;
 	min-height: 100vh;
-	display: grid;
-	place-items: center;
+	display: block;
 	padding: 16px;
 	font-family: var(--font);
 	color: var(--ink);
@@ -33,6 +32,7 @@ body {
 
 .search-shell {
 	width: min(980px, 100%);
+	margin: 24px auto;
 	padding: 0;
 	background: var(--panel);
 	text-align: center;

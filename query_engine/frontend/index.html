@@ -55,6 +55,7 @@
     }
 
     function renderPage(page) {
+      const isPageChange = page !== currentPage;
       currentPage = page;
       const c = $("results");
       c.innerHTML = "";
@@ -86,7 +87,9 @@
       }
 
       renderPagination();
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (isPageChange) {
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
     }
 
     function renderPagination() {
