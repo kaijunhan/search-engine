@@ -241,7 +241,7 @@ class DocEndISRBase : public DocEndISR {
             next_post = posts_start + node->offset;
             PostType post = PostType::readUTF8(&next_post, posts_end);
             curr_delta = post.delta;
-            curr_view.pos = node->word_location;
+            curr_view.pos = node->word_location + post.delta;
             curr_view.doc_num = post.doc_num;
             applyPost(curr_view, post);
         } else if (curr_view.pos > num) {
