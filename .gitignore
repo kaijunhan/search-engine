@@ -2,6 +2,7 @@
 build*/
 .cache/
 storage/*
+!storage/stopwords
 !storage/seed_list*.txt
 !storage/hosts*.txt
 !storage/banned.txt

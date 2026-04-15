@@ -21,6 +21,7 @@ add_executable(test_utf8 test_utf8.cpp)
 add_executable(test_constraint_solver_query test_constraint_solver_query.cpp)
 add_executable(test_index_types_serialization test_index_types_serialization.cpp)
 add_executable(test_index_views test_index_views.cpp)
+add_executable(test_isr test_isr.cpp)
 
 target_link_libraries(test_disk_queue PRIVATE common disk_queue)
 target_link_libraries(test_disk_queue_recovery PRIVATE common disk_queue)
@@ -43,6 +44,7 @@ target_link_libraries(test_utf8 PRIVATE common)
 target_link_libraries(test_constraint_solver_query PRIVATE common crawler_lib indexer constraint_solver_lib ranker_lib compiler_lib index_view_lib)
 target_link_libraries(test_index_types_serialization PRIVATE common index_lib)
 target_link_libraries(test_index_views PRIVATE common ranker_lib compiler_lib index_view_lib index_lib)
+target_link_libraries(test_isr PRIVATE common ranker_lib compiler_lib index_view_lib index_lib constraint_solver_lib)
 
 
 foreach(target ${TEST_TARGETS})

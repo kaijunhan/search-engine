@@ -61,7 +61,6 @@ class PostingListBase {
 
     const Self::vector<PostType> &getPosts() const { return posts; }
 
-  protected:
     Self::vector<PostType> posts;
 
     char *write(char *buffer, char *end) const {
