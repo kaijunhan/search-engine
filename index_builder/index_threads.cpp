@@ -108,11 +108,11 @@ void *CheckpointManager::indexThread(void *arg) {
 
 size_t getTierIdx(uint8_t tid, IndexedLink &link) {
     const LinkTierList tier = link.getLinkTier();
-    if (tier == LinkTierList::Discard) {
-        SPDLOG_INFO("[index thread {}] discarding link [{}] when getting tier", tid,
-                    link.link.cstr());
-        return SIZE_MAX;
-    } // TODO: uncomment out when not testing and running in production
+    // if (tier == LinkTierList::Discard) {
+    //     SPDLOG_INFO("[index thread {}] discarding link [{}] when getting tier", tid,
+    //                 link.link.cstr());
+    //     return SIZE_MAX;
+    // } // unused for now
     size_t tier_idx = static_cast<size_t>(tier);
     // tier_idx = 0; // TODO: make sure this is commented out when not testing
     // test_indexer_concurrent tier_idx = tid; // TODO: make sure this is commented out when not

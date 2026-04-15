@@ -431,7 +431,7 @@ class SafeParser {
             outgoing_links.back().anchorText = std::move(vec);
         }
 
-        valid = (static_cast<double>(known_eng_word) / known_eng_word + unknown_eng_word) >=
+        valid = (static_cast<double>(known_eng_word) / (known_eng_word + unknown_eng_word)) >=
                 eng_word_ratio_threshold;
     }
 
