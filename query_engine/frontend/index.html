@@ -44,6 +44,10 @@
       return rawUrl.replace(/^https?:\/\//, "");
     }
 
+    function titleCase(str) {
+      return str.replace(/\S+/g, w => w[0].toUpperCase() + w.slice(1));
+    }
+
     function renderResults(data) {
       const container = document.getElementById("results");
       const matchInfo = document.getElementById("match-info");
@@ -74,7 +78,7 @@
         titleLink.href = normalizeHref(item.url);
         titleLink.target = "_blank";
         titleLink.rel = "noopener noreferrer";
-        titleLink.textContent = item.title || displayUrl(item.url);
+        titleLink.textContent = titleCase(item.title || displayUrl(item.url));
         card.appendChild(titleLink);
 
         if (item.description) {

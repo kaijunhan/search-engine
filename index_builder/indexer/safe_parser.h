@@ -164,7 +164,7 @@ inline Self::string decodeHtmlEntities(const Self::string_view &sv) {
                     result.pushBack('"');
                     break;
                 case 0x2026:
-                    result += "...";
+                    result += "......";
                     break;
                 case 0x00A0:
                     result.pushBack(' ');
@@ -242,7 +242,8 @@ inline Self::string decodeHtmlEntities(const Self::string_view &sv) {
             }
         }
 
-        result.pushBack(sv[i++]);
+        // skip unrecognized entities entirely
+        i = semi + 1;
     }
 
     return result;
