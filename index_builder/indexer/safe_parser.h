@@ -96,6 +96,165 @@ inline Self::string safeCreate(const Self::string_view &sv, char end = '\0', boo
     return end == '\0' ? out : out + end;
 }
 
+inline void appendCodepoint(Self::string &out, uint32_t cp) {
+    if (cp <= 0x7F) {
+        out.pushBack(static_cast<char>(cp));
+    } else if (cp <= 0x7FF) {
+        out.pushBack(static_cast<char>(0xC0 | (cp >> 6)));
+        out.pushBack(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else if (cp <= 0xFFFF) {
+        out.pushBack(static_cast<char>(0xE0 | (cp >> 12)));
+        out.pushBack(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        out.pushBack(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else if (cp <= 0x10FFFF) {
+        out.pushBack(static_cast<char>(0xF0 | (cp >> 18)));
+        out.pushBack(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+        out.pushBack(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        out.pushBack(static_cast<char>(0x80 | (cp & 0x3F)));
+    }
+}
+
+inline Self::string decodeHtmlEntities(const Self::string_view &sv) {
+    bool has_amp = false;
+    for (size_t i = 0; i < sv.size(); ++i) {
+        if (sv[i] == '&') {
+            has_amp = true;
+            break;
+        }
+    }
+    if (!has_amp) {
+        return Self::string(sv.data(), sv.size());
+    }
+
+    Self::string result;
+    result.reserve(sv.size());
+
+    for (size_t i = 0; i < sv.size();) {
+        if (sv[i] != '&') {
+            result.pushBack(sv[i++]);
+            continue;
+        }
+
+        size_t semi = Self::string_view::npos;
+        for (size_t j = i + 1; j < sv.size() && j - i <= 10; ++j) {
+            if (sv[j] == ';') {
+                semi = j;
+                break;
+            }
+        }
+
+        if (semi == Self::string_view::npos) {
+            result.pushBack(sv[i++]);
+            continue;
+        }
+
+        size_t name_start = i + 1;
+        size_t name_len = semi - name_start;
+
+        if (name_len >= 2 && sv[name_start] == '#') {
+            uint32_t cp = 0;
+            bool valid = true;
+
+            if (sv[name_start + 1] == 'x' || sv[name_start + 1] == 'X') {
+                if (name_len < 3) {
+                    valid = false;
+                }
+                for (size_t j = name_start + 2; valid && j < semi; ++j) {
+                    char c = sv[j];
+                    cp *= 16;
+                    if (c >= '0' && c <= '9')
+                        cp += c - '0';
+                    else if (c >= 'a' && c <= 'f')
+                        cp += c - 'a' + 10;
+                    else if (c >= 'A' && c <= 'F')
+                        cp += c - 'A' + 10;
+                    else
+                        valid = false;
+                }
+            } else {
+                for (size_t j = name_start + 1; valid && j < semi; ++j) {
+                    char c = sv[j];
+                    if (c >= '0' && c <= '9')
+                        cp = cp * 10 + (c - '0');
+                    else
+                        valid = false;
+                }
+            }
+
+            if (valid && cp > 0 && cp <= 0x10FFFF) {
+                appendCodepoint(result, cp);
+                i = semi + 1;
+                continue;
+            }
+        } else if (name_len > 0) {
+            const char *name = sv.data() + name_start;
+            auto eq = [&](const char *s) -> bool {
+                if (name_len != strlen(s))
+                    return false;
+                for (size_t k = 0; k < name_len; ++k) {
+                    if (name[k] != s[k])
+                        return false;
+                }
+                return true;
+            };
+
+            bool matched = true;
+            if (eq("amp")) {
+                result.pushBack('&');
+            } else if (eq("lt")) {
+                result.pushBack('<');
+            } else if (eq("gt")) {
+                result.pushBack('>');
+            } else if (eq("quot") || eq("rdquo") || eq("ldquo")) {
+                result.pushBack('"');
+            } else if (eq("apos") || eq("rsquo") || eq("lsquo")) {
+                result.pushBack('\'');
+            } else if (eq("nbsp")) {
+                result.pushBack(' ');
+            } else if (eq("ndash") || eq("mdash")) {
+                result.pushBack('-');
+            } else if (eq("hellip")) {
+                result += "...";
+            } else {
+                uint32_t ecp = 0;
+                if (eq("raquo"))
+                    ecp = 0xBB;
+                else if (eq("laquo"))
+                    ecp = 0xAB;
+                else if (eq("copy"))
+                    ecp = 0xA9;
+                else if (eq("reg"))
+                    ecp = 0xAE;
+                else if (eq("trade"))
+                    ecp = 0x2122;
+                else if (eq("bull"))
+                    ecp = 0x2022;
+                else if (eq("middot"))
+                    ecp = 0xB7;
+                else if (eq("times"))
+                    ecp = 0xD7;
+                else if (eq("divide"))
+                    ecp = 0xF7;
+
+                if (ecp > 0) {
+                    appendCodepoint(result, ecp);
+                } else {
+                    matched = false;
+                }
+            }
+
+            if (matched) {
+                i = semi + 1;
+                continue;
+            }
+        }
+
+        result.pushBack(sv[i++]);
+    }
+
+    return result;
+}
+
 class SafeParser {
   public:
     bool valid;
