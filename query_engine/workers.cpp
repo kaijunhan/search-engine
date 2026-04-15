@@ -16,8 +16,8 @@
 
 namespace {
 
-constexpr int SHARD_CONNECT_TIMEOUT_MS = 12000;
-constexpr int SHARD_IO_TIMEOUT_MS = 25000;
+constexpr int SHARD_CONNECT_TIMEOUT_MS = 1200;
+constexpr int SHARD_IO_TIMEOUT_MS = 2000;
 
 } // namespace
 
