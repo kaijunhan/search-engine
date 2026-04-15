@@ -205,12 +205,7 @@ void *worker_thread(void *arg) {
     }
 
     while (true) {
-        pthread_mutex_lock(&state->state_mutex);
-        const size_t chunk_idx = state->next_chunk_idx;
-        if (chunk_idx < state->chunk_paths->size()) {
-            state->next_chunk_idx++;
-        }
-        pthread_mutex_unlock(&state->state_mutex);
+        const size_t chunk_idx = state->next_chunk_idx.fetch_add(1, std::memory_order_relaxed);
 
         if (chunk_idx >= state->chunk_paths->size()) {
             break;
@@ -368,5 +363,6 @@ void handle_request(int talk_socket) {
 
     close(talk_socket);
     SPDLOG_INFO("[handle_request_thread] closed socket={}", talk_socket);
-    return nullptr;
+    
+    return;
 }
