@@ -12,7 +12,7 @@
 #include <unistd.h>
 
 // NOTE: SET THIS MANUALLY (seconds)
-inline constexpr uint64_t TIMELIMIT = 3;
+inline constexpr uint64_t TIMELIMIT = 1;
 
 struct RankedDocument {
     Self::string_view url;

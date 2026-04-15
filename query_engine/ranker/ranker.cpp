@@ -12,12 +12,11 @@ void QueryRanker::populate() {
     while (!is_dead) {
         Self::LockGuard guard(mutex);
 
-        while (!buffer.size()) {
+        while (!buffer.size() && !is_dead && num_constraint_solvers_working > 0) {
             buffer_cv.wait(mutex);
-            if (is_dead || num_constraint_solvers_working == 0) {
-                // all threads that are sleeping and waiting should exit if ranker no longer live
-                return;
-            }
+        }
+        if (is_dead || (buffer.size() == 0 && num_constraint_solvers_working == 0)) {
+            return;
         }
 
         ++num_currently_computing_score;
