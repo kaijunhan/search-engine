@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="stylesheet" href="styles.css">
   <title>ClosedAI Search</title>
 </head>
+
 <body>
   <div class="bg-orb orb-a"></div>
   <div class="bg-orb orb-b"></div>
@@ -95,21 +97,67 @@
       pag.innerHTML = "";
       if (totalPages <= 1) return;
 
-      function addBtn(text, disabled, onClick) {
-        const b = document.createElement("button");
-        b.textContent = text;
-        b.className = "page-btn";
-        b.disabled = disabled;
-        b.addEventListener("click", onClick);
-        pag.appendChild(b);
+      const wrapper = document.createElement("div");
+      wrapper.className = "ooo-pagination";
+
+      // Cl
+      const prefix = document.createElement("span");
+      prefix.textContent = "Cl";
+      prefix.className = "static-letter";
+      wrapper.appendChild(prefix);
+
+      // ooo
+      for (let i = 0; i < totalPages; i++) {
+        const wrapperSpan = document.createElement("span");
+        wrapperSpan.className = "page-wrapper";
+
+        const o = document.createElement("span");
+        o.textContent = "o";
+        o.className = "page-letter";
+
+        if (i === currentPage - 1) {
+          o.classList.add("active");
+        }
+
+        o.onclick = () => {
+          currentPage = i;
+          renderPage(i+1);
+        };
+
+        const number = document.createElement("span");
+        number.textContent = i + 1;
+        number.className = "page-number";
+
+        wrapperSpan.appendChild(o);
+        wrapperSpan.appendChild(number);
+        wrapper.appendChild(wrapperSpan);
       }
 
-      addBtn("\u2190 Previous", currentPage === 1, () => renderPage(currentPage - 1));
-      const info = document.createElement("span");
-      info.className = "page-info";
-      info.textContent = `Page ${currentPage} of ${totalPages}`;
-      pag.appendChild(info);
-      addBtn("Next \u2192", currentPage === totalPages, () => renderPage(currentPage + 1));
+      // sed ai
+      const suffix = document.createElement("span");
+      suffix.textContent = "sed AI";
+      suffix.className = "static-letter";
+      wrapper.appendChild(suffix);
+
+      pag.appendChild(wrapper);
+
+      // container.appendChild(wrapper);
+
+      // function addBtn(text, disabled, onClick) {
+      //   const b = document.createElement("button");
+      //   b.textContent = text;
+      //   b.className = "page-btn";
+      //   b.disabled = disabled;
+      //   b.addEventListener("click", onClick);
+      //   pag.appendChild(b);
+      // }
+
+      // addBtn("\u2190 Previous", currentPage === 1, () => renderPage(currentPage - 1));
+      // const info = document.createElement("span");
+      // info.className = "page-info";
+      // info.textContent = `Page ${currentPage} of ${totalPages}`;
+      // pag.appendChild(info);
+      // addBtn("Next \u2192", currentPage === totalPages, () => renderPage(currentPage + 1));
     }
 
     function renderResults(data) {
@@ -159,4 +207,5 @@
     $("q").addEventListener("keydown", e => { if (e.key === "Enter") doSearch(); });
   </script>
 </body>
+
 </html>

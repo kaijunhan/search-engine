@@ -241,3 +241,45 @@ button:disabled {
 		min-height: 120px;
 	}
 }
+
+
+.page-wrapper {
+	position: relative;
+	display: inline-flex;
+	flex-direction: column;
+	align-items: center;
+	/* margin: 0 2px; */
+}
+
+.static-letter {
+	color: #5f6368;
+	font-size: 28px;
+	line-height: 1;
+	font-weight: 700;
+}
+
+.page-letter {
+	cursor: pointer;
+	color: #5f6368;
+	font-size: 28px;
+	line-height: 1;
+	font-weight: 700;
+	transition: transform 0.1s ease, color 0.1s ease;
+}
+
+.page-letter:hover {
+	transform: scale(1.2);
+	color: #1a73e8;
+}
+
+.page-letter.active {
+	color: #1a73e8;
+	/* text-decoration: underline; */
+}
+
+.page-number {
+	font-size: 10px;
+	color: #5f6368;
+	font-weight: 400;
+	margin-top: -2px;
+}
