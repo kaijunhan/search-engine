@@ -35,41 +35,46 @@ class WeightParser {
     }
 };
 
-enum class BannedWordsParserDecision {
-    None,
+enum class WordsParserDecision {
+    Unknown,
     Restricted,
     StopWord,
+    English,
 };
 
-class BannedWordsParser {
+class WordsParser {
   public:
     Self::HashSet<uint64_t> restricted_words;
     Self::HashSet<uint64_t> stopwords;
+    Self::HashSet<uint64_t> english_words;
 
-    BannedWordsParserDecision getDecision(uint64_t hash) const {
+    WordsParserDecision getDecision(uint64_t hash) const {
+        if (english_words.contains(hash)) {
+            return WordsParserDecision::English;
+        }
         if (restricted_words.contains(hash)) {
-            return BannedWordsParserDecision::Restricted;
+            return WordsParserDecision::Restricted;
         }
         if (stopwords.contains(hash)) {
-            return BannedWordsParserDecision::StopWord;
+            return WordsParserDecision::StopWord;
         }
-        return BannedWordsParserDecision::None;
+        return WordsParserDecision::Unknown;
     }
 
-    BannedWordsParserDecision getDecision(const Self::string &w) const {
+    WordsParserDecision getDecision(const Self::string &w) const { return getDecision(strHash(w)); }
+
+    WordsParserDecision getDecision(const Self::string_view &w) const {
         return getDecision(strHash(w));
     }
 
-    BannedWordsParserDecision getDecision(const Self::string_view &w) const {
-        return getDecision(strHash(w));
-    }
-
-    BannedWordsParser(Self::string &&banned_words_path, Self::string &&restricted_words_path,
-                      Self::string &&stopwords_path)
+    WordsParser(Self::string &&banned_words_path, Self::string &&restricted_words_path,
+                Self::string &&stopwords_path)
         : restricted_words([](const uint64_t a, const uint64_t b) { return a == b; },
                            [](const uint64_t key) { return key; }, 300 * 1.5),
           stopwords([](const uint64_t a, const uint64_t b) { return a == b; },
-                    [](const uint64_t key) { return key; }, 300 * 1.5) {
+                    [](const uint64_t key) { return key; }, 300 * 1.5),
+          english_words([](const uint64_t a, const uint64_t b) { return a == b; },
+                        [](const uint64_t key) { return key; }, 3500 * 1.5) {
 
         FILE *restricted_words_file = fopen(restricted_words_path.cstr(), "r");
         if (!restricted_words_file) {

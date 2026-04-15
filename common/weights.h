@@ -13,7 +13,7 @@ inline const char *stopwords_env_path = std::getenv("STOPWORDS_PATH");
 inline const char *stopwords =
     restricted_env_path ? restricted_env_path : "../storage/stopwords/stopwords_cleaned_v1";
 
-inline BannedWordsParser banned_words_parser(banned_words, restricted_words, stopwords);
+inline WordsParser banned_words_parser(banned_words, restricted_words, stopwords);
 
 // Weights for static scoring:
 inline const char *weights_env_path = std::getenv("WEIGHTS_PATH");

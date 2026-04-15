@@ -437,11 +437,13 @@ class Test {
                         assert(!clean.empty());
                         auto decision = banned_words_parser.getDecision(clean);
                         switch (decision) {
-                        case BannedWordsParserDecision::None:
+                        case WordsParserDecision::Unknown:
                             [[fallthrough]];
-                        case BannedWordsParserDecision::StopWord:
+                        case WordsParserDecision::English:
+                            [[fallthrough]];
+                        case WordsParserDecision::StopWord:
                             continue;
-                        case BannedWordsParserDecision::Restricted:
+                        case WordsParserDecision::Restricted:
                             auto &freq =
                                 accumulated_data[target_link].static_ranking.restricted_freq;
                             if (freq <= UINT16_MAX - 1) {

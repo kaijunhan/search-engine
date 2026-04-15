@@ -89,11 +89,13 @@ bool IndexChunkWriter::addAnchorText(const Self::string &to_url, const Self::str
         assert(!clean.empty());
         auto decision = banned_words_parser.getDecision(clean);
         switch (decision) {
-        case BannedWordsParserDecision::None:
+        case WordsParserDecision::Unknown:
             [[fallthrough]];
-        case BannedWordsParserDecision::StopWord:
+        case WordsParserDecision::English: // TODO: do we reject anchors of unknown words
+            [[fallthrough]];
+        case WordsParserDecision::StopWord:
             continue;
-        case BannedWordsParserDecision::Restricted: {
+        case WordsParserDecision::Restricted: {
             auto &freq = accumulated_data[to_url].static_ranking.restricted_freq;
             if (freq <= UINT16_MAX - 1) {
                 freq++;

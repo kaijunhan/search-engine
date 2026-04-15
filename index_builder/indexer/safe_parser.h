@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../index_config.h"
 #include "StringLib.h"
 #include "VectorLib.h"
 #include "circular_buffer.h"
@@ -24,8 +25,8 @@ constexpr BoolTable safe_word_char_table = [] {
         t.data[c] = true;
     }
     // Punctuation whitelist
-    for (unsigned char c : {'.', ',', '!', '?', '\'', '"', '-', '_', ':', ';', '(', ')',
-                            '[', ']', '/', '&', '@',  '#', '$', '%', '+', '=', '*'}) {
+    for (unsigned char c : {'.', ',', '!', '?', '\'', '"', '-', '_', ':', ';', '(', ')', '[',
+                            ']', '/', '&', '@', '#',  '$', '%', '+', '=', '*', '<', '>'}) {
         {
             t.data[c] = true;
         }
@@ -45,8 +46,8 @@ constexpr Uint8Table safe_word_lowercase_table = [] {
     for (unsigned char c = 97; c <= 122; ++c) {
         t.data[c] = c;
     }
-    for (unsigned char c : {'.', ',', '!', '?', '\'', '"', '-', '_', ':', ';', '(', ')',
-                            '[', ']', '/', '&', '@',  '#', '$', '%', '+', '=', '*'}) {
+    for (unsigned char c : {'.', ',', '!', '?', '\'', '"', '-', '_', ':', ';', '(', ')', '[',
+                            ']', '/', '&', '@', '#',  '$', '%', '+', '=', '*', '<', '>'}) {
         {
             t.data[c] = c;
         }
@@ -61,39 +62,6 @@ inline void logSafeCreateStats() {
         return;
     }
     SPDLOG_INFO("[safeCreate] rejected={}/{} ({:.2f}%)", rejected, total, 100.0 * rejected / total);
-}
-
-/**
-Safely parses a string for english words
-*/
-inline Self::string safeCreate(const Self::string_view &sv, char end = '\0', bool ban = true) {
-    safe_create_total.fetch_add(1, std::memory_order_relaxed);
-    if (sv.empty() || sv.size() > 64) { // reject long words
-        safe_create_rejected.fetch_add(1, std::memory_order_relaxed);
-        return Self::string();
-    }
-
-    Self::string out;
-    out.reserve(sv.size() + (end == '\0' ? 0 : 1));
-
-    bool has_alnum = false;
-    for (char c : sv) {
-        unsigned char b = static_cast<unsigned char>(c);
-        if (!safe_word_char_table[b]) {
-            safe_create_rejected.fetch_add(1, std::memory_order_relaxed);
-            return Self::string();
-        }
-        if (ascii_alphanum_table[b]) {
-            has_alnum = true;
-        }
-        out += static_cast<char>(safe_word_lowercase_table[b]);
-    }
-    // pure-punctuation tokens are usually noise. Allow up to 3 chars like ... maybe
-    if (!has_alnum && sv.size() > 3) {
-        safe_create_rejected.fetch_add(1, std::memory_order_relaxed);
-        return Self::string();
-    }
-    return end == '\0' ? out : out + end;
 }
 
 inline void appendCodepoint(Self::string &out, uint32_t cp) {
@@ -255,6 +223,42 @@ inline Self::string decodeHtmlEntities(const Self::string_view &sv) {
     return result;
 }
 
+/**
+Safely parses a string for english words
+*/
+inline Self::string safeCreate(const Self::string_view &sv, char end = '\0') {
+    safe_create_total.fetch_add(1, std::memory_order_relaxed);
+    auto decoded = decodeHtmlEntities(sv);
+    if (decoded.empty() || decoded.size() > 64) {
+        safe_create_rejected.fetch_add(1, std::memory_order_relaxed);
+        return Self::string();
+    }
+
+    Self::string out;
+    out.reserve(decoded.size() + (end == '\0' ? 0 : 1));
+
+    bool has_alphanum = false;
+    for (char c : decoded) {
+        unsigned char b = static_cast<unsigned char>(c);
+        if (!safe_word_char_table[b]) {
+            safe_create_rejected.fetch_add(1, std::memory_order_relaxed);
+            return Self::string();
+        }
+        if (ascii_alphanum_table[b])
+            has_alphanum = true;
+        out.pushBack(static_cast<char>(safe_word_lowercase_table[b]));
+    }
+
+    if (!has_alphanum && decoded.size() > 3) {
+        safe_create_rejected.fetch_add(1, std::memory_order_relaxed);
+        return Self::string();
+    }
+    if (end != '\0') {
+        out.pushBack(end);
+    }
+    return out;
+}
+
 class SafeParser {
   public:
     bool valid;
@@ -274,6 +278,12 @@ class SafeParser {
                int min_words_in_html = min_number_words_in_html)
         : valid(false), title(), body(), desc(), link(createIndexedLink(parsed_object)),
           min_words(min_words_in_html) {
+
+        if (parsed_object.titleWords.size() + parsed_object.words.size() < min_words) [[unlikely]] {
+            return;
+        }
+
+        int known_eng_word = 0, unknown_eng_word = 0;
 
         title.reserve(parsed_object.titleWords.size());
         body.reserve(parsed_object.words.size());
@@ -298,11 +308,15 @@ class SafeParser {
             }
             auto decision = banned_words_parser.getDecision(clean);
             switch (decision) {
-            case BannedWordsParserDecision::None:
+            case WordsParserDecision::Unknown: // decr if unknown eng word
+                unknown_eng_word++;
                 break;
-            case BannedWordsParserDecision::Restricted: // restricted words not allowed in titles
+            case WordsParserDecision::Restricted: // restricted words not allowed in titles
                 return;
-            case BannedWordsParserDecision::StopWord: // stop words allowed in titles
+            case WordsParserDecision::StopWord: // stop words allowed in titles
+                break;
+            case WordsParserDecision::English: // incr if known eng word
+                known_eng_word++;
                 break;
             }
             title.pushBack(std::move(clean));
@@ -320,13 +334,17 @@ class SafeParser {
             }
             auto decision = banned_words_parser.getDecision(clean);
             switch (decision) {
-            case BannedWordsParserDecision::None:
+            case WordsParserDecision::Unknown: // decr if unknown eng word
+                unknown_eng_word++;
                 break;
-            case BannedWordsParserDecision::Restricted:
+            case WordsParserDecision::Restricted:
                 safeIncr(link.data.restricted_freq, 1, UINT16_MAX);
                 break;
-            case BannedWordsParserDecision::StopWord: // stop words not allowed in body
+            case WordsParserDecision::StopWord: // stop words not allowed in body
                 continue;
+            case WordsParserDecision::English: // incr if known eng word
+                known_eng_word++;
+                break;
             }
             body.pushBack(std::move(clean));
         }
@@ -343,12 +361,16 @@ class SafeParser {
             }
             auto decision = banned_words_parser.getDecision(clean);
             switch (decision) {
-            case BannedWordsParserDecision::None:
+            case WordsParserDecision::Unknown: // decr if unknown eng word
+                unknown_eng_word++;
                 break;
-            case BannedWordsParserDecision::Restricted:
+            case WordsParserDecision::Restricted:
                 safeIncr(link.data.restricted_freq, 1, UINT16_MAX);
                 break;
-            case BannedWordsParserDecision::StopWord:
+            case WordsParserDecision::StopWord:
+                break;
+            case WordsParserDecision::English: // incr if known eng word
+                known_eng_word++;
                 break;
             }
             desc.pushBack(std::move(clean));
@@ -375,7 +397,8 @@ class SafeParser {
             outgoing_links.back().anchorText = std::move(vec);
         }
 
-        valid = true;
+        valid = (static_cast<double>(known_eng_word) / known_eng_word + unknown_eng_word) >=
+                eng_word_ratio_threshold;
     }
 
   private:

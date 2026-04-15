@@ -48,6 +48,8 @@ cd ..
 "$TEST_DIR"/test_parsed_html_data
 "$TEST_DIR"/test_index_chunk_writer -f "$INDEX_CHUNK_WRITER_TMP"
 "$TEST_DIR"/test_index_views
+"$TEST_DIR"/test_isr
+"$TEST_DIR"/test_safe_create
 "$TEST_DIR"/test_disk_queue -f "$DISK_QUEUE_TMP"
 "$TEST_DIR"/test_disk_queue_recovery -f "$DISK_QUEUE_RECOVERY_TMP"
 "$TEST_DIR"/test_disk_queue_viewer -f "$DISK_QUEUE_VIEWER_TMP"
