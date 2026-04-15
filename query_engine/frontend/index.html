@@ -50,6 +50,10 @@
 
     function titleCase(s) { return s.replace(/\S+/g, w => w[0].toUpperCase() + w.slice(1)); }
 
+    function capitalizeSentenceStart(s) {
+      return s.replace(/(^\s*|[.!?]\s+)([a-z])/g, (_, prefix, letter) => prefix + letter.toUpperCase());
+    }
+
     function renderPage(page) {
       currentPage = page;
       const c = $("results");
@@ -75,7 +79,7 @@
         if (item.description) {
           const d = document.createElement("p");
           d.className = "result-desc";
-          d.textContent = item.description;
+          d.textContent = capitalizeSentenceStart(item.description);
           card.appendChild(d);
         }
         c.appendChild(card);
