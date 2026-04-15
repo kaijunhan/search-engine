@@ -2,16 +2,16 @@
 
 set -e
 
-DISK_PATH="/storage/working"
-# DISK_PATH="/mnt/data1/subdata"
+# DISK_PATH="/storage/working"
+DISK_PATH="/mnt/data1/subdata"
 READ_PATH="$DISK_PATH/crawler"
 WRITE_PATH="$DISK_PATH/index"
 
-read -p "Enter links per chunk [default: 20000]: " LINKS_PER_CHUNK
-LINKS_PER_CHUNK=${LINKS_PER_CHUNK:-20000}
+read -p "Enter links per chunk [default: 100000]: " LINKS_PER_CHUNK
+LINKS_PER_CHUNK=${LINKS_PER_CHUNK:-100000}
 
-read -p "Enter max number of chunks [default: 100]: " NUM_CHUNKS
-NUM_CHUNKS=${LINKS_PER_CHUNK:-100}
+read -p "Enter max number of chunks [default: 20]: " NUM_CHUNKS
+NUM_CHUNKS=${NUM_CHUNKS:-20}
 
 FORCE_DELETE=0
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
