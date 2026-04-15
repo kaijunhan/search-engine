@@ -5,24 +5,6 @@
 #include <index_views.h>
 #include <shared_ptr.h>
 
-constexpr float BM25_WEIGHT = 10;
-constexpr uint32_t SPAN_WEIGHT = 200;
-constexpr uint32_t STATIC_SCORE_WEIGHT = 1;
-
-constexpr uint32_t MAX_SHORT = 2;
-constexpr float MIN_NEAR_TOP = 0.25;
-
-constexpr uint32_t EXACT_WEIGHT = 3;
-constexpr uint32_t INORDER_WEIGHT = 3;
-constexpr uint32_t SHORT_WEIGHT = 3;
-constexpr uint32_t LONG_WEIGHT = 3;
-constexpr uint32_t NEARTOP_WEIGHT = 3;
-
-constexpr uint32_t ANCHOR_SPAN_WEIGHT = 10;
-constexpr uint32_t BODY_SPAN_WEIGHT = 1;
-constexpr uint32_t TITLE_SPAN_WEIGHT = 5;
-constexpr uint32_t URL_SPAN_WEIGHT = 1;
-
 enum class MatchType: int {
   BODY = 0, 
   ANCHOR = 1, 

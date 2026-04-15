@@ -175,8 +175,8 @@ Q: query
 f: q's term frequency in document D
 |D|: length of document D in words
 avgdl: average document length
-k = [1.2, 2.0] (tuning parameter)
-b = [0.75] (tuning parameter)
+BM25_k = [1.2, 2.0] (tuning parameter)
+BM25_b = [0.75] (tuning parameter)
 
 score(D, Q) = for each term q in Q:
     IDF(q) * (f * (k + 1) / f + k * (1 - b + b * (|D| / avgdl))))
@@ -205,8 +205,8 @@ float PageObject::calculate_BM25_score(const Self::string &query) const {
             ++term_freq_in_D;
             view = isr->next();
         }
-        score += IDF * ((term_freq_in_D * (k + 1)) /
-                        (term_freq_in_D + k * (1 - b + (b * (doc_len / avgdl)))));
+        score += IDF * ((term_freq_in_D * (BM25_k + 1)) /
+                        (term_freq_in_D + BM25_k * (1 - BM25_b + (BM25_b * (doc_len / avgdl)))));
     }
 
     return score;
@@ -250,7 +250,7 @@ uint32_t PageObject::calculate_span_score(const Self::string &query) const {
 uint32_t PageObject::calculate_static_score() const { return get_link_data().score(); }
 
 uint32_t PageObject::calculate_score(const Self::string &query) const {
-    return SPAN_WEIGHT*calculate_span_score(query) + (uint32_t)(BM25_WEIGHT*calculate_BM25_score(query)) + STATIC_SCORE_WEIGHT*calculate_static_score();
+    return SPAN_WEIGHT*calculate_span_score(query) + (uint32_t)(BM25_WEIGHT*calculate_BM25_score(query)) + STATIC_WEIGHT*calculate_static_score();
 }
 
 IndexedLinkView PageObject::get_link_data() const { return index->getLinksView().getUrl(doc_id); }

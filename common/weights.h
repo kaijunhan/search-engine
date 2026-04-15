@@ -56,14 +56,23 @@ const float LINKDATA_WEIGHT = weight_parser.weights["LINKDATA_WEIGHT"];
 const float STATIC_DATA_WEIGHT = weight_parser.weights["STATIC_DATA_WEIGHT"];
 
 // weights for BM25 scoring
-const float k = weight_parser.weights["k"];
-const float b = weight_parser.weights["b"];
+const float BM25_k = weight_parser.weights["BM25_k"];
+const float BM25_b = weight_parser.weights["BM25_b"];
 
-// weights for dynamic ranking
-const float DISTANCE_SCORE_WEIGHT = weight_parser.weights["DISTANCE_SCORE_WEIGHT"];
-const float EXACT_PHRASE_WEIGHT = weight_parser.weights["EXACT_PHRASE_WEIGHT"];
-const float IN_ORDER_WEIGHT = weight_parser.weights["IN_ORDER_WEIGHT"];
+// weights for span scoring
+const uint32_t MAX_SHORT = weight_parser.weights["MAX_SHORT"];
+const float MIN_NEAR_TOP = weight_parser.weights["MIN_NEAR_TOP"];
+const uint32_t EXACT_WEIGHT = weight_parser.weights["EXACT_WEIGHT"];
+const uint32_t INORDER_WEIGHT = weight_parser.weights["INORDER_WEIGHT"];
+const uint32_t SHORT_WEIGHT = weight_parser.weights["SHORT_WEIGHT"];
+const uint32_t LONG_WEIGHT = weight_parser.weights["LONG_WEIGHT"];
+const uint32_t NEARTOP_WEIGHT = weight_parser.weights["NEARTOP_WEIGHT"];
+const uint32_t ANCHOR_SPAN_WEIGHT = weight_parser.weights["ANCHOR_SPAN_WEIGHT"];
+const uint32_t BODY_SPAN_WEIGHT = weight_parser.weights["BODY_SPAN_WEIGHT"];
+const uint32_t TITLE_SPAN_WEIGHT = weight_parser.weights["TITLE_SPAN_WEIGHT"];
+const uint32_t URL_SPAN_WEIGHT = weight_parser.weights["URL_SPAN_WEIGHT"];
 
 // weights for total scoring
-const float STATIC_WEIGHT = weight_parser.weights["STATIC_WEIGHT"];
-const float DYNAMIC_WEIGHT = weight_parser.weights["DYNAMIC_WEIGHT"];
+const uint32_t STATIC_WEIGHT = weight_parser.weights["STATIC_WEIGHT"];
+const float BM25_WEIGHT = weight_parser.weights["BM25_WEIGHT"];
+const uint32_t SPAN_WEIGHT = weight_parser.weights["SPAN_WEIGHT"];
