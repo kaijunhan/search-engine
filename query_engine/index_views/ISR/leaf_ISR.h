@@ -81,9 +81,9 @@ class WordISRBase : public WordISR {
                                 header->num_skip_nodes * sizeof(Index::SkipNode));
     }
 
-    const WordView *getCurrent() const override { return valid ? &curr_view : nullptr; }
+    const ViewType *getCurrent() const override { return valid ? &curr_view : nullptr; }
 
-    const WordView *next() override {
+    const ViewType *next() override {
         if (!valid || next_post >= posts_end) {
             valid = false;
             return nullptr;
@@ -98,7 +98,7 @@ class WordISRBase : public WordISR {
      * EFFECT: updates curr to be first occurence >= num if possible
      * otherwise returns nullptr
      */
-    const WordView *seek(WordPosition num) override {
+    const ViewType *seek(WordPosition num) override {
         if (!valid) {
             loadFirstPost();
         }
@@ -130,7 +130,7 @@ class WordISRBase : public WordISR {
 
     // Similar to seek but returns closest position to num, rather than next occurent >= num (used
     // in ranker for spans)
-    const WordView *nearest(WordPosition num) override {
+    const ViewType *nearest(WordPosition num) override {
         if (!valid) {
             loadFirstPost();
         }
@@ -210,9 +210,9 @@ class DocEndISRBase : public DocEndISR {
         posts_start = reinterpret_cast<const Utf8 *>(buffer);
     }
 
-    const DocEndView *getCurrent() const override { return valid ? &curr_view : nullptr; }
+    const ViewType *getCurrent() const override { return valid ? &curr_view : nullptr; }
 
-    const DocEndView *next() override {
+    const ViewType *next() override {
         if (!valid || next_post >= posts_end) {
             valid = false;
             return nullptr;
@@ -228,7 +228,7 @@ class DocEndISRBase : public DocEndISR {
      * EFFECT: updates curr to be first occurence >= num if possible
      * otherwise returns nullptr
      */
-    const DocEndView *seek(WordPosition num) override {
+    const ViewType *seek(WordPosition num) override {
         if (!valid) {
             loadFirstPost();
         }

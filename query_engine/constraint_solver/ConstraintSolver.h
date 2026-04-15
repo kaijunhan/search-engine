@@ -34,6 +34,8 @@ class ConstraintSolver {
 
     WordPosition start_pos;
     WordPosition stop_pos;
+    WordPosition anchor_start_pos;
+    WordPosition anchor_stop_pos;
     DocumentNumber doc_id;
     bool valid;
     
