@@ -280,7 +280,12 @@ void *handle_request_thread(void *arg) {
         return nullptr;
     }
 
-    const auto query = maybe_query.value();
+    auto query = maybe_query.value();
+    for (size_t i = 0; i < query.size(); ++i) {
+        if (query[i] >= 'A' && query[i] <= 'Z') {
+            query[i] = static_cast<char>(query[i] - 'A' + 'a');
+        }
+    }
     SPDLOG_INFO("[handle_request_thread] decoded query='{}'", query.cstr());
 
     bool is_internal_request = (path == "/_internal/search");
