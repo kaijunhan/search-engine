@@ -160,6 +160,18 @@ TEST(test_safecreate_decode_quot) {
     result.passed++;
 }
 
+TEST(test_em_dash) {
+    auto r = sc("&#8211;");
+    CHECK(r == "-");
+    result.passed++;
+}
+
+TEST(test_apostrophe) {
+    auto r = sc("&#039;");
+    CHECK(r == "'");
+    result.passed++;
+}
+
 TEST(test_safecreate_decode_lt_gt) {
     auto r = sc("a&lt;b&gt;c");
     CHECK(r == "a<b>c"); // assuming < and > are in your whitelist

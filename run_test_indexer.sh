@@ -13,6 +13,7 @@ export BANNED_WORDS_PATH="$(pwd)/storage/banned_words"
 export RESTRICTED_WORDS_PATH="$(pwd)/storage/restricted_words"
 export WEIGHTS_PATH="$(pwd)/storage/weights"
 export STOPWORDS_PATH="$(pwd)/storage/stopwords/stopwords_cleaned_v1.txt"
+export ENGLISH_WORDS_PATH="$(pwd)/storage/english_dictionary.txt"
 
 FORCE_DELETE=0
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

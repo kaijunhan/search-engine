@@ -87,7 +87,7 @@ bool IndexChunkWriter::addAnchorText(const Self::string &to_url, const Self::str
     for (auto t : text) {
         auto clean = safeCreate(t);
         assert(!clean.empty());
-        auto decision = banned_words_parser.getDecision(clean);
+        auto decision = words_filter.getDecision(clean);
         switch (decision) {
         case WordsParserDecision::Unknown:
             [[fallthrough]];

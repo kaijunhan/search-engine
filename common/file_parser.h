@@ -67,7 +67,7 @@ class WordsParser {
         return getDecision(strHash(w));
     }
 
-    WordsParser(Self::string &&banned_words_path, Self::string &&restricted_words_path,
+    WordsParser(Self::string &&english_words_path, Self::string &&restricted_words_path,
                 Self::string &&stopwords_path)
         : restricted_words([](const uint64_t a, const uint64_t b) { return a == b; },
                            [](const uint64_t key) { return key; }, 300 * 1.5),
@@ -85,6 +85,12 @@ class WordsParser {
         FILE *stop_words_file = fopen(stopwords_path.cstr(), "r");
         if (!stop_words_file) {
             throw std::runtime_error(("Unable to open stop words file: " + stopwords_path).cstr());
+        }
+
+        FILE *english_words_file = fopen(english_words_path.cstr(), "r");
+        if (!english_words_file) {
+            throw std::runtime_error(
+                ("Unable to open english word file: " + english_words_path).cstr());
         }
 
         char buf[100] = {0};
@@ -117,7 +123,22 @@ class WordsParser {
             memset(buf, 0, sizeof(buf));
         }
 
+        while (fgets(buf, sizeof(buf), english_words_file) != nullptr) {
+
+            Self::string line(buf);
+
+            if (line[line.size() - 1] == '\n') {
+                line.popBack(); // Remove newline character if present
+            }
+
+            english_words.insert(strHash(line));
+
+            // Zero out buffer to get rid of residual values
+            memset(buf, 0, sizeof(buf));
+        }
+
         fclose(restricted_words_file);
         fclose(stop_words_file);
+        fclose(english_words_file);
     }
 };

@@ -150,7 +150,32 @@ inline Self::string decodeHtmlEntities(const Self::string_view &sv) {
             }
 
             if (valid && cp > 0 && cp <= 0x10FFFF) {
-                appendCodepoint(result, cp);
+                switch (cp) {
+                case 0x2013:
+                case 0x2014:
+                    result.pushBack('-');
+                    break;
+                case 0x2018:
+                case 0x2019:
+                    result.pushBack('\'');
+                    break;
+                case 0x201C:
+                case 0x201D:
+                    result.pushBack('"');
+                    break;
+                case 0x2026:
+                    result += "...";
+                    break;
+                case 0x00A0:
+                    result.pushBack(' ');
+                    break;
+                case 0x00B7:
+                case 0x2022:
+                    result.pushBack('.');
+                    break;
+                default:
+                    appendCodepoint(result, cp);
+                }
                 i = semi + 1;
                 continue;
             }
@@ -261,7 +286,7 @@ inline Self::string safeCreate(const Self::string_view &sv, char end = '\0') {
 
 class SafeParser {
   public:
-        static constexpr uint8_t max_description_words = 50;
+    static constexpr uint8_t max_description_words = 50;
 
     bool valid;
     Self::vector<Self::string> title;
@@ -308,7 +333,7 @@ class SafeParser {
             if (clean.empty()) { // no misparsed things
                 return;
             }
-            auto decision = banned_words_parser.getDecision(clean);
+            auto decision = words_filter.getDecision(clean);
             switch (decision) {
             case WordsParserDecision::Unknown: // decr if unknown eng word
                 unknown_eng_word++;
@@ -334,7 +359,7 @@ class SafeParser {
             if (clean.empty()) { // rejects misparsed words
                 continue;
             }
-            auto decision = banned_words_parser.getDecision(clean);
+            auto decision = words_filter.getDecision(clean);
             switch (decision) {
             case WordsParserDecision::Unknown: // decr if unknown eng word
                 unknown_eng_word++;
@@ -356,8 +381,8 @@ class SafeParser {
 
         // parse description
         const size_t desc_words_to_parse = parsed_object.description.size() > max_description_words
-                ? max_description_words
-                : parsed_object.description.size();
+                                               ? max_description_words
+                                               : parsed_object.description.size();
         for (size_t i = 0; i < desc_words_to_parse; ++i) {
             const auto &w = parsed_object.description[i];
             auto clean = safeCreate(w);
@@ -365,7 +390,7 @@ class SafeParser {
                 desc.pushBack(".....");
                 continue;
             }
-            auto decision = banned_words_parser.getDecision(clean);
+            auto decision = words_filter.getDecision(clean);
             switch (decision) {
             case WordsParserDecision::Unknown: // decr if unknown eng word
                 unknown_eng_word++;
@@ -422,9 +447,9 @@ class SafeParser {
             .data =
                 StaticRankingData{
                     .packed = view.data.data->packed,
-                    .desc_length = static_cast<uint8_t>(view.description.size() > max_description_words
-                            ? max_description_words
-                            : view.description.size()),
+                    .desc_length = static_cast<uint8_t>(
+                        view.description.size() > max_description_words ? max_description_words
+                                                                        : view.description.size()),
                     .title_length = 0,    // NOTE: computed below as num chars
                     .restricted_freq = 0, // NOTE: computed in constructor for safe creates
                     .num_incoming_links = 0,

@@ -435,7 +435,7 @@ class Test {
                     for (auto t : outgoing_link.anchorText) {
                         auto clean = safeCreate(t);
                         assert(!clean.empty());
-                        auto decision = banned_words_parser.getDecision(clean);
+                        auto decision = words_filter.getDecision(clean);
                         switch (decision) {
                         case WordsParserDecision::Unknown:
                             [[fallthrough]];

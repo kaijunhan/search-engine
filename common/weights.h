@@ -3,7 +3,8 @@
 #include <cstdlib>
 
 inline const char *english_env_path = std::getenv("ENGLISH_WORDS_PATH");
-inline const char *banned_words = english_env_path ? english_env_path : "../storage/";
+inline const char *english_words =
+    english_env_path ? english_env_path : "../storage/english_dictionary.txt";
 
 inline const char *restricted_env_path = std::getenv("RESTRICTED_WORDS_PATH");
 inline const char *restricted_words =
@@ -13,7 +14,7 @@ inline const char *stopwords_env_path = std::getenv("STOPWORDS_PATH");
 inline const char *stopwords =
     restricted_env_path ? restricted_env_path : "../storage/stopwords/stopwords_cleaned_v1";
 
-inline WordsParser banned_words_parser(banned_words, restricted_words, stopwords);
+inline WordsParser words_filter(english_words, restricted_words, stopwords);
 
 // Weights for static scoring:
 inline const char *weights_env_path = std::getenv("WEIGHTS_PATH");
