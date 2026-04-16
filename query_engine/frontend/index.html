@@ -190,7 +190,7 @@
 
       $("query-time").textContent = "Searching...";
       setLoading(true);
-      $("match-info").textContent = "";
+      $("match-info").textContent = (data.total_matches ?? data.results.length).toLocaleString() + " pages ranked";
       $("results").innerHTML = "";
       $("pagination").innerHTML = "";
       try {
