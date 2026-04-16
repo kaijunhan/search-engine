@@ -188,8 +188,6 @@ int main(int argc, char **argv) {
             continue;
         }
 
-        //handle_request(talk_socket);
-
         SPDLOG_INFO("[handle_request] accepted socket={}", talk_socket);
 
         Self::string request_line;
@@ -276,7 +274,7 @@ int main(int argc, char **argv) {
             // Merge local and remote results
             merged.insert(merged.end(), local_results.begin(), local_results.end());
             size_t total_matches = remote_total_matches + local.total_matches;
-            
+
             std::sort(merged.begin(), merged.end(), [](const RemoteRankedResult &a, const RemoteRankedResult &b) {
                 return a.score > b.score;
             });
