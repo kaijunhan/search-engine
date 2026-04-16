@@ -1,9 +1,7 @@
 #include "ranker.h"
 #include "tokenstream.h"
 
-static uint64_t strHashSV(const Self::string_view& s) {
-    return strHash(s);
-}
+static uint64_t strHashSV(const Self::string_view &s) { return strHash(s); }
 
 bool CalculateScore::operator()(const Self::UniquePtr<RankedDocument> &page1,
                                 const Self::UniquePtr<RankedDocument> &page2) {
@@ -24,7 +22,7 @@ void QueryRanker::populate() {
         }
 
         Self::UniquePtr<PageObject> matched_page = std::move(buffer.pull());
-        if (seen_title_hashes->contains(matched_page->get_title_hash())){
+        if (seen_title_hashes->contains(matched_page->get_title_hash())) {
             // An equivalent page has already been ranked, so we should just ignore this one
             // Continuing lets the matched_page fall out of scope without pushing onto the pq
             continue;
@@ -66,7 +64,8 @@ QueryRanker::QueryRanker(const Self::string &query, size_t num_constraint_solver
                          uint16_t pool_size, uint16_t num_results)
     : is_dead(false), threads(pool_size), ranker_size(num_results),
       num_constraint_solvers_working(num_constraint_solvers), num_currently_computing_score(0),
-      seen_title_hashes(Self::UniquePtr<Self::HashSet<uint64_t>>::make(basicEqual<uint64_t>, echoHash, 10000)) {
+      seen_title_hashes(
+          Self::UniquePtr<Self::HashSet<uint64_t>>::make(basicEqual<uint64_t>, echoHash, 10000)) {
 
     TokenStream stream(query);
     Self::string token;
@@ -104,20 +103,18 @@ void QueryRanker::push_page(Self::UniquePtr<PageObject> &&page_ptr) {
 }
 
 Self::vector<Self::UniquePtr<RankedDocument>> QueryRanker::get_results() {
-    Self::vector<Self::UniquePtr<RankedDocument>> results;
+    Self::vector<Self::UniquePtr<RankedDocument>> result(pq.size());
 
     Self::LockGuard guard(mutex);
+
+    while (pq.size() > 0) {
+        const auto index = pq.size();
+        result[index - 1] = std::move(pq.pop());
+    }
     buffer_cv.broadcast();
     done_cv.broadcast();
 
-    results.resize(pq.size());
-
-
-    while (pq.size() > 0) {
-        results[pq.size() - 1] = std::move(pq.pop());
-    }
-
-    return results;
+    return result;
 }
 
 bool QueryRanker::alive() const { return !is_dead; }

@@ -158,14 +158,14 @@ namespace Self {
 
         if (size() == 1) {
             heap.popBack();
-            return top_elem;
+            return std::move(top_elem);
         }
 
         heap[0] = std::move(heap.back());
         heap.popBack();
         shiftDown(0);
 
-        return top_elem;
+        return std::move(top_elem);
     }
 
     template <typename T, typename Compare>
