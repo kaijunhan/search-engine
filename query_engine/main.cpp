@@ -4,6 +4,8 @@
 #include <netinet/in.h>
 #include <pthread.h>
 #include <spdlog/spdlog.h>
+#include <chrono>
+#include <iomanip>
 #include <sys/socket.h>
 #include <unistd.h>
 #include "workers.h"
@@ -85,6 +87,7 @@ static void run_cli_mode() {
         }
 
         const size_t requested_k = MAX_RESULTS;
+        auto start = std::chrono::high_resolution_clock::now();
         if (distributed_query_mode) {
             size_t total_matches = 0;
             Self::vector<RemoteRankedResult> merged;
@@ -96,6 +99,9 @@ static void run_cli_mode() {
                 convert_local_ranked_results(local.ranked_results);
             print_cli_results(local.total_matches, flattened, requested_k);
         }
+        auto end = std::chrono::high_resolution_clock::now();
+        std::chrono::duration<double> elapsed = end - start;
+        std::cout << "[info] Query finished in " << std::fixed << std::setprecision(3) << elapsed.count() << " seconds.\n";
     }
 }
 
