@@ -18,72 +18,72 @@
 
 static constexpr uint32_t INDEX_CHUNK_MAGIC = 0x0498EEC5;
 
+extern Self::HashTable<const Self::string, Self::SharedPtr<IndexChunkView>> high_chunk_map;
+
 namespace {
 
-inline bool is_ascii_whitespace(char c) {
-    return c == ' ' || c == '\t' || c == '\n' || c == '\r';
-}
-
-inline bool is_ascii_lower(char c) {
-    return c >= 'a' && c <= 'z';
-}
-
-inline char to_ascii_upper(char c) {
-    if (is_ascii_lower(c)) {
-        return static_cast<char>(c - 'a' + 'A');
+    inline bool is_ascii_whitespace(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\r';
     }
-    return c;
-}
 
-Self::string title_case(const Self::string &input) {
-    Self::string out;
-    out.reserve(input.size());
+    inline bool is_ascii_lower(char c) { return c >= 'a' && c <= 'z'; }
 
-    bool in_word = false;
-    for (size_t i = 0; i < input.size(); ++i) {
-        const char ch = input[i];
-        if (is_ascii_whitespace(ch)) {
+    inline char to_ascii_upper(char c) {
+        if (is_ascii_lower(c)) {
+            return static_cast<char>(c - 'a' + 'A');
+        }
+        return c;
+    }
+
+    Self::string title_case(const Self::string &input) {
+        Self::string out;
+        out.reserve(input.size());
+
+        bool in_word = false;
+        for (size_t i = 0; i < input.size(); ++i) {
+            const char ch = input[i];
+            if (is_ascii_whitespace(ch)) {
+                out.pushBack(ch);
+                in_word = false;
+                continue;
+            }
+
+            if (!in_word) {
+                out.pushBack(to_ascii_upper(ch));
+                in_word = true;
+            } else {
+                out.pushBack(ch);
+            }
+        }
+
+        return out;
+    }
+
+    Self::string capitalize_sentence(const Self::string &input) {
+        Self::string out;
+        out.reserve(input.size());
+
+        bool capitalize_next = true;
+        for (size_t i = 0; i < input.size(); ++i) {
+            const char ch = input[i];
+
+            if (capitalize_next && is_ascii_lower(ch)) {
+                out.pushBack(to_ascii_upper(ch));
+                capitalize_next = false;
+                continue;
+            }
+
             out.pushBack(ch);
-            in_word = false;
-            continue;
+
+            if (ch == '.' || ch == '!' || ch == '?') {
+                capitalize_next = true;
+            } else if (!is_ascii_whitespace(ch)) {
+                capitalize_next = false;
+            }
         }
 
-        if (!in_word) {
-            out.pushBack(to_ascii_upper(ch));
-            in_word = true;
-        } else {
-            out.pushBack(ch);
-        }
+        return out;
     }
-
-    return out;
-}
-
-Self::string capitalize_sentence(const Self::string &input) {
-    Self::string out;
-    out.reserve(input.size());
-
-    bool capitalize_next = true;
-    for (size_t i = 0; i < input.size(); ++i) {
-        const char ch = input[i];
-
-        if (capitalize_next && is_ascii_lower(ch)) {
-            out.pushBack(to_ascii_upper(ch));
-            capitalize_next = false;
-            continue;
-        }
-
-        out.pushBack(ch);
-
-        if (ch == '.' || ch == '!' || ch == '?') {
-            capitalize_next = true;
-        } else if (!is_ascii_whitespace(ch)) {
-            capitalize_next = false;
-        }
-    }
-
-    return out;
-}
 
 } // namespace
 
@@ -111,6 +111,11 @@ Self::vector<Self::string> get_index_chunk_files(const Self::string &index_locat
             DIR *dir = opendir(dir_path.cstr());
             if (!dir) {
                 break;
+            }
+
+            if (high_chunk_map.size() < 4) {
+                high_chunk_map[Self::string(dir_path.cstr())] =
+                    Self::SharedPtr<IndexChunkView>::make(dir_path);
             }
 
             struct dirent *entry;
@@ -448,8 +453,7 @@ Self::string build_external_response_body(size_t total_matches,
         if (rank > 0)
             body += ",";
         const Self::string formatted_title = title_case(results[rank].title);
-        const Self::string formatted_description =
-            capitalize_sentence(results[rank].description);
+        const Self::string formatted_description = capitalize_sentence(results[rank].description);
 
         body += "{\"url\":\"";
         // JSON-escape url, title, desc
@@ -501,7 +505,8 @@ void print_cli_results(size_t total_matches, const Self::vector<RemoteRankedResu
 
     const size_t limit = std::min(top_k, results.size());
     for (size_t i = 0; i < limit; ++i) {
-        std::cout << (i + 1) << ". " << results[i].url.cstr() << std::endl << "Score = " << results[i].score << std::endl;
+        std::cout << (i + 1) << ". " << results[i].url.cstr() << std::endl
+                  << "Score = " << results[i].score << std::endl;
         if (!results[i].title.empty()) {
             std::cout << "Title = " << results[i].title.cstr();
         }
@@ -509,8 +514,7 @@ void print_cli_results(size_t total_matches, const Self::vector<RemoteRankedResu
     }
 }
 
-void execute_distributed_query(const Self::string &query, size_t requested_k,
-                               size_t &total_matches,
+void execute_distributed_query(const Self::string &query, size_t requested_k, size_t &total_matches,
                                Self::vector<RemoteRankedResult> &merged) {
     SPDLOG_INFO("[coordinator] fanout query='{}' shard_count={} top_k={}", query.cstr(),
                 shard_endpoints.size(), requested_k);
@@ -551,8 +555,7 @@ void execute_distributed_query(const Self::string &query, size_t requested_k,
         SPDLOG_WARN("[coordinator] all shard requests failed");
     }
 
-    std::sort(merged.begin(), merged.end(),
-              [](const RemoteRankedResult &a, const RemoteRankedResult &b) {
-                  return a.score > b.score;
-              });
+    std::sort(
+        merged.begin(), merged.end(),
+        [](const RemoteRankedResult &a, const RemoteRankedResult &b) { return a.score > b.score; });
 }

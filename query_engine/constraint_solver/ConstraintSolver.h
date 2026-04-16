@@ -17,6 +17,10 @@
 
 class ConstraintSolver {
   public:
+
+    ConstraintSolver::ConstraintSolver(const Self::string &query, Self::SharedPtr<IndexChunkView> chunk,
+                                   const Self::SharedPtr<QueryRanker> &ranker_in);
+
     ConstraintSolver(const Self::string &query, const Self::string &chunk_path, const Self::SharedPtr<QueryRanker>& ranker_in);
   
     size_t getLocalMatchCount() {return local_match_count;}

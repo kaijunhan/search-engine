@@ -1,5 +1,6 @@
 #include "workers.h"
 #include "ConstraintSolver.h"
+#include "hashtable.h"
 #include "helpers.h"
 #include <algorithm>
 #include <arpa/inet.h>
@@ -14,10 +15,14 @@
 #include <unistd.h>
 #include <utility>
 
+Self::HashTable<const Self::string, Self::SharedPtr<IndexChunkView>>
+    high_chunk_map([](const Self::string &a, const Self::string &b) { return a == b; },
+                   [](const Self::string &key) { return strHash(key); }, 4 * 1.5);
+
 namespace {
 
-constexpr int SHARD_CONNECT_TIMEOUT_MS = 1200;
-constexpr int SHARD_IO_TIMEOUT_MS = 2000;
+    constexpr int SHARD_CONNECT_TIMEOUT_MS = 1200;
+    constexpr int SHARD_IO_TIMEOUT_MS = 2000;
 
 } // namespace
 
@@ -31,9 +36,10 @@ LocalRankedResults execute_local_query(const Self::string &query) {
     constexpr size_t max_worker_threads = 16;
     constexpr size_t num_ranker_threads = 8;
 
-    // Second argument is the total number of chunks to be searched, not the number of threads to make
-    // It is used for the timer's completion condition
-    request_state.ranker = Self::SharedPtr<QueryRanker>::make(query, request_state.chunk_paths->size(), num_ranker_threads);
+    // Second argument is the total number of chunks to be searched, not the number of threads to
+    // make It is used for the timer's completion condition
+    request_state.ranker = Self::SharedPtr<QueryRanker>::make(
+        query, request_state.chunk_paths->size(), num_ranker_threads);
 
     const auto worker_count = std::min(max_worker_threads, index_locations.size());
     Self::vector<pthread_t> threads(worker_count);
@@ -101,7 +107,8 @@ convert_local_ranked_results(Self::vector<Self::UniquePtr<RankedDocument>> &rank
     return results;
 }
 
-int connect_to_shard(const Self::string &host, const Self::string &port, const Self::string &endpoint) {
+int connect_to_shard(const Self::string &host, const Self::string &port,
+                     const Self::string &endpoint) {
     addrinfo hints{};
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
@@ -239,7 +246,8 @@ bool recv_shard_response(int sock, Self::string &raw_response, const Self::strin
         }
         if (!recv_ok || (pfd.revents & POLLNVAL) ||
             ((pfd.revents & POLLERR) && !(pfd.revents & POLLIN))) {
-            SPDLOG_WARN("[coordinator] recv poll error: recv_ok={} revents=0x{:x} rc={} errno={} endpoint={}",
+            SPDLOG_WARN("[coordinator] recv poll error: recv_ok={} revents=0x{:x} rc={} errno={} "
+                        "endpoint={}",
                         recv_ok, pfd.revents, rc, errno, endpoint.cstr());
             recv_ok = false;
             break;
@@ -256,15 +264,15 @@ bool recv_shard_response(int sock, Self::string &raw_response, const Self::strin
             continue;
         }
         if (n == 0) {
-            SPDLOG_INFO("[coordinator] Done receiving from endpoint={}, got {} bytes", 
-                endpoint.cstr(), raw_response.size());
+            SPDLOG_INFO("[coordinator] Done receiving from endpoint={}, got {} bytes",
+                        endpoint.cstr(), raw_response.size());
             break;
         }
         if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
             continue;
         }
-        SPDLOG_WARN("[coordinator] recv() failed n={} errno={} err='{}' endpoint={}",
-                    n, errno, strerror(errno), endpoint.cstr());
+        SPDLOG_WARN("[coordinator] recv() failed n={} errno={} err='{}' endpoint={}", n, errno,
+                    strerror(errno), endpoint.cstr());
         recv_ok = false;
         break;
     }
@@ -276,7 +284,8 @@ bool recv_shard_response(int sock, Self::string &raw_response, const Self::strin
     return true;
 }
 
-bool parse_shard_response(const Self::string &raw_response, const Self::string &endpoint, size_t &total_matches, Self::vector<RemoteRankedResult> &results) {
+bool parse_shard_response(const Self::string &raw_response, const Self::string &endpoint,
+                          size_t &total_matches, Self::vector<RemoteRankedResult> &results) {
     const auto header_end = raw_response.find("\r\n\r\n");
     if (header_end == Self::string::npos) {
         SPDLOG_WARN("[coordinator] malformed HTTP response endpoint={}", endpoint.cstr());
@@ -287,8 +296,8 @@ bool parse_shard_response(const Self::string &raw_response, const Self::string &
     const Self::string status_line =
         status_end == Self::string::npos ? raw_response : raw_response.substr(0, status_end);
     if (status_line.find("200") == Self::string::npos) {
-        SPDLOG_WARN("[coordinator] shard returned non-200 endpoint={} status='{}'",
-                    endpoint.cstr(), status_line.cstr());
+        SPDLOG_WARN("[coordinator] shard returned non-200 endpoint={} status='{}'", endpoint.cstr(),
+                    status_line.cstr());
         return false;
     }
 
@@ -366,7 +375,18 @@ void *worker_thread(void *arg) {
 
         const Self::string &chunk_path = (*state->chunk_paths)[chunk_idx];
 
-        ConstraintSolver constraint_solver(*state->query, chunk_path, state->ranker);
+
+        Self::SharedPtr<IndexChunkView> chunk_view;
+
+        if(!high_chunk_map.Find(chunk_path)) {
+            //then we must create the chunk view
+            chunk_view = Self::SharedPtr<IndexChunkView>::make(chunk_path);
+        } else {
+            // we can just use the existing chunk view
+            chunk_view = high_chunk_map[chunk_path];
+        }
+
+        ConstraintSolver constraint_solver(*state->query, chunk_view, state->ranker);
         size_t local_match_count = constraint_solver.getLocalMatchCount();
         double time_taken = constraint_solver.getTime();
 
