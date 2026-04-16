@@ -38,7 +38,7 @@
   </main>
 
   <script>
-    const SERVER = "https://relieved-koi-supposedly.ngrok-free.app/"; // match your port
+    const SERVER = "https://relieved-koi-supposedly.ngrok-free.app"; // match your port
     const PAGE_SIZE = 10;
 
     let allResults = [];
@@ -169,8 +169,8 @@
 
       if (!data.results || !data.results.length) {
         allResults = [];
-        $("match-info").textContent = "";
-        $("pages-ranked").textContent = "";
+        $("match-info-count").textContent = "";
+        $("pages-ranked-count").textContent = "";
         $("results").innerHTML = '<p class="no-results">No results found.</p>';
         return;
       }
@@ -195,10 +195,10 @@
 
       $("query-time").textContent = "Searching...";
       setLoading(true);
-      $("match-info").textContent = "";
+      $("match-info-count").textContent = "";
       $("results").innerHTML = "";
       $("pagination").innerHTML = "";
-      $("pages-ranked").textContent = ""; 
+      $("pages-ranked-count").textContent = ""; 
       try {
         const data = await (await fetch(`${SERVER}/search?q=${encodeURIComponent(q)}`)).json();
         renderResults(data);
