@@ -7,7 +7,7 @@
 
 constexpr auto num_index_threads = 8;
 constexpr double force_save_percentage =
-    0.5; // chunk must be at least half full in order to force save
+    0.1; // chunk must be at least half full in order to force save
 constexpr auto bloom_fp_rate = 0.025;
 constexpr auto eng_word_ratio_threshold =
     0.5; // at least 50% must be known words for us to index the page
