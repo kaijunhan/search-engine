@@ -77,6 +77,3 @@ const float URL_SPAN_WEIGHT = weight_parser.weights["URL_SPAN_WEIGHT"];
 const float STATIC_WEIGHT = weight_parser.weights["STATIC_WEIGHT"];
 const float BM25_WEIGHT = weight_parser.weights["BM25_WEIGHT"];
 const float SPAN_WEIGHT = weight_parser.weights["SPAN_WEIGHT"];
-const float STATIC_NORMALIZATION = weight_parser.weights["STATIC_NORMALIZATION"];
-const float BM25_NORMALIZATION = weight_parser.weights["BM25_NORMALIZATION"];
-const float SPAN_NORMALIZATION = weight_parser.weights["SPAN_NORMALIZATION"];

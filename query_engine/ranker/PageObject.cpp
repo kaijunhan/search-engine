@@ -291,9 +291,9 @@ float PageObject::calculate_span_score(const Self::string &query) const {
 float PageObject::calculate_static_score() const { return static_cast<float>(get_link_data().score()); }
 
 float PageObject::calculate_score(const Self::string &query) const {
-    float static_score = calculate_static_score()/STATIC_NORMALIZATION; // ideal link = 1600 - 1800
-    float bm25_score = calculate_BM25_score(query)/BM25_NORMALIZATION; // ranges from 0.2 - 2.5 -> make a bit bigger 
-    float span_score = calculate_span_score(query)/SPAN_NORMALIZATION; // ranges from 5 - 1200
+    float static_score = calculate_static_score(); // ideal link = 1600 - 1800
+    float bm25_score = calculate_BM25_score(query); // ranges from 0.2 - 2.5 -> make a bit bigger 
+    float span_score = calculate_span_score(query); // ranges from 5 - 1200
     float score = static_score*STATIC_WEIGHT + bm25_score*BM25_WEIGHT + span_score*SPAN_WEIGHT;
 
     /*
