@@ -92,9 +92,6 @@ ConstraintSolver::ConstraintSolver(const Self::string &query, Self::SharedPtr<In
     time = (double)elapsed.count() * 1.0e-3;
 }
 
-ConstraintSolver::ConstraintSolver(const Self::string &query, const Self::string &chunk_path,
-                                   const Self::SharedPtr<QueryRanker> &ranker_in)
-    : ConstraintSolver(query, Self::SharedPtr<IndexChunkView>::make(chunk_path), ranker_in) {}
 
 Self::UniquePtr<PageObject> ConstraintSolver::getNextDocument() {
     while (true) {
