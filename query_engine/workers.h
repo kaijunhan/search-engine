@@ -46,6 +46,7 @@ struct LocalRankedResults {
 struct ShardTask {
     Self::string endpoint;
     Self::string query;
+    size_t shard_index = 0;
     size_t top_k = MAX_RESULTS;
     bool ok = false;
     size_t total_matches = 0;
@@ -53,6 +54,8 @@ struct ShardTask {
 };
 
 void *worker_thread(void *arg);
+
+bool initialize_shard_address_cache();
 
 extern Self::vector<Self::string> index_locations;
 extern Self::vector<Self::string> shard_endpoints;
@@ -68,5 +71,3 @@ convert_local_ranked_results(Self::vector<Self::UniquePtr<RankedDocument>> &rank
 void *shard_task_thread(void *arg);
 
 void *worker_thread(void *arg);
-
-//void handle_request(int talk_socket);

@@ -15,16 +15,67 @@
 #include <unistd.h>
 #include <utility>
 
+constexpr int SHARD_CONNECT_TIMEOUT_MS = 1200;
+constexpr int SHARD_IO_TIMEOUT_MS = 2000;
+
+namespace {
+    struct CachedShardAddress {
+        Self::string endpoint;
+        Self::string host;
+        sockaddr_in addr{};
+    };
+
+    Self::vector<CachedShardAddress> cached_shard_addresses;
+}
+
 Self::HashTable<const Self::string, Self::SharedPtr<IndexChunkView>>
     high_chunk_map([](const Self::string &a, const Self::string &b) { return a == b; },
                    [](const Self::string &key) { return strHash(key); }, 4 * 1.5);
 
-namespace {
 
-    constexpr int SHARD_CONNECT_TIMEOUT_MS = 1200;
-    constexpr int SHARD_IO_TIMEOUT_MS = 2000;
+const CachedShardAddress *get_cached_shard_address(size_t shard_index) {
+    return &cached_shard_addresses[shard_index];
+}
 
-} // namespace
+bool initialize_shard_address_cache() {
+    cached_shard_addresses.reserve(shard_endpoints.size());
+
+    for (size_t i = 0; i < shard_endpoints.size(); ++i) {
+        const auto &endpoint = shard_endpoints[i];
+
+        Self::string host;
+        Self::string port;
+        if (!parse_endpoint(endpoint, host, port)) {
+            SPDLOG_ERROR("[coordinator] invalid shard endpoint={}", endpoint.cstr());
+            return false;
+        }
+
+        char *port_end = nullptr;
+        const auto parsed_port = std::strtol(port.cstr(), &port_end, 10);
+        if (port_end == port.cstr() || *port_end != '\0' || parsed_port <= 0 ||
+            parsed_port > 65535) {
+            SPDLOG_ERROR("[coordinator] invalid shard port endpoint={} port={}", endpoint.cstr(),
+                         port.cstr());
+            return false;
+        }
+
+        CachedShardAddress cached;
+        cached.endpoint = endpoint;
+        cached.host = host;
+        cached.addr.sin_family = AF_INET;
+        cached.addr.sin_port = htons(static_cast<uint16_t>(parsed_port));
+        if (inet_pton(AF_INET, host.cstr(), &cached.addr.sin_addr) != 1) {
+            SPDLOG_ERROR("[coordinator] inet_pton failed during shard cache build endpoint={} host={}",
+                         endpoint.cstr(), host.cstr());
+            return false;
+        }
+
+        cached_shard_addresses.pushBack(std::move(cached));
+    }
+
+    SPDLOG_INFO("[coordinator] initialized shard address cache entries={}", cached_shard_addresses.size());
+    return true;
+}
 
 LocalRankedResults execute_local_query(const Self::string &query) {
     LocalRankedResults local;
@@ -107,7 +158,7 @@ convert_local_ranked_results(Self::vector<Self::UniquePtr<RankedDocument>> &rank
     return results;
 }
 
-int connect_to_shard(const Self::string &host, const Self::string &port, const Self::string &endpoint) {
+int connect_to_shard(const sockaddr_in &addr, const Self::string &endpoint) {
     int sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (sock < 0) {
         SPDLOG_WARN("[coordinator] socket() failed endpoint={}: {}", endpoint.cstr(), strerror(errno));
@@ -122,16 +173,8 @@ int connect_to_shard(const Self::string &host, const Self::string &port, const S
         return -1;
     }
 
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_port = htons(static_cast<uint16_t>(std::stoi(port.cstr())));
-    if (inet_pton(AF_INET, host.cstr(), &addr.sin_addr) != 1) {
-        SPDLOG_WARN("[coordinator] inet_pton failed for host={} endpoint={}", host.cstr(), endpoint.cstr());
-        close(sock);
-        return -1;
-    }
-
-    int connect_rc = connect(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr));
+    int connect_rc =
+        connect(sock, reinterpret_cast<const sockaddr *>(&addr), sizeof(addr));
     if (connect_rc != 0 && errno == EINPROGRESS) {
         pollfd pfd{};
         pfd.fd = sock;
@@ -309,14 +352,14 @@ void *shard_task_thread(void *arg) {
     task->total_matches = 0;
     task->results.clear();
 
-    Self::string host;
-    Self::string port;
-    if (!parse_endpoint(task->endpoint, host, port)) {
-        SPDLOG_WARN("[coordinator] invalid shard endpoint={}", task->endpoint.cstr());
+    const auto *cached = get_cached_shard_address(task->shard_index);
+    if (!cached || cached->endpoint != task->endpoint) {
+        SPDLOG_WARN("[coordinator] missing shard cache entry endpoint={} index={}",
+                    task->endpoint.cstr(), task->shard_index);
         return nullptr;
     }
 
-    int sock = connect_to_shard(host, port, task->endpoint);
+    int sock = connect_to_shard(cached->addr, task->endpoint);
     if (sock < 0) {
         return nullptr;
     }
@@ -327,7 +370,7 @@ void *shard_task_thread(void *arg) {
     request += "&k=";
     request += Self::to_string(task->top_k);
     request += " HTTP/1.1\r\nHost: ";
-    request += host;
+    request += cached->host;
     request += "\r\nConnection: close\r\n\r\n";
 
     if (!send_shard_request(sock, request, task->endpoint)) {

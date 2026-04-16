@@ -525,6 +525,7 @@ void execute_distributed_query(const Self::string &query, size_t requested_k, si
         ShardTask task;
         task.endpoint = shard_endpoints[i];
         task.query = query;
+        task.shard_index = i;
         task.top_k = requested_k;
         tasks.pushBack(std::move(task));
     }

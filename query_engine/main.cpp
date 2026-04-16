@@ -256,6 +256,10 @@ int main(int argc, char **argv) {
     shard_endpoints =
         parse_shard_endpoints_file(Self::string(result["shards"].as<std::string>().c_str()));
     distributed_query_mode = !shard_endpoints.empty();
+    if (distributed_query_mode && !initialize_shard_address_cache()) {
+        SPDLOG_ERROR("[main] failed to initialize shard address cache");
+        return 1;
+    }
     SPDLOG_INFO("[main] startup configuration port={} rootdirectory={} chunks={}", port,
                 index_location_path.cstr(), index_locations.size());
     SPDLOG_INFO("[main] distributed_query_mode={} shard_count={}", distributed_query_mode,
