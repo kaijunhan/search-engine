@@ -8,6 +8,7 @@
 PageObject::SpanFinder::SpanFinder(const Self::string &query, const PageObject* page, MatchType search_loc):
 valid(false), words(query.split(' ')), counts(words.size()), rarest_index(UINT64_MAX), search_loc(search_loc){
     if (words.empty() || words.size() == 1) {
+        // Only use bm25 for one word queries
         return;
     }
 
@@ -214,6 +215,11 @@ score(D, Q) = for each term q in Q:
 
  */
 float PageObject::calculate_BM25_score(const Self::string &query) const {
+    if (query.size() > 1){
+        // Only use spans for long queries
+        return 0;
+    }
+
     float score = 0.0f;
     Self::vector<Self::string> terms = query.split(' ');
     const DictionaryView& dict = index->getDictionaryView();
