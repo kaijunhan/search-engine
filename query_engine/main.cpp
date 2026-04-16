@@ -27,7 +27,6 @@ static Self::vector<Self::string> parse_shard_endpoints_file(const Self::string 
     if (filepath.empty()) {
         return endpoints;
     }
-
     FILE *f = fopen(filepath.cstr(), "r");
     if (!f) {
         SPDLOG_ERROR("[main] failed to open shards file: {}", filepath.cstr());

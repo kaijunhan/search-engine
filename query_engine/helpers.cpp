@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <cstring>
 #include <dirent.h>
 #include <iostream>
 #include <spdlog/spdlog.h>
@@ -109,11 +108,8 @@ Self::vector<Self::string> get_index_chunk_files(const Self::string &index_locat
     for (const auto &tier : tiers) {
         for (size_t num = 0;; num++) {
             Self::string dir_path = index_location_path + tier + "/" + Self::to_string(num) + "/";
-            SPDLOG_INFO("[main] scanning index directory={} for chunk files", dir_path.cstr());
             DIR *dir = opendir(dir_path.cstr());
             if (!dir) {
-                SPDLOG_INFO("[main] unable to open index directory={} errno={} err='{}'",
-                            dir_path.cstr(), errno, strerror(errno));
                 break;
             }
 
@@ -124,8 +120,6 @@ Self::vector<Self::string> get_index_chunk_files(const Self::string &index_locat
                 }
                 if (strncmp(entry->d_name, dict_prefix, sizeof(dict_prefix) - 1) == 0) {
                     paths.pushBack(dir_path);
-                    SPDLOG_INFO("[main] discovered index chunk file={}",
-                                paths[paths.size() - 1].cstr());
                     break;
                 }
             }

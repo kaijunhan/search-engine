@@ -50,11 +50,6 @@ LocalRankedResults execute_local_query(const Self::string &query) {
         pthread_join(threads[i], nullptr);
     }
 
-    auto end = std::chrono::high_resolution_clock::now();
-    auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(end - start);
-    SPDLOG_INFO("[execute_local_query] local workers joined after {}ms (time limit: {}ms)",
-                elapsed.count(), TIMELIMIT * 1000);
-
     local.total_matches = request_state.total_matches;
     local.ranked_results = request_state.ranker->get_results();
 
@@ -287,7 +282,8 @@ void *shard_task_thread(void *arg) {
             continue;
         }
         if (n == 0) {
-            SPDLOG_INFO("[coordinator] recv EOF, got {} bytes endpoint={}", raw_response.size(), task->endpoint.cstr());
+            SPDLOG_INFO("[coordinator] Done receiving from endpoint={}, got {} bytes", 
+                task->endpoint.cstr(), raw_response.size());
             break;
         }
         if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
@@ -340,14 +336,11 @@ void *worker_thread(void *arg) {
 
     while (true) {
         const size_t chunk_idx = state->next_chunk_idx.fetch_add(1, std::memory_order_relaxed);
-
         if (chunk_idx >= state->chunk_paths->size()) {
             break;
         }
 
         const Self::string &chunk_path = (*state->chunk_paths)[chunk_idx];
-        SPDLOG_INFO("[worker] starting chunk={} query='{}'", chunk_path.cstr(),
-                    state->query->cstr());
 
         ConstraintSolver constraint_solver(*state->query, chunk_path, state->ranker);
         size_t local_match_count = constraint_solver.getLocalMatchCount();
@@ -357,9 +350,6 @@ void *worker_thread(void *arg) {
         state->successful_tasks++;
         state->total_matches += local_match_count;
         pthread_mutex_unlock(&state->state_mutex);
-
-        SPDLOG_INFO("[worker] finished chunk={} matched_docs={} time={}ms", chunk_path.cstr(),
-                    local_match_count, time_taken);
     }
 
     return nullptr;
