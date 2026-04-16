@@ -142,7 +142,8 @@ button:disabled {
 	margin: 8px 0 0;
 	font-size: 0.85rem;
 	color: #70757a;
-	text-align: left;
+	text-align: center;
+    justify-content: center;
 	min-height: 1.2em;
 }
 
