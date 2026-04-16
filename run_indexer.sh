@@ -2,8 +2,8 @@
 
 set -e
 
-CRAWLER_PARENT_PATH="/mnt/docs/working"
-INDEX_PARENT_PATH="/mnt/index/working"
+CRAWLER_PARENT_PATH="/mnt/data1/subdata"
+INDEX_PARENT_PATH="/mnt/indexdata/subdata"
 READ_PATH="$CRAWLER_PARENT_PATH/crawler"
 WRITE_PATH="$INDEX_PARENT_PATH/index"
 

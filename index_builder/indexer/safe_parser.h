@@ -542,13 +542,15 @@ class SafeParser {
                     break;
                 case WordsParserDecision::Restricted:
                     safeIncr(link.data.restricted_freq, 1, UINT16_MAX);
+                    known_eng_word++;
                     break;
                 case WordsParserDecision::StopWord: // we allow stop words in anchor
+                    known_eng_word++;
                     break;
                 case WordsParserDecision::English:
+                    known_eng_word++;
                     break;
                 }
-                known_eng_word++;
                 vec.pushBack(std::move(w));
             }
             if (drop) {
