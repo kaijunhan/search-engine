@@ -12,7 +12,7 @@ inline const char *restricted_words =
 
 inline const char *stopwords_env_path = std::getenv("STOPWORDS_PATH");
 inline const char *stopwords =
-    restricted_env_path ? restricted_env_path : "../storage/stopwords/stopwords_cleaned_v1";
+    stopwords_env_path ? stopwords_env_path : "../storage/stopwords/stopwords_cleaned_v1";
 
 inline WordsParser words_filter(english_words, restricted_words, stopwords);
 

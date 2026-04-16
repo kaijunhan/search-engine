@@ -54,5 +54,6 @@ endif()
 
 add_subdirectory(crawler)
 add_subdirectory(index_builder)
+add_subdirectory(nlp_processor)
 add_subdirectory(query_engine)
 add_subdirectory(tests)

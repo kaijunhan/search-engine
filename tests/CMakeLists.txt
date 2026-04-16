@@ -23,6 +23,7 @@ add_executable(test_index_types_serialization test_index_types_serialization.cpp
 add_executable(test_index_views test_index_views.cpp)
 add_executable(test_isr test_isr.cpp)
 add_executable(test_safe_create test_safe_create.cpp)
+add_executable(test_nlp_processor test_nlp_processor.cpp)
 
 target_link_libraries(test_disk_queue PRIVATE common disk_queue)
 target_link_libraries(test_disk_queue_recovery PRIVATE common disk_queue)
@@ -47,7 +48,7 @@ target_link_libraries(test_index_types_serialization PRIVATE common index_lib)
 target_link_libraries(test_index_views PRIVATE common ranker_lib compiler_lib index_view_lib index_lib)
 target_link_libraries(test_isr PRIVATE common ranker_lib compiler_lib index_view_lib index_lib constraint_solver_lib)
 target_link_libraries(test_safe_create PRIVATE indexer common)
-
+target_link_libraries(test_nlp_processor PRIVATE nlp_processor common)
 
 foreach(target ${TEST_TARGETS})
     set_target_properties(${target} PROPERTIES
