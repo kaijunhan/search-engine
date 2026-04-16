@@ -27,8 +27,10 @@
 
     <div id="loader" class="loader" aria-hidden="true"></div>
 
-    <p id="match-info" class="match-info"></p>
-    <p id="pages-ranked" class="match-info"></p>
+    <p class="match-info">
+        <span id="match-info-count"></span>
+        <span id="pages-ranked-count" class="muted"></span>
+    </p>
 
     <div id="results"></div>
 
@@ -173,8 +175,8 @@
         return;
       }
 
-      $("match-info").textContent = data.results.length.toLocaleString() + " results";
-      $("pages-ranked").textContent = data.total_matches.toLocaleString() + " pages ranked";
+    $("match-info-count").textContent = data.results.length.toLocaleString() + " results";
+    $("pages-ranked-count").textContent = " · " + data.total_matches.toLocaleString() + " pages ranked";
 
       allResults = data.results;
       totalPages = Math.ceil(allResults.length / PAGE_SIZE);
