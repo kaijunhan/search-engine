@@ -266,9 +266,21 @@ int main(int argc, char **argv) {
         }
 
         if (distributed_query_mode && !is_internal_request) {
-            size_t total_matches = 0;
+            size_t remote_total_matches = 0;
             Self::vector<RemoteRankedResult> merged;
-            execute_distributed_query(query, requested_k, total_matches, merged);
+            execute_distributed_query(query, requested_k, remote_total_matches, merged);
+
+            LocalRankedResults local = execute_local_query(query);
+            Self::vector<RemoteRankedResult> local_results = convert_local_ranked_results(local.ranked_results);
+
+            // Merge local and remote results
+            merged.insert(merged.end(), local_results.begin(), local_results.end());
+            size_t total_matches = remote_total_matches + local.total_matches;
+            
+            std::sort(merged.begin(), merged.end(), [](const RemoteRankedResult &a, const RemoteRankedResult &b) {
+                return a.score > b.score;
+            });
+
             const Self::string body = build_external_response_body(total_matches, merged, requested_k);
             send_http_json_response(talk_socket, body);
         } else {
