@@ -215,15 +215,14 @@ score(D, Q) = for each term q in Q:
 
  */
 float PageObject::calculate_BM25_score(const Self::string &query) const {
-    if (query.size() > 1){
+    float score = 0.0f;
+    Self::vector<Self::string> terms = query.split(' ');
+    if (terms.size() > 1){
         // Only use spans for long queries
         return 0;
     }
 
-    float score = 0.0f;
-    Self::vector<Self::string> terms = query.split(' ');
     const DictionaryView& dict = index->getDictionaryView();
-
     uint32_t total_num_docs = index->getLinksView().getNumUrls();
     float avgdl = dict.getNumUniqueTokens() / (float)total_num_docs;
     uint32_t doc_len = doc_end - doc_start;
