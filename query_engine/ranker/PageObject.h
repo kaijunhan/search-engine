@@ -4,6 +4,7 @@
 #include <VectorLib.h>
 #include <index_views.h>
 #include <shared_ptr.h>
+// #include <lock.h>
 
 enum class MatchType: int {
   BODY = 0, 
@@ -49,11 +50,11 @@ class PageObject {
         }
 
         float avg_short_span_dist = span_count_short ? (float)sum_distances_short/(float)span_count_short : 0;
-        float short_span_multiplier = avg_short_span_dist ? (float)query_len/avg_short_span_dist : 0;
+        float short_span_multiplier = (float)query_len/(avg_short_span_dist + 1.0f);
         float short_span_score = short_span_multiplier*(float)span_count_short/(float)doc_len;
 
         float avg_long_span_dist = span_count_long ? (float)sum_distances_long/(float)span_count_long : 0;
-        float long_span_multiplier = avg_long_span_dist ? (float)query_len/avg_long_span_dist : 0;
+        float long_span_multiplier = (float)query_len/(avg_long_span_dist+ 1.0f);
         float long_span_score = long_span_multiplier*(float)span_count_long/(float)doc_len;
 
         return EXACT_WEIGHT * span_count_exact + INORDER_WEIGHT * span_count_inorder +
