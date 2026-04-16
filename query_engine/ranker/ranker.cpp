@@ -110,8 +110,11 @@ Self::vector<Self::UniquePtr<RankedDocument>> QueryRanker::get_results() {
     buffer_cv.broadcast();
     done_cv.broadcast();
 
+    results.resize(pq.size());
+
+
     while (pq.size() > 0) {
-        results.emplaceBack(std::move(pq.pop()));
+        results[pq.size() - 1] = std::move(pq.pop());
     }
 
     return results;
