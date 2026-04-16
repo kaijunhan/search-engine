@@ -107,76 +107,66 @@ convert_local_ranked_results(Self::vector<Self::UniquePtr<RankedDocument>> &rank
     return results;
 }
 
-int connect_to_shard(const Self::string &host, const Self::string &port,
-                     const Self::string &endpoint) {
-    addrinfo hints{};
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-
-    addrinfo *addr_list = nullptr;
-    if (getaddrinfo(host.cstr(), port.cstr(), &hints, &addr_list) != 0) {
-        SPDLOG_WARN("[coordinator] getaddrinfo failed endpoint={}", endpoint.cstr());
+int connect_to_shard(const Self::string &host, const Self::string &port, const Self::string &endpoint) {
+    int sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (sock < 0) {
+        SPDLOG_WARN("[coordinator] socket() failed endpoint={}: {}", endpoint.cstr(), strerror(errno));
         return -1;
     }
 
-    int sock = -1;
-    for (addrinfo *node = addr_list; node != nullptr; node = node->ai_next) {
-        sock = socket(node->ai_family, node->ai_socktype, node->ai_protocol);
-        if (sock < 0) {
-            continue;
-        }
+    // Set non blocking
+    int flags = fcntl(sock, F_GETFL, 0);
+    if (flags < 0 || fcntl(sock, F_SETFL, flags | O_NONBLOCK) != 0) {
+        close(sock);
+        SPDLOG_WARN("[coordinator] fcntl() failed endpoint={}: {}", endpoint.cstr(), strerror(errno));
+        return -1;
+    }
 
-        const int flags = fcntl(sock, F_GETFL, 0);
-        if (flags < 0 || fcntl(sock, F_SETFL, flags | O_NONBLOCK) != 0) {
-            close(sock);
-            sock = -1;
-            continue;
-        }
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(static_cast<uint16_t>(std::stoi(port.cstr())));
+    if (inet_pton(AF_INET, host.cstr(), &addr.sin_addr) != 1) {
+        SPDLOG_WARN("[coordinator] inet_pton failed for host={} endpoint={}", host.cstr(), endpoint.cstr());
+        close(sock);
+        return -1;
+    }
 
-        int connect_rc = connect(sock, node->ai_addr, static_cast<socklen_t>(node->ai_addrlen));
-        if (connect_rc != 0 && errno == EINPROGRESS) {
-            pollfd pfd{};
-            pfd.fd = sock;
-            pfd.events = POLLOUT;
-
-            while (true) {
-                connect_rc = poll(&pfd, 1, SHARD_CONNECT_TIMEOUT_MS);
-                if (connect_rc > 0) {
-                    break;
-                }
-                if (connect_rc == 0 || errno != EINTR) {
-                    connect_rc = -1;
-                    break;
-                }
-            }
-
+    int connect_rc = connect(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr));
+    if (connect_rc != 0 && errno == EINPROGRESS) {
+        pollfd pfd{};
+        pfd.fd = sock;
+        pfd.events = POLLOUT;
+        while (true) {
+            connect_rc = poll(&pfd, 1, SHARD_CONNECT_TIMEOUT_MS);
             if (connect_rc > 0) {
-                if ((pfd.revents & POLLERR) || (pfd.revents & POLLHUP) ||
-                    (pfd.revents & POLLNVAL) || !(pfd.revents & POLLOUT)) {
+                break;
+            }
+            if (connect_rc == 0 || errno != EINTR) {
+                connect_rc = -1;
+                break;
+            }
+        }
+        if (connect_rc > 0) {
+            if ((pfd.revents & POLLERR) || (pfd.revents & POLLHUP) ||
+                (pfd.revents & POLLNVAL) || !(pfd.revents & POLLOUT)) {
+                connect_rc = -1;
+            } else {
+                int so_error = 0;
+                socklen_t so_error_len = sizeof(so_error);
+                if (getsockopt(sock, SOL_SOCKET, SO_ERROR, &so_error, &so_error_len) != 0 ||
+                    so_error != 0) {
                     connect_rc = -1;
                 } else {
-                    int so_error = 0;
-                    socklen_t so_error_len = sizeof(so_error);
-                    if (getsockopt(sock, SOL_SOCKET, SO_ERROR, &so_error, &so_error_len) != 0 ||
-                        so_error != 0) {
-                        connect_rc = -1;
-                    } else {
-                        connect_rc = 0;
-                    }
+                    connect_rc = 0;
                 }
             }
         }
-
-        if (connect_rc == 0) {
-            break;
-        }
-        close(sock);
-        sock = -1;
     }
-    freeaddrinfo(addr_list);
 
-    if (sock < 0) {
-        SPDLOG_WARN("[coordinator] connect failed at endpoint={}", endpoint.cstr());
+    if (connect_rc != 0) {
+        SPDLOG_WARN("[coordinator] connect failed at endpoint={}: {}", endpoint.cstr(), strerror(errno));
+        close(sock);
+        return -1;
     }
     return sock;
 }
