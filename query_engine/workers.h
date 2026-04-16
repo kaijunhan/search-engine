@@ -31,11 +31,6 @@ struct SharedState {
     Self::SharedPtr<QueryRanker> ranker;
 };
 
-struct RequestThreadArgs {
-    int talk_socket;
-    const Self::vector<Self::string> *chunk_paths;
-};
-
 struct RemoteRankedResult {
     Self::string url;
     Self::string title;
