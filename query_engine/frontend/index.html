@@ -28,6 +28,7 @@
     <div id="loader" class="loader" aria-hidden="true"></div>
 
     <p id="match-info" class="match-info"></p>
+    <p id="pages-ranked" class="match-info"></p>
 
     <div id="results"></div>
 
@@ -167,11 +168,13 @@
       if (!data.results || !data.results.length) {
         allResults = [];
         $("match-info").textContent = "";
+        $("pages-ranked").textContent = "";
         $("results").innerHTML = '<p class="no-results">No results found.</p>';
         return;
       }
 
       $("match-info").textContent = data.results.length.toLocaleString() + " results";
+      $("pages-ranked").textContent = data.total_matches.toLocaleString() + " pages ranked";
 
       allResults = data.results;
       totalPages = Math.ceil(allResults.length / PAGE_SIZE);
@@ -190,9 +193,10 @@
 
       $("query-time").textContent = "Searching...";
       setLoading(true);
-      $("match-info").textContent = (data.total_matches ?? data.results.length).toLocaleString() + " pages ranked";
+      $("match-info").textContent = "";
       $("results").innerHTML = "";
       $("pagination").innerHTML = "";
+      $("pages-ranked").textContent = ""; 
       try {
         const data = await (await fetch(`${SERVER}/search?q=${encodeURIComponent(q)}`)).json();
         renderResults(data);
