@@ -16,5 +16,7 @@ memory_log.txt
 _deps
 *CMakeFiles*
 *.txt
+!nlp_processor/CMakeLists.txt
+!nlp_processor/lemmatization-en.txt
 nohupout
 run_indexer.sh
