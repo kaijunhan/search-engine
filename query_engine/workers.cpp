@@ -101,31 +101,15 @@ convert_local_ranked_results(Self::vector<Self::UniquePtr<RankedDocument>> &rank
     return results;
 }
 
-void *shard_task_thread(void *arg) {
-    auto *task = reinterpret_cast<ShardTask *>(arg);
-    if (!task) {
-        return nullptr;
-    }
-
-    task->ok = false;
-    task->total_matches = 0;
-    task->results.clear();
-
-    Self::string host;
-    Self::string port;
-    if (!parse_endpoint(task->endpoint, host, port)) {
-        SPDLOG_WARN("[coordinator] invalid shard endpoint={}", task->endpoint.cstr());
-        return nullptr;
-    }
-
+int connect_to_shard(const Self::string &host, const Self::string &port, const Self::string &endpoint) {
     addrinfo hints{};
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
 
     addrinfo *addr_list = nullptr;
     if (getaddrinfo(host.cstr(), port.cstr(), &hints, &addr_list) != 0) {
-        SPDLOG_WARN("[coordinator] getaddrinfo failed endpoint={}", task->endpoint.cstr());
-        return nullptr;
+        SPDLOG_WARN("[coordinator] getaddrinfo failed endpoint={}", endpoint.cstr());
+        return -1;
     }
 
     int sock = -1;
@@ -185,19 +169,12 @@ void *shard_task_thread(void *arg) {
     freeaddrinfo(addr_list);
 
     if (sock < 0) {
-        SPDLOG_WARN("[coordinator] connect failed endpoint={}", task->endpoint.cstr());
-        return nullptr;
+        SPDLOG_WARN("[coordinator] connect failed at endpoint={}", endpoint.cstr());
     }
+    return sock;
+}
 
-    const Self::string encoded_query = url_encode_query_value(task->query);
-    Self::string request = "GET /internal/search?q=";
-    request += encoded_query;
-    request += "&k=";
-    request += Self::to_string(task->top_k);
-    request += " HTTP/1.1\r\nHost: ";
-    request += host;
-    request += "\r\nConnection: close\r\n\r\n";
-
+bool send_shard_request(int sock, const Self::string &request, const Self::string &endpoint) {
     size_t sent = 0;
     bool send_ok = true;
     while (sent < request.size()) {
@@ -235,12 +212,13 @@ void *shard_task_thread(void *arg) {
     }
 
     if (!send_ok) {
-        SPDLOG_WARN("[coordinator] failed to send request to endpoint={}", task->endpoint.cstr());
-        close(sock);
-        return nullptr;
+        SPDLOG_WARN("[coordinator] failed to send request to endpoint={}", endpoint.cstr());
+        return false;
     }
+    return true;
+}
 
-    Self::string raw_response;
+bool recv_shard_response(int sock, Self::string &raw_response, const Self::string &endpoint) {
     bool recv_ok = true;
     char buffer[4096];
     while (true) {
@@ -262,13 +240,12 @@ void *shard_task_thread(void *arg) {
         if (!recv_ok || (pfd.revents & POLLNVAL) ||
             ((pfd.revents & POLLERR) && !(pfd.revents & POLLIN))) {
             SPDLOG_WARN("[coordinator] recv poll error: recv_ok={} revents=0x{:x} rc={} errno={} endpoint={}",
-                        recv_ok, pfd.revents, rc, errno, task->endpoint.cstr());
+                        recv_ok, pfd.revents, rc, errno, endpoint.cstr());
             recv_ok = false;
             break;
         }
 
-        // With "Connection: close", POLLHUP or POLLERR can be reported together
-        // with POLLIN. Allow recv() to drain the socket and observe EOF.
+        // Allow recv() to drain the socket
         if (!(pfd.revents & (POLLIN | POLLHUP))) {
             continue;
         }
@@ -280,30 +257,30 @@ void *shard_task_thread(void *arg) {
         }
         if (n == 0) {
             SPDLOG_INFO("[coordinator] Done receiving from endpoint={}, got {} bytes", 
-                task->endpoint.cstr(), raw_response.size());
+                endpoint.cstr(), raw_response.size());
             break;
         }
         if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
             continue;
         }
         SPDLOG_WARN("[coordinator] recv() failed n={} errno={} err='{}' endpoint={}",
-                    n, errno, strerror(errno), task->endpoint.cstr());
+                    n, errno, strerror(errno), endpoint.cstr());
         recv_ok = false;
         break;
     }
 
     if (!recv_ok) {
-        SPDLOG_WARN("[coordinator] shard recv timeout/failure endpoint={}", task->endpoint.cstr());
-        close(sock);
-        return nullptr;
+        SPDLOG_WARN("[coordinator] shard recv timeout/failure endpoint={}", endpoint.cstr());
+        return false;
     }
+    return true;
+}
 
-    close(sock);
-
+bool parse_shard_response(const Self::string &raw_response, const Self::string &endpoint, size_t &total_matches, Self::vector<RemoteRankedResult> &results) {
     const auto header_end = raw_response.find("\r\n\r\n");
     if (header_end == Self::string::npos) {
-        SPDLOG_WARN("[coordinator] malformed HTTP response endpoint={}", task->endpoint.cstr());
-        return nullptr;
+        SPDLOG_WARN("[coordinator] malformed HTTP response endpoint={}", endpoint.cstr());
+        return false;
     }
 
     const auto status_end = raw_response.find("\r\n");
@@ -311,13 +288,63 @@ void *shard_task_thread(void *arg) {
         status_end == Self::string::npos ? raw_response : raw_response.substr(0, status_end);
     if (status_line.find("200") == Self::string::npos) {
         SPDLOG_WARN("[coordinator] shard returned non-200 endpoint={} status='{}'",
-                    task->endpoint.cstr(), status_line.cstr());
-        return nullptr;
+                    endpoint.cstr(), status_line.cstr());
+        return false;
     }
 
     const Self::string body = raw_response.substr(header_end + 4);
-    if (!parse_internal_body(body, task->total_matches, task->results)) {
-        SPDLOG_WARN("[coordinator] unable to parse shard body endpoint={}", task->endpoint.cstr());
+    if (!parse_internal_body(body, total_matches, results)) {
+        SPDLOG_WARN("[coordinator] unable to parse shard body endpoint={}", endpoint.cstr());
+        return false;
+    }
+    return true;
+}
+
+void *shard_task_thread(void *arg) {
+    auto *task = reinterpret_cast<ShardTask *>(arg);
+    if (!task) {
+        return nullptr;
+    }
+
+    task->ok = false;
+    task->total_matches = 0;
+    task->results.clear();
+
+    Self::string host;
+    Self::string port;
+    if (!parse_endpoint(task->endpoint, host, port)) {
+        SPDLOG_WARN("[coordinator] invalid shard endpoint={}", task->endpoint.cstr());
+        return nullptr;
+    }
+
+    int sock = connect_to_shard(host, port, task->endpoint);
+    if (sock < 0) {
+        return nullptr;
+    }
+
+    const Self::string encoded_query = url_encode_query_value(task->query);
+    Self::string request = "GET /internal/search?q=";
+    request += encoded_query;
+    request += "&k=";
+    request += Self::to_string(task->top_k);
+    request += " HTTP/1.1\r\nHost: ";
+    request += host;
+    request += "\r\nConnection: close\r\n\r\n";
+
+    if (!send_shard_request(sock, request, task->endpoint)) {
+        close(sock);
+        return nullptr;
+    }
+
+    Self::string raw_response;
+    if (!recv_shard_response(sock, raw_response, task->endpoint)) {
+        close(sock);
+        return nullptr;
+    }
+
+    close(sock);
+
+    if (!parse_shard_response(raw_response, task->endpoint, task->total_matches, task->results)) {
         return nullptr;
     }
 
