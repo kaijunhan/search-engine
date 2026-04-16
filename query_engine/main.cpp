@@ -1,9 +1,6 @@
 #include "workers.h"
 #include <arpa/inet.h>
-#include <cerrno>
-#include <cstring>
 #include <cxxopts.hpp>
-#include <iostream>
 #include <netinet/in.h>
 #include <pthread.h>
 #include <spdlog/spdlog.h>

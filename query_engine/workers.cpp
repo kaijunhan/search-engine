@@ -98,9 +98,6 @@ convert_local_ranked_results(Self::vector<Self::UniquePtr<RankedDocument>> &rank
 
     SPDLOG_INFO("[convert_local_ranked_results] finished");
 
-    std::sort(
-        results.begin(), results.end(),
-        [](const RemoteRankedResult &a, const RemoteRankedResult &b) { return a.score > b.score; });
     return results;
 }
 
