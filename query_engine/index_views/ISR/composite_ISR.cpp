@@ -201,10 +201,11 @@ const PhraseView *PhraseISR::seek(WordPosition num) {
             }
         }
 
+        WordPosition anchorPos = terms[furthestIndex]->getStartLocation();
+
         bool correctPhrase = true;
         for (size_t i = 0; i < terms.size(); ++i) {
-            ssize_t expectedPos = (ssize_t)terms[furthestIndex]->getStartLocation() + (ssize_t)i -
-                                  (ssize_t)furthestIndex;
+            ssize_t expectedPos = (ssize_t)anchorPos + (ssize_t)i - (ssize_t)furthestIndex;
             if (expectedPos < 0 || !(terms[i]->seek(expectedPos))) {
                 // If any ISR reaches end, there is no match
                 valid = false;
@@ -223,6 +224,17 @@ const PhraseView *PhraseISR::seek(WordPosition num) {
             startLocation = terms[0]->getStartLocation();
             endLocation = terms.back()->getEndLocation();
             return &currentPhraseView;
+        }
+        
+        size_t advanceIndex = 0;
+        for (size_t i = 1; i < terms.size(); ++i) {
+            if (terms[i]->getStartLocation() > terms[advanceIndex]->getStartLocation()) {
+                advanceIndex = i;
+            }
+        }
+        if (!terms[advanceIndex]->next()) {
+            valid = false;
+            return nullptr;
         }
     }
 
