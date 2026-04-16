@@ -6,7 +6,9 @@
 
 
 PageObject::SpanFinder::SpanFinder(const Self::string &query, const PageObject* page, MatchType search_loc):
-valid(false), words(query.split(' ')), counts(words.size()), rarest_index(UINT64_MAX), search_loc(search_loc){
+valid(false), words(query.split(' ')), rarest_index(UINT64_MAX), counts(words.size(), end - start), search_loc(search_loc),
+start(search_loc == MatchType::ANCHOR ? page->anchor_doc_start : page->doc_start), 
+end(search_loc == MatchType::ANCHOR ? page->anchor_doc_end : page->doc_end){
     if (words.empty() || words.size() == 1) {
         // Only use bm25 for one word queries
         return;
@@ -286,10 +288,29 @@ float PageObject::calculate_span_score(const Self::string &query) const {
 float PageObject::calculate_static_score() const { return static_cast<float>(get_link_data().score()); }
 
 float PageObject::calculate_score(const Self::string &query) const {
-    float static_score = calculate_static_score()/STATIC_NORMALIZATION;
-    float bm25_score = calculate_BM25_score(query)/BM25_NORMALIZATION;
-    float span_score = calculate_span_score(query)/SPAN_NORMALIZATION;
-    float score = SPAN_WEIGHT*span_score + BM25_WEIGHT*bm25_score + STATIC_WEIGHT*static_score;
+    float static_score = calculate_static_score()/STATIC_NORMALIZATION; // ideal link = 1600 - 1800
+    float bm25_score = calculate_BM25_score(query)/BM25_NORMALIZATION; // ranges from 0.2 - 2.5 -> make a bit bigger 
+    float span_score = calculate_span_score(query)/SPAN_NORMALIZATION; // ranges from 5 - 1200
+    float score = (SPAN_WEIGHT*log2f(span_score) + pow(BM25_WEIGHT*bm25_score, 2)) * static_score;
+
+    /*
+
+    static ranking should have a somewhat decent score regarding how much content is on the page,
+    how repetitive the content is, domain, num_incoming + link density.
+
+
+
+    4 cases:
+    dynamic ranking = span + bm25
+    1.) high dynamic ranking, high static ranking -> ideal
+    2.) high dynamic ranking, low static ranking -> kinda better than 3 because relevant to query
+    3.) low dynamic ranking, high static ranking -> worse, because not relevant to query
+    4.) low dynamic ranking, low static ranking -> garbage
+
+    (SPAN_WEIGHT * log(span_score) + (BM25_WEIGHT * (bm25_score))^2 ) * (static_score)
+    */
+
+
     return score;
 }
 

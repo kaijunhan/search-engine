@@ -30,8 +30,9 @@ class PageObject {
     friend class SpanFinder;
 
     struct SpanCounts {
-      SpanCounts(const uint32_t l): query_len(l){}
+      SpanCounts(const uint32_t query_len, const uint32_t doc_len): query_len(query_len), doc_len(doc_len){}
       const uint32_t query_len;
+      const uint32_t doc_len;
 
       uint32_t span_count_exact = 0;
       uint32_t span_count_inorder = 0;
@@ -43,13 +44,17 @@ class PageObject {
       uint32_t sum_distances_long = 0;
 
       float get_score(){
+        if (!doc_len){
+          return 0;
+        }
+
         float avg_short_span_dist = span_count_short ? (float)sum_distances_short/(float)span_count_short : 0;
         float short_span_multiplier = avg_short_span_dist ? (float)query_len/avg_short_span_dist : 0;
-        uint32_t short_span_score = (uint32_t)(short_span_multiplier*(float)span_count_short);
+        float short_span_score = short_span_multiplier*(float)span_count_short/(float)doc_len;
 
         float avg_long_span_dist = span_count_long ? (float)sum_distances_long/(float)span_count_long : 0;
         float long_span_multiplier = avg_long_span_dist ? (float)query_len/avg_long_span_dist : 0;
-        uint32_t long_span_score = (uint32_t)(long_span_multiplier*(float)span_count_long);
+        float long_span_score = long_span_multiplier*(float)span_count_long/(float)doc_len;
 
         return EXACT_WEIGHT * span_count_exact + INORDER_WEIGHT * span_count_inorder +
           SHORT_WEIGHT * short_span_score + LONG_WEIGHT * long_span_score +
