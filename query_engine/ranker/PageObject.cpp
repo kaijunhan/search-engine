@@ -4,6 +4,7 @@
 #include "smart_ptr.h"
 #include <cmath>
 
+// Self::Mutex m;
 
 PageObject::SpanFinder::SpanFinder(const Self::string &query, const PageObject* page, MatchType search_loc):
 valid(false), words(query.split(' ')), rarest_index(UINT64_MAX), counts(words.size(), end - start), search_loc(search_loc),
@@ -63,7 +64,7 @@ end(search_loc == MatchType::ANCHOR ? page->anchor_doc_end : page->doc_end){
                     rarest_count = isrs[i]->getNumOccurrences();
                     rarest_index = i;
                     valid = true; // Valid = contains at least one word in document
-                }
+                } //
             }
         } else {
             // Ensure isrs is same size as words, and makes indices align
@@ -127,10 +128,10 @@ bool PageObject::SpanFinder::find_spans(){
                 ++counts.span_count_long;
                 counts.sum_distances_long += furthest_in_span - nearest_in_span;
             }
-            if (exact) {
+            if (exact && count == isrs.size()) {
                 ++counts.span_count_exact;
             }
-            if (in_order) {
+            if (in_order && count == isrs.size()) {
                 ++counts.span_count_inorder;
             }
             if (static_cast<float>(furthest_in_span - start) <= MIN_NEAR_TOP*static_cast<float>(end - start)){
@@ -226,7 +227,7 @@ float PageObject::calculate_BM25_score(const Self::string &query) const {
 
     const DictionaryView& dict = index->getDictionaryView();
     uint32_t total_num_docs = index->getLinksView().getNumUrls();
-    float avgdl = dict.getNumUniqueTokens() / (float)total_num_docs;
+    float avgdl = dict.getNumTokens() / (float)total_num_docs;
     uint32_t doc_len = doc_end - doc_start;
 
     for (auto &term : terms) {
@@ -265,24 +266,24 @@ Each of the above (independently) for spans in body vs title vs anchor text
 float PageObject::calculate_span_score(const Self::string &query) const {
     SpanFinder body_spans(query, this, MatchType::BODY);
     body_spans.find_spans();
-    uint32_t body_score = body_spans.get_counts().get_score();
+    float body_score = body_spans.get_counts().get_score();
     
     SpanFinder title_spans(query, this, MatchType::TITLE);
     title_spans.find_spans();
-    uint32_t title_score = title_spans.get_counts().get_score();
+    float title_score = title_spans.get_counts().get_score();
 
     // Uncomment if we ever add url tokens to the index
     // SpanFinder url_spans(query, this, MatchType::URL);
     // url_spans.find_spans();
     // uint32_t url_score = url_spans.get_counts().get_score();
-    uint32_t url_score = 0;
+    float url_score = 0;
     
-    uint32_t anchor_score = 0;
+    float anchor_score = 0;
     if (match_type == MatchType::ANCHOR){
         // I set anchor_start_pos and anchor_stop_pos to both be 0 by default, so it is only safe to search anchor text if it is actually an anchor match
         SpanFinder anchor_spans(query, this, MatchType::ANCHOR);
         anchor_spans.find_spans();
-        uint32_t anchor_score = anchor_spans.get_counts().get_score();
+        anchor_score = anchor_spans.get_counts().get_score();
     }
 
     return ANCHOR_SPAN_WEIGHT*anchor_score + TITLE_SPAN_WEIGHT*title_score + BODY_SPAN_WEIGHT*body_score + URL_SPAN_WEIGHT*url_score;
@@ -296,6 +297,8 @@ float PageObject::calculate_score(const Self::string &query) const {
     float span_score = calculate_span_score(query); // ranges from 5 - 1200
     float score = static_score*STATIC_WEIGHT + bm25_score*BM25_WEIGHT + span_score*SPAN_WEIGHT;
 
+    // Self::LockGuard g(m);
+    // std::cerr << "SCORES: " << ' ' << static_score << ' ' << bm25_score << ' ' << span_score << ' ' << score << ' ' << get_link_data().link << std::endl;
     /*
 
     static ranking should have a somewhat decent score regarding how much content is on the page,
