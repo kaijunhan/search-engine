@@ -243,6 +243,9 @@ float PageObject::calculate_BM25_score(const Self::string &query) const {
             ++term_freq_in_D;
             view = isr->next();
         }
+        if (term_freq_in_D == 0) {
+            continue;
+        }
         score += IDF * ((term_freq_in_D * (BM25_k + 1)) /
                         (term_freq_in_D + BM25_k * (1 - BM25_b + (BM25_b * (doc_len / avgdl)))));
     }
