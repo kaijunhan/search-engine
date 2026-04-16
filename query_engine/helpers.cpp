@@ -113,7 +113,7 @@ Self::vector<Self::string> get_index_chunk_files(const Self::string &index_locat
                 break;
             }
 
-            if (high_chunk_map.size() < 4) {
+            if (high_chunk_map.size() < 8) {
                 high_chunk_map[Self::string(dir_path.cstr())] =
                     Self::SharedPtr<IndexChunkView>::make(dir_path);
             }
