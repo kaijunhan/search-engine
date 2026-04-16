@@ -37,7 +37,6 @@ static Self::vector<Self::string> parse_shard_endpoints_file(const Self::string 
     while (fgets(buf, buffer_size, f)) {
         Self::string line(buf);
 
-        // trim leading whitespace
         size_t start = 0;
         while (start < line.size() && is_whitespace(line[start])) {
             ++start;
@@ -46,7 +45,6 @@ static Self::vector<Self::string> parse_shard_endpoints_file(const Self::string 
             continue;
         }
 
-        // trim trailing whitespace
         size_t end = line.size();
         while (end > start && is_whitespace(line[end - 1])) {
             --end;
