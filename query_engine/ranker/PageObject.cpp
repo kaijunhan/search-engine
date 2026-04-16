@@ -257,7 +257,7 @@ Heuristics to use:
 
 Each of the above (independently) for spans in body vs title vs anchor text
 */
-uint32_t PageObject::calculate_span_score(const Self::string &query) const {
+float PageObject::calculate_span_score(const Self::string &query) const {
     SpanFinder body_spans(query, this, MatchType::BODY);
     body_spans.find_spans();
     uint32_t body_score = body_spans.get_counts().get_score();
@@ -283,10 +283,14 @@ uint32_t PageObject::calculate_span_score(const Self::string &query) const {
     return ANCHOR_SPAN_WEIGHT*anchor_score + TITLE_SPAN_WEIGHT*title_score + BODY_SPAN_WEIGHT*body_score + URL_SPAN_WEIGHT*url_score;
 }
 
-uint32_t PageObject::calculate_static_score() const { return get_link_data().score(); }
+float PageObject::calculate_static_score() const { return static_cast<float>(get_link_data().score()); }
 
-uint32_t PageObject::calculate_score(const Self::string &query) const {
-    return SPAN_WEIGHT*calculate_span_score(query) + (uint32_t)(BM25_WEIGHT*calculate_BM25_score(query)) + STATIC_WEIGHT*calculate_static_score();
+float PageObject::calculate_score(const Self::string &query) const {
+    float static_score = calculate_static_score()/STATIC_NORMALIZATION;
+    float bm25_score = calculate_BM25_score(query)/BM25_NORMALIZATION;
+    float span_score = calculate_span_score(query)/SPAN_NORMALIZATION;
+    float score = SPAN_WEIGHT*span_score + BM25_WEIGHT*bm25_score + STATIC_WEIGHT*static_score;
+    return score;
 }
 
 IndexedLinkView PageObject::get_link_data() const { return index->getLinksView().getUrl(doc_id); }

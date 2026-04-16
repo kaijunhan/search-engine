@@ -23,8 +23,8 @@ class PageObject {
 
     MatchType match_type;
 
-    uint32_t calculate_span_score(const Self::string &query) const;
-    uint32_t calculate_static_score() const;
+    float calculate_span_score(const Self::string &query) const;
+    float calculate_static_score() const;
     float calculate_BM25_score(const Self::string &query) const;
 
     friend class SpanFinder;
@@ -42,7 +42,7 @@ class PageObject {
       uint32_t span_count_long = 0;
       uint32_t sum_distances_long = 0;
 
-      uint32_t get_score(){
+      float get_score(){
         float avg_short_span_dist = span_count_short ? (float)sum_distances_short/(float)span_count_short : 0;
         float short_span_multiplier = avg_short_span_dist ? (float)query_len/avg_short_span_dist : 0;
         uint32_t short_span_score = (uint32_t)(short_span_multiplier*(float)span_count_short);
@@ -84,7 +84,7 @@ class PageObject {
         : index(chunk_view), doc_id(doc_num), doc_start(start), doc_end(end), match_type(match_type_in),
           anchor_doc_start(anchor_start), anchor_doc_end(anchor_end) {}
 
-    uint32_t calculate_score(const Self::string &query) const;
+    float calculate_score(const Self::string &query) const;
 
     // Only guaranteed that the returned link data is valid while this PageObject is in scope
     IndexedLinkView get_link_data() const;
