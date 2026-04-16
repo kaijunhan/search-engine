@@ -88,10 +88,7 @@ static void run_cli_mode() {
         if (distributed_query_mode) {
             size_t total_matches = 0;
             Self::vector<RemoteRankedResult> merged;
-            if (!execute_distributed_query(query, requested_k, total_matches, merged)) {
-                std::cout << "No shard query responses available\n";
-                continue;
-            }
+            execute_distributed_query(query, requested_k, total_matches, merged);
             print_cli_results(total_matches, merged, requested_k);
         } else {
             LocalRankedResults local = execute_local_query(query);
@@ -265,13 +262,7 @@ int main(int argc, char **argv) {
         if (distributed_query_mode && !is_internal_request) {
             size_t total_matches = 0;
             Self::vector<RemoteRankedResult> merged;
-            if (!execute_distributed_query(query, requested_k, total_matches, merged)) {
-                send_http_error_response(talk_socket, 502, "Bad Gateway",
-                                        "No shard query responses available\n");
-                close(talk_socket);
-                continue;
-            }
-
+            execute_distributed_query(query, requested_k, total_matches, merged);
             const Self::string body = build_external_response_body(total_matches, merged, requested_k);
             send_http_json_response(talk_socket, body);
         } else {

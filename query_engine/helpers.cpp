@@ -509,7 +509,7 @@ void print_cli_results(size_t total_matches, const Self::vector<RemoteRankedResu
     }
 }
 
-bool execute_distributed_query(const Self::string &query, size_t requested_k,
+void execute_distributed_query(const Self::string &query, size_t requested_k,
                                size_t &total_matches,
                                Self::vector<RemoteRankedResult> &merged) {
     SPDLOG_INFO("[coordinator] fanout query='{}' shard_count={} top_k={}", query.cstr(),
@@ -549,13 +549,10 @@ bool execute_distributed_query(const Self::string &query, size_t requested_k,
 
     if (successful_shards == 0) {
         SPDLOG_WARN("[coordinator] all shard requests failed");
-        return false;
     }
 
     std::sort(merged.begin(), merged.end(),
               [](const RemoteRankedResult &a, const RemoteRankedResult &b) {
                   return a.score > b.score;
               });
-
-    return true;
 }
