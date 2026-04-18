@@ -422,6 +422,7 @@ void *worker_thread(void *arg) {
         ConstraintSolver constraint_solver(*state->query, chunk_view, state->ranker);
         size_t local_match_count = constraint_solver.getLocalMatchCount();
         double time_taken = constraint_solver.getTime();
+        SPDLOG_INFO("Constraint Solver finihsed in {} ms", time_taken);
 
         pthread_mutex_lock(&state->state_mutex);
         state->successful_tasks++;

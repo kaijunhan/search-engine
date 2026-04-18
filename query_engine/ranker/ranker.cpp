@@ -12,27 +12,29 @@ bool CalculateScore::operator()(const Self::UniquePtr<RankedDocument> &page1,
 void QueryRanker::populate() {
 
     while (!is_dead) {
-        Self::LockGuard guard(mutex);
+        Self::UniquePtr<PageObject> matched_page;
 
-        while (!buffer.size() && !is_dead && num_constraint_solvers_working > 0) {
-            buffer_cv.wait(mutex);
+        {
+            Self::LockGuard guard(buffer_mutex);
+
+            while (!buffer.size() && !is_dead && num_constraint_solvers_working > 0) {
+                buffer_cv.wait(buffer_mutex);
+            }
+            if (is_dead || (buffer.size() == 0 && num_constraint_solvers_working == 0)) {
+                return;
+            }
+
+            matched_page = std::move(buffer.pull());
         }
-        if (is_dead || (buffer.size() == 0 && num_constraint_solvers_working == 0)) {
-            return;
+        {
+            Self::LockGuard pq_guard(pq_mutex);
+            if (seen_title_hashes->contains(matched_page->get_title_hash())) {
+                continue;
+            }
+            ++num_currently_computing_score;
+            seen_title_hashes->insert(matched_page->get_title_hash());
         }
 
-        Self::UniquePtr<PageObject> matched_page = std::move(buffer.pull());
-        if (seen_title_hashes->contains(matched_page->get_title_hash())) {
-            // An equivalent page has already been ranked, so we should just ignore this one
-            // Continuing lets the matched_page fall out of scope without pushing onto the pq
-            continue;
-        }
-
-        ++num_currently_computing_score;
-        seen_title_hashes->insert(matched_page->get_title_hash());
-
-        // Don't want to hold mutex while doing ranking calculations
-        guard.unlock();
         Self::UniquePtr<RankedDocument> result = Self::UniquePtr<RankedDocument>::make(
             matched_page->get_link_data().link, matched_page->calculate_score(flattened_query),
             std::move(matched_page));
@@ -41,14 +43,20 @@ void QueryRanker::populate() {
         result->title = std::move(title_desc.title);
         result->description = std::move(title_desc.desc);
 
-        Self::LockGuard pq_guard(mutex);
-        pq.push(std::move(result));
-        if (pq.size() > ranker_size) {
-            pq.pop(); // this will maintain a pq of size ranker_size
-        }
+        {
+            Self::LockGuard pq_guard(pq_mutex);
+            pq.push(std::move(result));
+            if (pq.size() > ranker_size) {
+                pq.pop();
+            }
 
-        --num_currently_computing_score;
-        done_cv.broadcast();
+            --num_currently_computing_score;
+        }
+        // Only broadcast when work count changes to zero
+        if (num_currently_computing_score == 0 && (num_constraint_solvers_working == 0 && !buffer.size())) {
+            Self::LockGuard pq_guard(pq_mutex);
+            done_cv.broadcast();
+        }
     }
 }
 
@@ -94,7 +102,7 @@ QueryRanker::QueryRanker(const Self::string &query, size_t num_constraint_solver
 }
 
 void QueryRanker::push_page(Self::UniquePtr<PageObject> &&page_ptr) {
-    Self::LockGuard guard(mutex);
+    Self::LockGuard guard(buffer_mutex);
     if (is_dead) {
         return;
     }
@@ -105,7 +113,7 @@ void QueryRanker::push_page(Self::UniquePtr<PageObject> &&page_ptr) {
 Self::vector<Self::UniquePtr<RankedDocument>> QueryRanker::get_results() {
     Self::vector<Self::UniquePtr<RankedDocument>> result(pq.size());
 
-    Self::LockGuard guard(mutex);
+    Self::LockGuard guard(pq_mutex);
 
     while (pq.size() > 0) {
         const auto index = pq.size();
@@ -121,9 +129,14 @@ bool QueryRanker::alive() const { return !is_dead; }
 
 void QueryRanker::dec_num_solvers() {
     if (--num_constraint_solvers_working == 0) {
-        Self::LockGuard guard(mutex);
-        buffer_cv.broadcast();
-        done_cv.broadcast();
+        {
+            Self::LockGuard guard(buffer_mutex);
+            buffer_cv.broadcast();
+        }
+        {
+            Self::LockGuard guard(pq_mutex);
+            done_cv.broadcast();
+        }
     }
 }
 
@@ -131,7 +144,7 @@ void QueryRanker::start_timer() {
     auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(TIMELIMIT);
 
     {
-        Self::LockGuard guard(mutex);
+        Self::LockGuard guard(pq_mutex);
         while (num_constraint_solvers_working > 0 || buffer.size() ||
                num_currently_computing_score > 0) {
             auto now = std::chrono::steady_clock::now();
@@ -139,12 +152,15 @@ void QueryRanker::start_timer() {
                 std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
 
             if (remaining_ms <= 0 ||
-                !done_cv.wait_for(mutex, static_cast<int>(remaining_ms))) { // False means timed out
+                !done_cv.wait_for(pq_mutex, static_cast<int>(remaining_ms))) { // False means timed out
                 break;
             }
         }
 
         is_dead = true;
+    }
+    {
+        Self::LockGuard guard(buffer_mutex);
         buffer_cv.broadcast();
     }
 

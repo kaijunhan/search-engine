@@ -45,8 +45,11 @@ class QueryRanker {
     std::atomic<bool> is_dead;
     Self::string flattened_query;
 
-    Self::Mutex mutex;
+    Self::Mutex buffer_mutex;
+    
     Self::CV buffer_cv;
+
+    Self::Mutex pq_mutex;
 
     Self::vector<pthread_t> threads;
 
