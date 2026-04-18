@@ -19,6 +19,7 @@ DictionaryView::DictionaryView(const Self::string &filepath) {
     filesize = st.st_size;
 
     void *mapped_region = mmap(nullptr, filesize, PROT_READ, MAP_PRIVATE, fd, 0);
+    madvise(mapped_region, st.st_size, MADV_RANDOM);
     if (mapped_region == MAP_FAILED) {
         throw std::runtime_error(("Failed to mmap file: " + filepath + "\n").cstr());
     }
@@ -72,6 +73,7 @@ LinksView::LinksView(const Self::string &filepath) {
     filesize = st.st_size;
 
     void *mapped_region = mmap(nullptr, filesize, PROT_READ, MAP_PRIVATE, fd, 0);
+    madvise(mapped_region, st.st_size, MADV_RANDOM);
     if (mapped_region == MAP_FAILED) {
         throw std::runtime_error(("Failed to mmap file: " + filepath + "\n").cstr());
     }
@@ -170,6 +172,7 @@ AnchorView::AnchorView(const Self::string &filepath) {
     filesize = st.st_size;
 
     void *mapped_region = mmap(nullptr, filesize, PROT_READ, MAP_PRIVATE, fd, 0);
+    madvise(mapped_region, st.st_size, MADV_RANDOM);
     if (mapped_region == MAP_FAILED) {
         throw std::runtime_error(("Failed to mmap file: " + filepath + "\n").cstr());
     }

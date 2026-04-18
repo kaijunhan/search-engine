@@ -24,8 +24,8 @@ struct SharedState {
 
     // Everything below here should need the mutex to access or write
     std::atomic<size_t> next_chunk_idx{0};
-    size_t successful_tasks = 0;
-    size_t total_matches = 0;
+    std::atomic<size_t> successful_tasks{0};
+    std::atomic<size_t> total_matches{0};
 
     // Every process finding results for the same query should use the same ranker
     Self::SharedPtr<QueryRanker> ranker;

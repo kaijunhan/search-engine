@@ -92,12 +92,13 @@ LocalRankedResults execute_local_query(const Self::string &query) {
     request_state.ranker = Self::SharedPtr<QueryRanker>::make(
         query, request_state.chunk_paths->size(), num_ranker_threads);
 
-    const auto worker_count = std::min(max_worker_threads, index_locations.size());
+    // const auto worker_count = std::min(max_worker_threads, index_locations.size());
+    const auto worker_count = index_locations.size();
     Self::vector<pthread_t> threads(worker_count);
 
     auto start = std::chrono::high_resolution_clock::now();
 
-    for (size_t i = 0; i < worker_count; ++i) {
+    for (auto i = 0; i < worker_count; ++i) {
         pthread_create(&threads[i], nullptr, worker_thread, &request_state);
     }
 
@@ -112,7 +113,7 @@ LocalRankedResults execute_local_query(const Self::string &query) {
 
     SPDLOG_INFO("[execute_local_query] local query done successful tasks={} total_matches={} "
                 "ranked_results={}",
-                request_state.successful_tasks, request_state.total_matches,
+                request_state.successful_tasks.load(), request_state.total_matches.load(),
                 local.ranked_results.size());
 
     return local;
@@ -422,12 +423,10 @@ void *worker_thread(void *arg) {
         ConstraintSolver constraint_solver(*state->query, chunk_view, state->ranker);
         size_t local_match_count = constraint_solver.getLocalMatchCount();
         double time_taken = constraint_solver.getTime();
-        SPDLOG_INFO("Constraint Solver finihsed in {} ms", time_taken);
+        SPDLOG_INFO("Constraint Solver thread finished chunk {} in {} ms", chunk_idx, time_taken);
 
-        pthread_mutex_lock(&state->state_mutex);
-        state->successful_tasks++;
-        state->total_matches += local_match_count;
-        pthread_mutex_unlock(&state->state_mutex);
+        state->successful_tasks.fetch_add(1, std::memory_order_relaxed);
+        state->total_matches.fetch_add(local_match_count, std::memory_order_relaxed);
     }
 
     return nullptr;
