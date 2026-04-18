@@ -174,7 +174,94 @@ size_t IndicatedLength(const Utf8 *p);
 
 Unicode ReadUtf8(const Utf8 **p, const Utf8 *bound = nullptr);
 
-Unicode ReadUtf8Integer(const Utf8 **p, const Utf8 *bound = nullptr);
+// inline integer decoder that skips all character validation.
+// 1-byte path is the fast path.
+inline Unicode ReadUtf8Integer(const Utf8 **p, const Utf8 *bound = nullptr) {
+    const Utf8 *ptr = *p;
+    if (bound && ptr >= bound) {
+        return 0;
+    }
+    const Utf8 first = *ptr;
+    ++ptr;
+
+    // 1-byte fast path (values 0-127)
+    if (__builtin_expect(first < 0x80, 1)) {
+        *p = ptr;
+        return first;
+    }
+
+    // Multi-byte decode — no character validation needed for integers
+    Unicode c;
+    Utf8 curr;
+
+#define _UTF8_INT_ADD_INCR()                                                                       \
+    curr = *ptr;                                                                                   \
+    c = (c << 6) | (curr & 0x3F);                                                                 \
+    ++ptr;
+
+    if ((first & 0xE0) == 0xC0) {
+        if (bound && ptr + 1 > bound) { *p = bound; return 0xFFFD; }
+        c = first & 0x1F;
+        _UTF8_INT_ADD_INCR();
+        *p = ptr;
+        return c;
+    }
+    if ((first & 0xF0) == 0xE0) {
+        if (bound && ptr + 2 > bound) { *p = bound; return 0xFFFD; }
+        c = first & 0x0F;
+        _UTF8_INT_ADD_INCR();
+        _UTF8_INT_ADD_INCR();
+        *p = ptr;
+        return c;
+    }
+    if ((first & 0xF8) == 0xF0) {
+        if (bound && ptr + 3 > bound) { *p = bound; return 0xFFFD; }
+        c = first & 0x07;
+        _UTF8_INT_ADD_INCR();
+        _UTF8_INT_ADD_INCR();
+        _UTF8_INT_ADD_INCR();
+        *p = ptr;
+        return c;
+    }
+    if ((first & 0xFC) == 0xF8) {
+        if (bound && ptr + 4 > bound) { *p = bound; return 0xFFFD; }
+        c = first & 0x03;
+        _UTF8_INT_ADD_INCR();
+        _UTF8_INT_ADD_INCR();
+        _UTF8_INT_ADD_INCR();
+        _UTF8_INT_ADD_INCR();
+        *p = ptr;
+        return c;
+    }
+    if ((first & 0xFE) == 0xFC) {
+        if (bound && ptr + 5 > bound) { *p = bound; return 0xFFFD; }
+        c = first & 0x01;
+        _UTF8_INT_ADD_INCR();
+        _UTF8_INT_ADD_INCR();
+        _UTF8_INT_ADD_INCR();
+        _UTF8_INT_ADD_INCR();
+        _UTF8_INT_ADD_INCR();
+        *p = ptr;
+        return c;
+    }
+    if (first == 0xFE) {
+        if (bound && ptr + 6 > bound) { *p = bound; return 0xFFFD; }
+        c = 0;
+        _UTF8_INT_ADD_INCR();
+        _UTF8_INT_ADD_INCR();
+        _UTF8_INT_ADD_INCR();
+        _UTF8_INT_ADD_INCR();
+        _UTF8_INT_ADD_INCR();
+        _UTF8_INT_ADD_INCR();
+        *p = ptr;
+        return c;
+    }
+
+#undef _UTF8_INT_ADD_INCR
+
+    *p = ptr;
+    return 0xFFFD;
+}
 
 // Scan backward for the first PREVIOUS byte which could
 // be the start of a UTF-8 character.  If bound != null,
@@ -218,7 +305,11 @@ Utf16 *WriteUtf16(Utf16 *p, Unicode c, Utf16 *bound = nullptr);
 // Wrappers that read the character but don't advance the pointer.
 
 Unicode GetUtf8(const Utf8 *p, const Utf8 *bound = nullptr);
-Unicode GetUtf8Integer(const Utf8 *p, const Utf8 *bound = nullptr);
+
+inline Unicode GetUtf8Integer(const Utf8 *p, const Utf8 *bound = nullptr) {
+    return ReadUtf8Integer(&p, bound);
+}
+
 Unicode GetUtf16(const Utf16 *p, const Utf16 *bound = nullptr);
 
 // Wrappers that advance the pointer but throw away the value.

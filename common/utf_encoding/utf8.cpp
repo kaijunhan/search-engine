@@ -215,10 +215,6 @@ inline Unicode ReadUtf8Helper(const Utf8 **p, const Utf8 *bound, bool is_integer
 
 Unicode ReadUtf8(const Utf8 **p, const Utf8 *bound) { return ReadUtf8Helper(p, bound, false); }
 
-Unicode ReadUtf8Integer(const Utf8 **p, const Utf8 *bound) {
-    return ReadUtf8Helper(p, bound, true);
-}
-
 const Utf8 *PreviousUtf8(const Utf8 *p, const Utf8 *bound) {
 #define is_valid_body(p) ((*p & body_mask) == body_lower_bound)
 
@@ -445,8 +441,6 @@ inline Unicode GetUtf8Helper(const Utf8 *p, const Utf8 *bound, bool is_integer) 
 }
 
 Unicode GetUtf8(const Utf8 *p, const Utf8 *bound) { return GetUtf8Helper(p, bound, false); }
-
-Unicode GetUtf8Integer(const Utf8 *p, const Utf8 *bound) { return GetUtf8Helper(p, bound, true); }
 
 Unicode GetUtf16(const Utf16 *p, const Utf16 *bound) {
     if (bound != nullptr && p >= bound) {
