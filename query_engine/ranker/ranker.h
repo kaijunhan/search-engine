@@ -66,7 +66,7 @@ class QueryRanker {
 
   public:
     QueryRanker(const Self::string &query, size_t num_chunks, uint16_t pool_size = 1,
-                uint16_t num_results = 50);
+                uint16_t num_results = 100);
 
     /*
     This function will pop an PageObject from the buffer, calculate its score,
