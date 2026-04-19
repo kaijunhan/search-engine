@@ -91,8 +91,7 @@ LocalRankedResults execute_local_query(const Self::string &query) {
     request_state.ranker = Self::SharedPtr<QueryRanker>::make(
         query, request_state.chunk_paths->size(), num_ranker_threads);
 
-    // const auto worker_count = std::min(max_worker_threads, index_locations.size());
-    const auto worker_count = index_locations.size();
+    const auto worker_count = std::min(max_worker_threads, index_locations.size());
     Self::vector<pthread_t> threads(worker_count);
 
     auto start = std::chrono::high_resolution_clock::now();
