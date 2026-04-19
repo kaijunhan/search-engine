@@ -516,47 +516,5 @@ void print_cli_results(size_t total_matches, const Self::vector<RemoteRankedResu
 
 void execute_distributed_query(const Self::string &query, size_t requested_k, size_t &total_matches,
                                Self::vector<RemoteRankedResult> &merged) {
-    SPDLOG_INFO("[coordinator] fanout query='{}' shard_count={} top_k={}", query.cstr(),
-                shard_endpoints.size(), requested_k);
-
-    Self::vector<ShardTask> tasks;
-    tasks.reserve(shard_endpoints.size());
-    for (size_t i = 0; i < shard_endpoints.size(); ++i) {
-        ShardTask task;
-        task.endpoint = shard_endpoints[i];
-        task.query = query;
-        task.shard_index = i;
-        task.top_k = requested_k;
-        tasks.pushBack(std::move(task));
-    }
-
-    Self::vector<pthread_t> shard_threads(tasks.size());
-    for (size_t i = 0; i < tasks.size(); ++i) {
-        pthread_create(&shard_threads[i], nullptr, shard_task_thread, &tasks[i]);
-    }
-    for (size_t i = 0; i < tasks.size(); ++i) {
-        pthread_join(shard_threads[i], nullptr);
-    }
-
-    total_matches = 0;
-    merged.clear();
-    size_t successful_shards = 0;
-    for (const auto &task : tasks) {
-        if (!task.ok) {
-            continue;
-        }
-        successful_shards++;
-        total_matches += task.total_matches;
-        for (const auto &result : task.results) {
-            merged.pushBack(result);
-        }
-    }
-
-    if (successful_shards == 0) {
-        SPDLOG_WARN("[coordinator] all shard requests failed");
-    }
-
-    std::sort(
-        merged.begin(), merged.end(),
-        [](const RemoteRankedResult &a, const RemoteRankedResult &b) { return a.score > b.score; });
+    execute_distributed_query_epoll(query, requested_k, total_matches, merged);
 }

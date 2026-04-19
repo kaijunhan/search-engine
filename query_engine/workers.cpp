@@ -1,6 +1,6 @@
 #include "workers.h"
 #include "ConstraintSolver.h"
-#include "hashtable.h"
+#include "HashTable.h"
 #include "helpers.h"
 #include <algorithm>
 #include <arpa/inet.h>
@@ -10,6 +10,7 @@
 #include <netdb.h>
 #include <poll.h>
 #include <spdlog/spdlog.h>
+#include <sys/epoll.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -18,15 +19,13 @@
 constexpr int SHARD_CONNECT_TIMEOUT_MS = 1200;
 constexpr int SHARD_IO_TIMEOUT_MS = 2000;
 
-namespace {
-    struct CachedShardAddress {
-        Self::string endpoint;
-        Self::string host;
-        sockaddr_in addr{};
-    };
+struct CachedShardAddress {
+    Self::string endpoint;
+    Self::string host;
+    sockaddr_in addr{};
+};
 
-    Self::vector<CachedShardAddress> cached_shard_addresses;
-}
+static Self::vector<CachedShardAddress> cached_shard_addresses;
 
 Self::HashTable<const Self::string, Self::SharedPtr<IndexChunkView>>
     high_chunk_map([](const Self::string &a, const Self::string &b) { return a == b; },
@@ -430,4 +429,242 @@ void *worker_thread(void *arg) {
     }
 
     return nullptr;
+}
+
+EpollShardCoordinator::EpollShardCoordinator(const Self::string &query, size_t requested_k)
+    : EpollLoop(static_cast<int>(shard_endpoints.size()) + 1),
+      connections([](const int a, const int b) { return a == b; },
+                  [](const int key) { return static_cast<uint64_t>(std::hash<int>{}(key)); },
+                  static_cast<size_t>(shard_endpoints.size() * 1.5)),
+      query(query), requested_k(requested_k) {
+    initConnections();
+}
+
+EpollShardCoordinator::~EpollShardCoordinator() {
+    for (auto it = connections.begin(); it != connections.end(); ++it) {
+        int fd = (*it).key;
+        EpollLoop::remove(fd);
+        ::close(fd);
+    }
+}
+
+void EpollShardCoordinator::drop(int fd) {
+    EpollLoop::remove(fd);
+    connections.erase(fd);
+    ::close(fd);
+}
+
+void EpollShardCoordinator::initConnections() {
+    SPDLOG_INFO("[EpollShardCoordinator] fanout query='{}' shard_count={} top_k={}", query.cstr(),
+                shard_endpoints.size(), requested_k);
+
+    for (size_t i = 0; i < shard_endpoints.size(); ++i) {
+        const auto *cached = get_cached_shard_address(i);
+        if (!cached || cached->endpoint != shard_endpoints[i]) {
+            SPDLOG_WARN("[EpollShardCoordinator] missing cache for shard={} endpoint={}", i,
+                        shard_endpoints[i].cstr());
+            continue;
+        }
+
+        int sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (sock < 0) {
+            SPDLOG_WARN("[EpollShardCoordinator] socket() failed shard={}: {}", i, strerror(errno));
+            continue;
+        }
+        int flags = fcntl(sock, F_GETFL, 0);
+        if (flags < 0 || fcntl(sock, F_SETFL, flags | O_NONBLOCK) != 0) {
+            SPDLOG_WARN("[EpollShardCoordinator] fcntl failed shard={}: {}", i, strerror(errno));
+            ::close(sock);
+            continue;
+        }
+
+        // Build the HTTP request
+        const Self::string encoded_query = url_encode_query_value(query);
+        Self::string request = "GET /internal/search?q=";
+        request += encoded_query;
+        request += "&k=";
+        request += Self::to_string(requested_k);
+        request += " HTTP/1.1\r\nHost: ";
+        request += cached->host;
+        request += "\r\nConnection: close\r\n\r\n";
+
+        ShardConnection conn;
+        conn.shard_index = i;
+        conn.endpoint = shard_endpoints[i];
+        conn.request = std::move(request);
+
+        int rc = connect(sock, reinterpret_cast<const sockaddr *>(&cached->addr),
+                         sizeof(cached->addr));
+        if (rc == 0) {
+            conn.state = ShardPhase::Sending;
+        } else if (errno == EINPROGRESS) {
+            conn.state = ShardPhase::Connecting;
+        } else {
+            SPDLOG_WARN("[EpollShardCoordinator] connect() failed shard={}: {}", i, strerror(errno));
+            ::close(sock);
+            continue;
+        }
+
+        connections[sock] = std::move(conn);
+        add(sock, EPOLLOUT, ShardFdType::Shard);
+    }
+}
+
+void EpollShardCoordinator::onWritable(int fd) {
+    auto *entry = connections.Find(fd);
+    if (!entry) {
+        drop(fd);
+        return;
+    }
+    auto &conn = entry->value;
+    switch (conn.state) {
+    case ShardPhase::Connecting:
+        checkConnect(fd, conn);
+        break;
+    case ShardPhase::Sending:
+        trySend(fd, conn);
+        break;
+    default:
+        break;
+    }
+}
+
+void EpollShardCoordinator::onReadable(int fd) {
+    auto *entry = connections.Find(fd);
+    if (!entry) {
+        drop(fd);
+        return;
+    }
+    auto &conn = entry->value;
+    if (conn.state == ShardPhase::Receiving) {
+        tryRecv(fd, conn);
+    }
+}
+
+void EpollShardCoordinator::onError(int fd) {
+    auto *entry = connections.Find(fd);
+    if (entry) {
+        SPDLOG_WARN("[EpollShardCoordinator] error shard={}", entry->value.shard_index);
+        entry->value.state = ShardPhase::Failed;
+    }
+    drop(fd);
+}
+
+void EpollShardCoordinator::onIdle() {}
+
+void EpollShardCoordinator::checkConnect(int fd, ShardConnection &conn) {
+    int so_error = 0;
+    socklen_t so_len = sizeof(so_error);
+    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &so_error, &so_len) != 0 || so_error != 0) {
+        SPDLOG_WARN("[EpollShardCoordinator] connect getsockopt error shard={} err={}",
+                    conn.shard_index, so_error ? strerror(so_error) : strerror(errno));
+        conn.state = ShardPhase::Failed;
+        drop(fd);
+        return;
+    }
+    conn.state = ShardPhase::Sending;
+    trySend(fd, conn);
+}
+
+void EpollShardCoordinator::trySend(int fd, ShardConnection &conn) {
+    while (conn.bytes_sent < conn.request.size()) {
+        ssize_t n = send(fd, conn.request.cstr() + conn.bytes_sent,
+                         conn.request.size() - conn.bytes_sent, MSG_NOSIGNAL);
+        if (n > 0) {
+            conn.bytes_sent += static_cast<size_t>(n);
+            continue;
+        }
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            return;
+        }
+        SPDLOG_WARN("[EpollShardCoordinator] send failed shard={}: {}", conn.shard_index,
+                    strerror(errno));
+        conn.state = ShardPhase::Failed;
+        drop(fd);
+        return;
+    }
+
+    conn.state = ShardPhase::Receiving;
+    mod(fd, EPOLLIN);
+}
+
+void EpollShardCoordinator::tryRecv(int fd, ShardConnection &conn) {
+    char buf[4096];
+    while (true) {
+        ssize_t n = recv(fd, buf, sizeof(buf), 0);
+        if (n > 0) {
+            conn.raw_response.append(buf, static_cast<size_t>(n));
+            continue;
+        }
+        if (n == 0) {
+            size_t shard_matches = 0;
+            Self::vector<RemoteRankedResult> shard_results;
+            if (!conn.raw_response.empty() &&
+                parse_shard_response(conn.raw_response, conn.endpoint, shard_matches,
+                                     shard_results)) {
+                SPDLOG_INFO("[EpollShardCoordinator] shard={} done total_matches={} results={}",
+                            conn.shard_index, shard_matches, shard_results.size());
+                total_matches += shard_matches;
+                for (auto &r : shard_results) {
+                    merged.pushBack(std::move(r));
+                }
+                successful_shards++;
+            }
+            drop(fd);
+            return;
+        }
+        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+            return;
+        }
+        if (errno == EINTR) {
+            continue;
+        }
+        SPDLOG_WARN("[EpollShardCoordinator] recv failed shard={}: {}", conn.shard_index,
+                    strerror(errno));
+        drop(fd);
+        return;
+    }
+}
+
+void EpollShardCoordinator::aggregate() {
+    if (successful_shards == 0 && shard_endpoints.size() > 0) {
+        SPDLOG_WARN("[EpollShardCoordinator] all shard requests failed");
+    }
+
+    std::sort(merged.begin(), merged.end(),
+              [](const RemoteRankedResult &a, const RemoteRankedResult &b) {
+                  return a.score > b.score;
+              });
+
+    SPDLOG_INFO("[EpollShardCoordinator] done successful_shards={} total_matches={} "
+                "merged_results={}",
+                successful_shards, total_matches, merged.size());
+}
+
+void execute_distributed_query_epoll(const Self::string &query, size_t requested_k,
+                                     size_t &total_matches,
+                                     Self::vector<RemoteRankedResult> &merged) {
+    if (shard_endpoints.size() == 0) {
+        total_matches = 0;
+        merged.clear();
+        return;
+    }
+
+    constexpr int TOTAL_TIMEOUT_MS = SHARD_CONNECT_TIMEOUT_MS + SHARD_IO_TIMEOUT_MS;
+
+    EpollShardCoordinator coordinator(query, requested_k);
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(TOTAL_TIMEOUT_MS);
+    while (true) {
+        auto now = std::chrono::steady_clock::now();
+        int remaining_ms =
+            static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count());
+        if (remaining_ms <= 0)
+            break;
+        if (!coordinator.poll(remaining_ms))
+            break;
+    }
+    coordinator.aggregate();
+
+    total_matches = coordinator.getTotalMatches();
+    merged = std::move(coordinator.getMergedResults());
 }

@@ -1,7 +1,9 @@
 #pragma once
 
+#include "HashTable.h"
 #include "StringLib.h"
 #include "VectorLib.h"
+#include "epoll.h"
 #include "ranker.h"
 #include "smart_ptr.h"
 #include <atomic>
@@ -53,6 +55,52 @@ struct ShardTask {
     Self::vector<RemoteRankedResult> results;
 };
 
+// Connection lifecycle states (mirrors crawler's NetworkStates)
+enum class ShardPhase { Connecting, Sending, Receiving, Done, Failed };
+
+// Per-shard connection state (mirrors crawler's InFlightRequest)
+struct ShardConnection {
+    ShardPhase state = ShardPhase::Connecting;
+    size_t shard_index = 0;
+    Self::string endpoint;
+    Self::string request;
+    size_t bytes_sent = 0;
+    Self::string raw_response;
+};
+
+enum class ShardFdType : bool { Wakeup, Shard };
+
+// Epoll-based shard coordinator (mirrors crawler's EpollCrawler pattern)
+class EpollShardCoordinator : public EpollLoop<ShardFdType> {
+  public:
+    EpollShardCoordinator(const Self::string &query, size_t requested_k);
+    ~EpollShardCoordinator();
+
+    void onReadable(int fd) override;
+    void onWritable(int fd) override;
+    void onError(int fd) override;
+    void onIdle() override;
+
+    size_t getTotalMatches() const { return total_matches; }
+    Self::vector<RemoteRankedResult> &getMergedResults() { return merged; }
+    void aggregate();
+
+  private:
+    void drop(int fd);
+    void checkConnect(int fd, ShardConnection &conn);
+    void trySend(int fd, ShardConnection &conn);
+    void tryRecv(int fd, ShardConnection &conn);
+    void initConnections();
+
+    Self::HashTable<int, ShardConnection> connections;
+    Self::string query;
+    size_t requested_k;
+
+    size_t successful_shards = 0;
+    size_t total_matches = 0;
+    Self::vector<RemoteRankedResult> merged;
+};
+
 void *worker_thread(void *arg);
 
 bool initialize_shard_address_cache();
@@ -69,5 +117,9 @@ Self::vector<RemoteRankedResult>
 convert_local_ranked_results(Self::vector<Self::UniquePtr<RankedDocument>> &ranked_results);
 
 void *shard_task_thread(void *arg);
+
+void execute_distributed_query_epoll(const Self::string &query, size_t requested_k,
+                                     size_t &total_matches,
+                                     Self::vector<RemoteRankedResult> &merged);
 
 void *worker_thread(void *arg);
